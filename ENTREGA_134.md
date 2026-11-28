@@ -69,3 +69,8 @@ Continúan pendientes aceptación del usuario, recorridos restantes, dispositivo
 reales y conectividad, requisitos/capacidad del proveedor cartográfico, staging,
 infraestructura, RPO/RTO e integraciones externas ya registradas. No hay despliegue,
 migraciones, cambios monetarios ni nuevas dependencias en esta entrega.
+
+La revisión de CI también corrige el selector de error del ensayo real del libro
+de cobros: se delimita a la pantalla y al mensaje esperado, evitando confundirlo
+con el anunciador de rutas accesible de Next. Se mantienen las comprobaciones
+de error visible, CSV deshabilitado, datos anteriores ocultos e historial intacto.
