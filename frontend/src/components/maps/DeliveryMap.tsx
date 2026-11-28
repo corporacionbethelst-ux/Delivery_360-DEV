@@ -294,10 +294,10 @@ export function DeliveryMap({
                         }`}
                       >
                         {rider.status === "ONLINE"
-                          ? "Disponible"
+                          ? "En línea"
                           : rider.status === "BUSY"
-                            ? "En Entrega"
-                            : "Offline"}
+                            ? "Con orden"
+                            : "Desconectado"}
                       </span>
                     </div>
                   </div>

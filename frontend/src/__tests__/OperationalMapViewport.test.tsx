@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { DeliveryMap } from "@/components/maps/DeliveryMap";
 import LiveTrackingMap from "@/components/maps/LiveTrackingMap";
 jest.mock("react-dom/server", () => require("react-dom/server.node"));
@@ -58,6 +58,9 @@ it("an empty map centers on Caracas and never creates a default rider point", ()
 it("represents the exact supplied coordinate, including zero, and fits only those points", () => {
   render(<DeliveryMap riders={[rider]} orders={[]} />);
   expect(screen.getByTestId("point")).toHaveAttribute("data-position", "[0,0]");
+  expect(
+    within(screen.getByTestId("point")).getByText("En línea", { exact: true }),
+  ).toBeInTheDocument();
   act(() => jest.advanceTimersByTime(100));
   expect(mockMap.fitBounds).toHaveBeenCalledWith([[0, 0]], {
     padding: [50, 50],
@@ -102,3 +105,16 @@ it("the compatibility renderer uses actual received points instead of a simulate
     screen.queryByText(/Vista Previa|Instalar leaflet/),
   ).not.toBeInTheDocument();
 });
+
+it.each([
+  ["BUSY", "Con orden"],
+  ["OFFLINE", "Desconectado"],
+] as const)(
+  "the geographic popup describes received %s state without inferring availability",
+  (status, label) => {
+    render(<DeliveryMap riders={[{ ...rider, status }]} orders={[]} />);
+    expect(
+      within(screen.getByTestId("point")).getByText(label, { exact: true }),
+    ).toBeInTheDocument();
+  },
+);
