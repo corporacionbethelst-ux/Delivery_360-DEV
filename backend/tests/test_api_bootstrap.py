@@ -84,6 +84,19 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    # Delivery 136 adds only this optional header to the existing POST. Pin its
+    # exact public shape before comparing all historical fields and hashes.
+    assert schema["paths"]["/api/v1/shifts"]["post"].pop("parameters") == [
+        {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": False,
+            "schema": {
+                "anyOf": [{"type": "string"}, {"type": "null"}],
+                "title": "Idempotency-Key",
+            },
+        }
+    ]
     diagnostic_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/notification_diagnostics_delta.json"
