@@ -16,7 +16,7 @@ def main():
     protected=FINANCIAL_TABLES|{'riders','shifts','check_in_out','notification_logs','notification_preferences'}
     before={k:v for k,v in tool.source_tables().items() if k in protected};assert len(before)==24
     owner,rider,cancel_id=str(uuid4()),str(uuid4()),str(uuid4());tag='shift135_'+uuid4().hex[:14];email=tag+'@example.test'
-    base='http://localhost:'+str(tool.source['web_port']);account=json.loads(local_test.ACCOUNTS.read_text())['OPERADOR'];args.artifacts_dir.mkdir(parents=True,exist_ok=True)
+    base='http://localhost:'+str(tool.source['web_port']);api='http://localhost:'+str(tool.source['api_port'])+'/api/v1';account=json.loads(local_test.ACCOUNTS.read_text())['OPERADOR'];args.artifacts_dir.mkdir(parents=True,exist_ok=True)
     state={'created':None};writes=[];rejected=[];errors=[];checks=[];seeded=False
     def passed(t):checks.append(t);print('passed:',t,flush=True)
     def sql(t):return tool.source_sql(t)
@@ -50,7 +50,7 @@ def main():
                 route.continue_()
             c.route('**/*',guard);p=c.new_page();p.on('pageerror',lambda e:errors.append('browser_exception'))
             p.goto(base+'/login',wait_until='domcontentloaded');p.locator('input[type=email]').fill(account['email']);p.locator('input[type=password]').fill(account['password']);p.get_by_role('button',name=re.compile('Iniciar sesi',re.I)).click();p.wait_for_url(base+'/operator',timeout=30000)
-            role=p.evaluate("async()=>{const r=await fetch('/api/v1/auth/me',{headers:{Authorization:'Bearer '+localStorage.getItem('access_token')}});if(!r.ok)throw Error('Profile not verified');return (await r.json()).role;}");assert role=='OPERADOR'
+            role=p.evaluate("async api=>{const r=await fetch(api+'/auth/me',{headers:{Authorization:'Bearer '+localStorage.getItem('access_token')}});if(!r.ok)throw Error('Profile verification HTTP '+r.status);return (await r.json()).role;}",api);assert role=='OPERADOR'
             p.goto(base+'/operator/shifts',wait_until='domcontentloaded');p.get_by_role('link',name='Nuevo turno',exact=True).click();expect(p.get_by_role('heading',name='Programar nuevo turno',exact=True)).to_be_visible()
             p.get_by_role('combobox',name='Repartidor del turno',exact=True).select_option(rider);p.get_by_label('Inicio en Venezuela',exact=True).fill('2026-11-28T08:00');p.get_by_label('Fin en Venezuela',exact=True).fill('2026-11-28T16:00');p.get_by_label('Notas del turno',exact=True).fill(tag)
             p.get_by_role('button',name='Revisar programación',exact=True).click();modal=p.get_by_role('dialog',name='Confirmar programación',exact=True);expect(modal).to_contain_text('28/11/2026, 08:00');assert not writes;modal.get_by_role('button',name='Enviar programación',exact=True).click()
