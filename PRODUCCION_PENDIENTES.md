@@ -352,6 +352,8 @@ devuelven el mismo turno actual y cambios de contenido responden 409. Conserva
 la creación independiente de clientes antiguos sin encabezado y la recuperación
 GET sin reenvío automático. Requiere migración aditiva previa; el downgrade
 destructivo está bloqueado para conservar los comprobantes. No deduplica claves
-diferentes ni reconstruye solicitudes históricas sin clave. CI verifica concurrencia,
+diferentes ni reconstruye solicitudes históricas sin clave. La eliminación del
+repartidor con comprobantes responde 409 y conserva el historial; el bloqueo
+de fila coordina el borrado con nuevas creaciones. CI verifica concurrencia,
 rollback y navegador real con 25 tablas originales conservadas. Continúan los
 demás requisitos externos y operativos. Ver ENTREGA_136.md.

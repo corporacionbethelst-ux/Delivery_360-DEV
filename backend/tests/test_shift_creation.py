@@ -9,8 +9,9 @@ from sqlalchemy import func, select
 from tests.test_shift_safety import shift_context  # noqa: F401
 from app.models.shift import Shift
 from app.models.shift_creation import ShiftCreation
+from app.models.rider import Rider
 from app.models.user import UserRole
-from app.services.shift_creation import creation_digest
+from app.services.shift_creation import creation_digest, ensure_rider_deletable
 
 
 @pytest.fixture
@@ -88,6 +89,29 @@ async def test_serialization_failure_rolls_back_receipt_and_shift(keyed_context)
     db = keyed_context[1]
     assert await db.scalar(select(func.count()).select_from(Shift)) == 0
     assert await db.scalar(select(func.count()).select_from(ShiftCreation)) == 0
+    assert (await post(keyed_context, key)).status_code == 201
+
+
+@pytest.mark.asyncio
+async def test_receipted_rider_deletion_is_a_clear_conflict_and_preserves_data(keyed_context):
+    from fastapi import HTTPException
+    key = str(uuid4())
+    response = await post(keyed_context, key)
+    assert response.status_code == 201
+    _, db, rider, _ = keyed_context
+    with pytest.raises(HTTPException) as conflict:
+        await ensure_rider_deletable(db, rider)
+    assert conflict.value.status_code == 409 and "no se eliminó" in conflict.value.detail
+    assert await db.scalar(select(Rider.id).where(Rider.id == rider)) == rider
+    assert await db.scalar(select(func.count()).select_from(ShiftCreation)) == 1
+    assert (await post(keyed_context, key)).json()["id"] == response.json()["id"]
+
+
+@pytest.mark.asyncio
+async def test_missing_rider_does_not_consume_key_or_prevent_a_valid_request(keyed_context):
+    key = str(uuid4())
+    assert (await post(keyed_context, key, rider_id=str(uuid4()))).status_code == 404
+    assert await keyed_context[1].scalar(select(func.count()).select_from(ShiftCreation)) == 0
     assert (await post(keyed_context, key)).status_code == 201
 
 

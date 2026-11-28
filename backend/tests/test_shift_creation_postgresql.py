@@ -17,7 +17,7 @@ from tests.test_shift_postgresql import pg_shifts  # noqa: F401
 from app.models.rider import Rider
 from app.models.shift import Shift
 from app.models.shift_creation import ShiftCreation
-from app.services.shift_creation import create_keyed_shift
+from app.services.shift_creation import create_keyed_shift, ensure_rider_deletable
 
 
 def migration():
@@ -103,9 +103,51 @@ async def test_receipt_and_parent_identity_cannot_be_deleted_indirectly(pg_creat
     sessions, actors, rider, _ = pg_creation
     result = await create(sessions, actors[0], rider, uuid4())
     async with sessions() as db:
+        with pytest.raises(HTTPException) as conflict:
+            await ensure_rider_deletable(db, rider)
+        assert conflict.value.status_code == 409
+        await db.rollback()
         with pytest.raises(IntegrityError):
             await db.execute(delete(Shift).where(Shift.id == result))
         await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_deleted_rider_does_not_consume_creation_key(pg_creation):
+    sessions, actors, rider, _ = pg_creation
+    async with sessions() as db:
+        async with db.begin():
+            await ensure_rider_deletable(db, rider)
+            await db.execute(delete(Rider).where(Rider.id == rider))
+    with pytest.raises(HTTPException) as missing:
+        await create(sessions, actors[0], rider, uuid4())
+    assert missing.value.status_code == 404
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(ShiftCreation)) == 0
+
+
+@pytest.mark.asyncio
+async def test_keyed_creation_and_rider_deletion_have_one_coherent_winner(pg_creation):
+    sessions, actors, rider, _ = pg_creation
+    key = uuid4()
+    async def remove():
+        async with sessions() as db:
+            async with db.begin():
+                await ensure_rider_deletable(db, rider)
+                await db.execute(delete(Rider).where(Rider.id == rider))
+        return "deleted"
+    created, removed = await asyncio.gather(
+        create(sessions, actors[0], rider, key), remove(), return_exceptions=True,
+    )
+    if removed == "deleted":
+        assert isinstance(created, HTTPException) and created.status_code == 404
+        expected = 0
+    else:
+        assert isinstance(removed, HTTPException) and removed.status_code == 409
+        assert created == await create(sessions, actors[0], rider, key)
+        expected = 1
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(ShiftCreation)) == expected
 
 
 @pytest.mark.asyncio

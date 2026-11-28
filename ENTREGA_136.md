@@ -36,6 +36,11 @@ aditiva `20261128_shift_creation` crea `shift_creation_receipts`: no altera ni
 reinterpreta turnos, asistencia o importes históricos. El comprobante guarda
 actor, clave, hash, ID de turno y fecha; no duplica las notas ni credenciales.
 Las referencias RESTRICT impiden borrar indirectamente el turno o actor asociado.
+La eliminación permanente del repartidor comprueba estos comprobantes bajo
+bloqueo y responde 409 con una explicación antes de borrar. La creación con clave
+coordina el mismo bloqueo: si el perfil ya fue eliminado, responde 404 sin consumir
+la clave. No suspende perfiles automáticamente ni elimina historial para forzar
+el borrado. PostgreSQL comprueba también la carrera entre ambas operaciones.
 No hay vencimiento automático, endpoint para eliminar comprobantes ni reenvío
 forzado. Un borrado SQL de un comprobante perdería su garantía y exige un
 procedimiento independiente; no hacerlo en operación normal.
