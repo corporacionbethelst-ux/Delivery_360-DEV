@@ -11,6 +11,7 @@ from app.models.route import Route, RoutePoint, RouteDeviation, RouteStatus
 # Fase 8: Mapas & Tracking (live locations + route optimization snapshots)
 from app.models.location import RiderLiveLocation, DeliveryRouteSnapshot
 from app.models.shift import Shift, ShiftStatus, CheckInOut
+from app.models.shift_creation import ShiftCreation
 from app.models.financial import (
     Financial,
     FinancialTransaction,
@@ -75,6 +76,7 @@ __all__ = [
     "RiderLiveLocation",
     "DeliveryRouteSnapshot",
     "Shift",
+    "ShiftCreation",
     "ShiftStatus",
     "CheckInOut",
     "Financial",

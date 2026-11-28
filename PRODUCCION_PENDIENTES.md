@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 135. Este registro distingue implementación local,
+Actualizado con la entrega 136. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -344,3 +344,14 @@ asistencia administrativa como ubicación, presencia física o pago. CI añade e
 recorrido real con turnos/asistencia desechables y comparación de 24 tablas
 originales. Continúan aceptación, capacidad, idempotencia distribuida si se exige
 y requisitos externos. Ver ENTREGA_135.md.
+
+La entrega 136 añade idempotencia persistente a la creación HTTP de turnos con
+clave explícita por actor. El frontend nuevo usa su clave conservada; PostgreSQL
+serializa solicitudes y confirma turno/comprobante juntos. Repeticiones válidas
+devuelven el mismo turno actual y cambios de contenido responden 409. Conserva
+la creación independiente de clientes antiguos sin encabezado y la recuperación
+GET sin reenvío automático. Requiere migración aditiva previa; el downgrade
+destructivo está bloqueado para conservar los comprobantes. No deduplica claves
+diferentes ni reconstruye solicitudes históricas sin clave. CI verifica concurrencia,
+rollback y navegador real con 25 tablas originales conservadas. Continúan los
+demás requisitos externos y operativos. Ver ENTREGA_136.md.

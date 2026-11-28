@@ -163,7 +163,8 @@ export function verifyTransition(
     throw Error("Salida sin asistencia verificable");
 }
 
-/** Tab/owner-scoped reminder. It is NOT a server idempotency key or proof of creation. */
+/** Tab/owner-scoped reminder. New submissions send key to the server as well.
+ * Existing reminders may predate server receipts and never prove creation. */
 export interface ShiftIntent {
   version: 1;
   owner: string;

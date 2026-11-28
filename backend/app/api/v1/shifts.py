@@ -4,7 +4,7 @@ from datetime import datetime, time, timedelta
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +17,7 @@ from app.models.rider import Rider
 from app.models.shift import Shift, ShiftStatus
 from app.models.user import User, UserRole
 from app.models.zone import Zone
+from app.services.shift_creation import create_keyed_shift, parse_creation_key
 
 router = APIRouter()
 
@@ -189,16 +190,20 @@ async def create_shift(
     body: ShiftCreate,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
+    idempotency_key: Optional[str] = Header(None, alias="Idempotency-Key"),
 ):
     _require_operator_user(current_user)
 
-    shift = await create_scheduled_shift(
-        db,
-        _parse_uuid(body.rider_id, "rider_id"),
-        body.start_time,
-        body.end_time,
-        body.notes,
-    )
+    rider_id = _parse_uuid(body.rider_id, "rider_id")
+    if idempotency_key is None:
+        shift = await create_scheduled_shift(
+            db, rider_id, body.start_time, body.end_time, body.notes,
+        )
+    else:
+        shift = await create_keyed_shift(
+            db, current_user.id, parse_creation_key(idempotency_key), rider_id,
+            body.start_time, body.end_time, body.notes, body.zone,
+        )
 
     row = await _get_shift_row(db, str(shift.id))
     if not row:
