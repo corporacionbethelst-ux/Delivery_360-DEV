@@ -11,6 +11,7 @@ def main():
     parser.add_argument('--base-url', default='http://127.0.0.1:3072')
     parser.add_argument('--chromium', default='/usr/bin/chromium')
     parser.add_argument('--artifacts-dir', required=True, type=Path)
+    parser.add_argument('--operator-settings', action='store_true')
     args = parser.parse_args()
     base = args.base_url.rstrip('/')
     if urlparse(base).hostname not in ('localhost', '127.0.0.1'):
@@ -27,12 +28,16 @@ def main():
         context = browser.new_context(viewport={'width':1440,'height':1200}, timezone_id='America/Caracas', service_workers='block')
         context.add_cookies([{'name':'auth-token','value':'synthetic-token','url':base}])
         context.add_init_script("localStorage.setItem('app_version','1.2.1');localStorage.setItem('access_token','synthetic-token');localStorage.setItem('refresh_token','synthetic-refresh');localStorage.setItem('user',JSON.stringify({role:'CLIENTE'}));")
+        legacy_key='operator_preferences_preferences-staff'
+        legacy_value=json.dumps({'soundAlerts':False,'desktopNotifications':True,'autoAcceptShifts':True,'mapLiveTracking':False})
+        if args.operator_settings:
+            context.add_init_script('localStorage.setItem('+json.dumps(legacy_key)+','+json.dumps(legacy_value)+');window.__operatorPermissionRequests=0;if(window.Notification){Notification.requestPermission=async()=>{window.__operatorPermissionRequests++;return "denied";};}')
         context.route_web_socket('**/*', lambda socket: None)
         def intercept(route):
             req=route.request;target=urlparse(req.url);path=target.path
             headers={'access-control-allow-origin':base,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,PUT,OPTIONS'}
             if req.method=='OPTIONS':route.fulfill(status=204,headers=headers)
-            elif path.endswith(('/auth/me','/users/me')):route.fulfill(json={'id':'preferences-staff','role':'GERENTE','email':'synthetic@example.test','first_name':'Ana','last_name':'Prueba','is_active':True},headers=headers)
+            elif path.endswith(('/auth/me','/users/me')):route.fulfill(json={'id':'preferences-staff','role':'OPERADOR' if args.operator_settings else 'GERENTE','email':'synthetic@example.test','first_name':'Ana','last_name':'Prueba','is_active':True},headers=headers)
             elif path=='/api/v1/notifications/preferences' and req.method=='GET':
                 route.fulfill(status=503 if state['read_failure'] else 200,json={'detail':'PRIVATE_INTERNAL_VALUE'} if state['read_failure'] else {'preferences':[] if state['next_owner'] else prefs},headers=headers)
             elif path=='/api/v1/notifications/templates':route.fulfill(json={'templates':[{'code':'payout_aprobado','channel':'EMAIL','is_active':True,'body_template':'PRIVATE_TEMPLATE_BODY'},{'code':'orden_cancelada','channel':'SMS','is_active':False}]},headers=headers)
@@ -52,12 +57,20 @@ def main():
             else:route.continue_()
         context.route('**/*',intercept)
         page=context.new_page();page.on('pageerror',lambda error:errors.append(str(error)))
-        page.goto(base+'/notifications/preferences',wait_until='domcontentloaded')
+        page.goto(base+('/operator/settings' if args.operator_settings else '/notifications/preferences'),wait_until='domcontentloaded')
         email=page.get_by_role('checkbox',name='Retiro aprobado contablemente: Correo',exact=True)
         sms=page.get_by_role('checkbox',name='Retiro aprobado contablemente: SMS',exact=True)
         expect(email).not_to_be_checked();expect(sms).to_be_enabled()
         expect(page.get_by_role('checkbox',name='Bandeja interna',exact=True)).to_have_count(0)
         expect(page.get_by_text('PRIVATE_TEMPLATE_BODY',exact=True)).to_have_count(0)
+        if args.operator_settings:
+            expect(page.get_by_role('heading',name='Configuración de operador',level=1)).to_be_visible()
+            expect(page.locator('main h1')).to_have_count(1)
+            expect(page.get_by_role('heading',name='Preferencias de notificación',level=2)).to_be_visible()
+            expect(page.get_by_role('link',name='Abrir mapa',exact=True)).to_have_attribute('href','/operator/live-map')
+            expect(page.get_by_role('link',name='Abrir turnos',exact=True)).to_have_attribute('href','/operator/shifts')
+            expect(page.get_by_role('checkbox',name='Auto-aceptar Turnos Sugeridos',exact=True)).to_have_count(0)
+            assert page.evaluate('(key)=>localStorage.getItem(key)',legacy_key)==legacy_value
         passed('verified role overrides obsolete user storage; historical internal values remain uneditable and template bodies are not rendered')
         page.screenshot(path=str(args.artifacts_dir/'preferences-desktop.png'),full_page=True,animations='disabled')
         email.check();sms.uncheck();page.get_by_role('button',name='Guardar cambios',exact=True).click()
@@ -97,7 +110,11 @@ def main():
         assert len(writes)==2 and not unrelated and not errors
         expect(page.get_by_text('PRIVATE_INTERNAL_VALUE',exact=True)).to_have_count(0)
         passed('dirty refresh needs an explicit decision and raw credential changes cannot send an old draft')
-        (args.artifacts_dir/'results.json').write_text(json.dumps({'synthetic_api':True,'real_business_writes':False,'checks':checks,'sparse_puts':writes,'unrelated_requests':unrelated,'page_errors':errors},indent=2))
+        if args.operator_settings:
+            assert page.evaluate('(key)=>localStorage.getItem(key)',legacy_key)==legacy_value
+            assert page.evaluate('window.__operatorPermissionRequests')==0
+            passed('operator settings preserve obsolete local data, never request browser notification permission and use only supported account preferences')
+        (args.artifacts_dir/'results.json').write_text(json.dumps({'operator_settings':args.operator_settings,'verified_role':'OPERADOR' if args.operator_settings else 'GERENTE','synthetic_api':True,'real_business_writes':False,'checks':checks,'sparse_puts':writes,'unrelated_requests':unrelated,'page_errors':errors},indent=2))
         context.close();browser.close()
 
 

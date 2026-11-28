@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 132. Este registro distingue implementación local,
+Actualizado con la entrega 133. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -313,3 +313,11 @@ lectura y recuperación por consulta sin repetir guardados. CI incluye navegador
 con API real y fixtures retirados, comprobando los efectos documentales y la
 conservación de 24 tablas originales. No modifica reglas del backend ni cierra
 homologación externa, aceptación, capacidad o infraestructura. Ver ENTREGA_132.md.
+
+La entrega 133 sustituye los interruptores locales sin consumidores de la
+configuración del operador por el editor de notificaciones real de cuenta y accesos
+operativos. Conserva claves antiguas sin reinterpretarlas, aislamiento de sesión,
+escritura parcial y recuperación GET sin reenvío. Añade aceptación con API real como
+Operador y 21 tablas protegidas conservadas. No habilita proveedores ni modifica
+mapa o aceptación de turnos. Continúan requisitos externos y operativos. Ver
+ENTREGA_133.md.

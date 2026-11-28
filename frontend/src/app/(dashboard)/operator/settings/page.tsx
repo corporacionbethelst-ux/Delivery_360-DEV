@@ -1,214 +1,102 @@
 'use client';
+import { useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { BellRing, CalendarClock, MapPinned, Settings2, ShieldCheck } from 'lucide-react';
+import { useAuthStore } from '@/stores/authStore';
+import { getCredentialGeneration, onCredentialsChanged } from '@/lib/auth-session';
+import { PrivateNotificationPreferences } from '@/components/notifications/PrivateNotificationPreferences';
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useAuthStore } from '@/stores/authStore'; // ✅ CORRECCIÓN: Usar Zustand
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Bell, Map, Save, Loader2, ShieldAlert } from 'lucide-react';
-import { Alert, AlertDescription } from '@/components/ui/alert';
-
+const destinations = [
+  {
+    href: '/notifications',
+    title: 'Bandeja personal',
+    text: 'Consulta tus avisos y su estado de lectura.',
+    action: 'Abrir bandeja',
+    Icon: BellRing,
+  },
+  {
+    href: '/operator/live-map',
+    title: 'Mapa operativo',
+    text: 'Consulta las ubicaciones disponibles y el estado de conexión del mapa.',
+    action: 'Abrir mapa',
+    Icon: MapPinned,
+  },
+  {
+    href: '/operator/shifts',
+    title: 'Gestión de turnos',
+    text: 'Consulta los turnos y confirma tus decisiones desde su panel.',
+    action: 'Abrir turnos',
+    Icon: CalendarClock,
+  },
+];
 export default function OperatorSettingsPage() {
-  const router = useRouter();
-  // ✅ CORRECCIÓN: Obtener datos del store
-  const { user, isAuthenticated } = useAuthStore(); 
-  
-  const [isLoading, setIsLoading] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
-  const [accessDenied, setAccessDenied] = useState(false);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
-  
-  // Estado local de preferencias
-  const [prefs, setPrefs] = useState({
-    soundAlerts: true,
-    desktopNotifications: true,
-    autoAcceptShifts: false,
-    mapLiveTracking: true,
-  });
-
-  // Efecto para evitar hidratación incorrecta
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
-  // ✅ Seguridad: Verificar montaje, autenticación y rol
-  useEffect(() => {
-    if (!isMounted || !isAuthenticated || !user) return;
-
-    const allowedRoles = ['OPERADOR', 'GERENTE', 'SUPERADMIN'];
-    if (!allowedRoles.includes(user.role)) {
-      setAccessDenied(true);
-      // Redirigir después de un breve delay para mostrar el mensaje si se desea
-      setTimeout(() => router.push('/operator'), 1000);
-      return;
-    }
-
-    const storageKey = `operator_preferences_${user.id}`;
-    const storedPrefs = window.localStorage.getItem(storageKey);
-    if (storedPrefs) {
-      try {
-        setPrefs(prev => ({ ...prev, ...JSON.parse(storedPrefs) }));
-      } catch (error) {
-        console.error('Error parsing operator preferences:', error);
-      }
-    }
-  }, [isAuthenticated, user, router, isMounted]);
-
-  const handleSave = async () => {
-    if (!user) return;
-    setIsLoading(true);
-    setSaveMessage(null);
-    try {
-      const storageKey = `operator_preferences_${user.id}`;
-      window.localStorage.setItem(storageKey, JSON.stringify(prefs));
-
-      if (prefs.desktopNotifications && 'Notification' in window && Notification.permission === 'default') {
-        await Notification.requestPermission();
-      }
-
-      setSaveMessage('Preferencias guardadas localmente para este operador.');
-    } catch (error) {
-      console.error('Error saving preferences:', error);
-      setSaveMessage('No se pudieron guardar las preferencias en este navegador.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  // ✅ Seguridad: Mostrar carga mientras se verifica autenticación
-  if (!isMounted || !isAuthenticated || !user) {
+  const generation = useSyncExternalStore(onCredentialsChanged, getCredentialGeneration, () => 0);
+  const { user, sessionRevision } = useAuthStore();
+  if (!user)
+    return <p className="p-6 text-slate-600">Inicia sesión para consultar la configuración.</p>;
+  if (!['SUPERADMIN', 'GERENTE', 'OPERADOR'].includes(user.role))
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-50">
-        <Loader2 className="animate-spin h-12 w-12 text-blue-600" />
-      </div>
+      <p className="p-6 text-slate-600">
+        Esta configuración requiere acceso al portal de operaciones.
+      </p>
     );
-  }
-
-  if (accessDenied) {
-    return (
-      <div className="p-6 flex items-center justify-center min-h-screen bg-gray-50">
-        <Card className="max-w-md w-full border-red-200 bg-red-50">
-          <CardContent className="py-8 flex flex-col items-center text-center">
-            <ShieldAlert className="w-12 h-12 text-red-600 mb-4" />
-            <h2 className="text-xl font-bold text-red-800 mb-2">Acceso Denegado</h2>
-            <p className="text-red-700 mb-4">No tienes permisos para acceder a esta configuración.</p>
-            <Button onClick={() => router.push('/operator')} variant="outline" className="border-red-300 text-red-700 hover:bg-red-100">
-              Volver al Panel
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
   return (
-    <div className="p-6 bg-gray-50 min-h-screen">
-      <div className="max-w-3xl mx-auto">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold text-gray-900">Configuración de Operador</h1>
-          <p className="text-gray-500">Personaliza tu entorno de trabajo y notificaciones en este navegador.</p>
-        </div>
-
-        {saveMessage && (
-          <Alert className="mb-4 border-blue-200 bg-blue-50">
-            <AlertDescription className="text-blue-800">{saveMessage}</AlertDescription>
-          </Alert>
-        )}
-
-        <div className="space-y-6">
-          {/* Notificaciones */}
-          <Card className="shadow-sm">
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Bell className="w-5 h-5 text-blue-600" />
-                <CardTitle>Notificaciones y Alertas</CardTitle>
-              </div>
-              <CardDescription>Controla cómo recibes las alertas de incidencias.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                <div>
-                  <label className="font-medium text-sm text-gray-900">Sonido de Alertas</label>
-                  <p className="text-xs text-gray-500 mt-1">Reproducir sonido al recibir nueva incidencia.</p>
-                </div>
-                <input 
-                  type="checkbox" 
-                  checked={prefs.soundAlerts}
-                  onChange={(e) => setPrefs({...prefs, soundAlerts: e.target.checked})}
-                  className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500 cursor-pointer"
-                />
-              </div>
-              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                <div>
-                  <label className="font-medium text-sm text-gray-900">Notificaciones de Escritorio</label>
-                  <p className="text-xs text-gray-500 mt-1">Mostrar popups en el navegador.</p>
-                </div>
-                <input 
-                  type="checkbox" 
-                  checked={prefs.desktopNotifications}
-                  onChange={(e) => setPrefs({...prefs, desktopNotifications: e.target.checked})}
-                  className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500 cursor-pointer"
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Mapa y Turnos */}
-          <Card className="shadow-sm">
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Map className="w-5 h-5 text-blue-600" />
-                <CardTitle>Mapa y Turnos</CardTitle>
-              </div>
-              <CardDescription>Preferencias de visualización y gestión de turnos.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                <div>
-                  <label className="font-medium text-sm text-gray-900">Seguimiento en Vivo</label>
-                  <p className="text-xs text-gray-500 mt-1">Actualizar ubicación de repartidores cada 5s.</p>
-                </div>
-                <input 
-                  type="checkbox" 
-                  checked={prefs.mapLiveTracking}
-                  onChange={(e) => setPrefs({...prefs, mapLiveTracking: e.target.checked})}
-                  className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500 cursor-pointer"
-                />
-              </div>
-              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                <div>
-                  <label className="font-medium text-sm text-gray-900">Auto-aceptar Turnos Sugeridos</label>
-                  <p className="text-xs text-gray-500 mt-1">Aceptar automáticamente turnos basados en tu historial.</p>
-                </div>
-                <input 
-                  type="checkbox" 
-                  checked={prefs.autoAcceptShifts}
-                  onChange={(e) => setPrefs({...prefs, autoAcceptShifts: e.target.checked})}
-                  className="w-5 h-5 text-blue-600 rounded focus:ring-blue-500 cursor-pointer"
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          <div className="flex justify-end pt-4 border-t border-gray-200">
-            <Button 
-              onClick={handleSave} 
-              disabled={isLoading}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Guardando...
-                </>
-              ) : (
-                <>
-                  <Save className="mr-2 w-4 h-4" /> Guardar Preferencias
-                </>
-              )}
-            </Button>
+    <div className="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
+      <header className="rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-sky-50 to-indigo-50 p-5 shadow-sm sm:p-6">
+        <div className="flex items-start gap-3">
+          <span className="rounded-2xl bg-emerald-600 p-3 text-white">
+            <Settings2 aria-hidden="true" className="h-6 w-6" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-medium uppercase tracking-wide text-emerald-700">
+              Mi espacio de trabajo
+            </p>
+            <h1 className="break-words text-2xl font-semibold text-slate-900">
+              Configuración de operador
+            </h1>
           </div>
         </div>
-      </div>
+        <p className="mt-4 text-sm text-slate-600">
+          Gestiona los avisos de tu cuenta y accede a tus herramientas operativas.
+        </p>
+        <p className="mt-3 flex items-start gap-2 rounded-xl bg-white/80 p-3 text-xs text-indigo-900">
+          <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+          Las preferencias de notificación se guardan en tu cuenta. El mapa y los turnos se
+          gestionan desde sus propias pantallas.
+        </p>
+      </header>
+      <section aria-label="Herramientas operativas" className="grid gap-4 sm:grid-cols-3">
+        {destinations.map(({ href, title, text, action, Icon }) => (
+          <article
+            key={href}
+            className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+          >
+            <Icon aria-hidden="true" className="h-5 w-5 text-indigo-600" />
+            <h2 className="mt-3 font-semibold text-slate-800">{title}</h2>
+            <p className="mb-4 mt-2 text-sm text-slate-600">{text}</p>
+            <Link
+              href={href}
+              className="mt-auto inline-flex min-h-10 items-center self-start rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100"
+            >
+              {action}
+            </Link>
+          </article>
+        ))}
+      </section>
+      <section aria-label="Avisos de mi cuenta">
+        {process.env.NEXT_PUBLIC_FEATURE_NOTIFICATIONS === 'false' ? (
+          <p className="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">
+            Las notificaciones están deshabilitadas en este entorno.
+          </p>
+        ) : (
+          <PrivateNotificationPreferences
+            key={JSON.stringify([generation, sessionRevision, user.id, user.role])}
+            scopeGeneration={generation}
+            role={user.role}
+            embedded
+          />
+        )}
+      </section>
     </div>
   );
 }
