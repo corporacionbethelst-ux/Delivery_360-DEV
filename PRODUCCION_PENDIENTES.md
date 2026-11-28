@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 134. Este registro distingue implementación local,
+Actualizado con la entrega 135. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -332,3 +332,15 @@ de 50 con límite y rechazo de truncamiento; no son el total de órdenes activas
 Las teselas del ensayo son sintéticas: siguen pendientes requisitos y aceptación
 del proveedor cartográfico, conectividad/dispositivos reales y demás condiciones
 productivas. Ver ENTREGA_134.md.
+
+
+La entrega 135 completa la programación de turnos y fortalece catálogo y detalle:
+fechas de Caracas explícitas, paginación real, aislamiento de sesión, errores
+centrales, verificación de respuestas y recuperación GET sin repetir escrituras.
+La creación actual carece de idempotencia de servidor: el recordatorio por cuenta
+y pestaña bloquea reenvíos locales inciertos, sin prometer exactamente una creación
+entre sesiones/dispositivos. No ofrece cancelar turnos activos ni interpreta la
+asistencia administrativa como ubicación, presencia física o pago. CI añade el
+recorrido real con turnos/asistencia desechables y comparación de 24 tablas
+originales. Continúan aceptación, capacidad, idempotencia distribuida si se exige
+y requisitos externos. Ver ENTREGA_135.md.
