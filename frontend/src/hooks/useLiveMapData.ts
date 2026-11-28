@@ -1,7 +1,6 @@
 /** One complete REST snapshot per verified scope; overlapping and retired reads cannot publish. */
 import { isAxiosError } from 'axios';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SetStateAction } from 'react';
 import { useRealtimeIdentity, currentRealtimeIdentity } from '@/hooks/useRealtimeIdentity';
 import { riderService } from '@/services/rider.service';
 import { orderService } from '@/services/order.service';
@@ -9,6 +8,7 @@ import { trackingService, DashboardStats } from '@/services/tracking.service';
 import { riderSnapshot, orderSnapshot, SnapshotRider } from '@/lib/live-map-data';
 import type { MapOrder } from '@/components/maps/DeliveryMap';
 interface Snapshot {
+  readRevision: number;
   key: string;
   riders: SnapshotRider[];
   orders: MapOrder[];
@@ -20,6 +20,7 @@ interface Snapshot {
   accessDenied: boolean;
 }
 const empty = {
+  readRevision: 0,
   riders: [] as SnapshotRider[],
   orders: [] as MapOrder[],
   onlineWithoutLocation: 0,
@@ -62,6 +63,7 @@ export function useLiveMapData(isConnected: boolean) {
         const mapped = riderSnapshot(rawRiders);
         setSnapshot({
           key,
+          readRevision: request,
           ...mapped,
           orders: orderSnapshot(rawOrders),
           liveStats: live?.stats ?? null,
@@ -91,7 +93,7 @@ export function useLiveMapData(isConnected: boolean) {
         if (pending.current === work) pending.current = null;
       }
     },
-    [userId, revision, generation, tokenRevision, key]
+    [userId, revision, generation, tokenRevision, key],
   );
   // A token rotation can change fetchData without changing this scope; keep the latest callback for polling.
   const refresh = useRef(fetchData);
@@ -105,7 +107,7 @@ export function useLiveMapData(isConnected: boolean) {
           () => {
             void refresh.current();
           },
-          isConnected ? 60000 : 10000
+          isConnected ? 60000 : 10000,
         )
       : undefined;
     return () => {
@@ -114,20 +116,7 @@ export function useLiveMapData(isConnected: boolean) {
       clearInterval(interval);
     };
   }, [key, userId, isConnected]);
-  const setRiders = useCallback(
-    (change: SetStateAction<SnapshotRider[]>) => {
-      const identity = { userId, revision, generation, tokenRevision };
-      if (!alive.current || scope.current !== key || !currentRealtimeIdentity(identity, false))
-        return;
-      setSnapshot((previous) =>
-        previous.key === key
-          ? { ...previous, riders: typeof change === 'function' ? change(previous.riders) : change }
-          : previous
-      );
-    },
-    [key, userId, revision, generation, tokenRevision]
-  );
   const visible =
     snapshot.key === key && userId ? snapshot : { ...empty, isLoadingInitial: !!userId };
-  return { ...visible, fetchData, setRiders };
+  return { ...visible, fetchData };
 }
