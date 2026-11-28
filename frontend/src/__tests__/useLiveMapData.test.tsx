@@ -165,21 +165,19 @@ it('ordinary token rotation preserves the current snapshot and polling interval'
     commitRefreshedTokens(captureAuthSession(), {
       access_token: 'rotated',
       refresh_token: 'refresh-rotated',
-    })
+    }),
   );
   expect(result.current.riders).toHaveLength(1);
   expect(riders).toHaveBeenCalledTimes(before);
 });
-it('callbacks retained after unmount cannot start another refresh or update local riders', async () => {
+it('callbacks retained after unmount cannot start another refresh', async () => {
   const { result, unmount } = renderHook(() => useLiveMapData(false));
   await act(async () => {});
-  const fetch = result.current.fetchData,
-    set = result.current.setRiders;
+  const fetch = result.current.fetchData;
   unmount();
   const before = riders.mock.calls.length;
   await act(async () => {
     await fetch(true);
-    set([]);
   });
   expect(riders).toHaveBeenCalledTimes(before);
   expect(jest.getTimerCount()).toBe(0);
@@ -208,7 +206,7 @@ it('permission rejection clears the former snapshot instead of presenting it as 
       status: 403,
       statusText: 'Forbidden',
       headers: {},
-    })
+    }),
   );
   await act(async () => {
     await result.current.fetchData(true);

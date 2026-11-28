@@ -219,7 +219,12 @@ def main():
             ),
         )
         page.get_by_role("button", name="Aplicar consulta").click()
-        expect(page.get_by_role("alert")).to_be_visible()
+        # Next also has a route announcer with role=alert; verify this report's error.
+        expect(
+            page.get_by_role("alert").filter(
+                has_text=re.compile("^Reporte temporalmente no disponible$")
+            )
+        ).to_be_visible()
         expect(
             page.get_by_role("button", name="Exportar CSV completo")
         ).to_be_disabled()

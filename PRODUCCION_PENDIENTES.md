@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 133. Este registro distingue implementación local,
+Actualizado con la entrega 134. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -321,3 +321,14 @@ escritura parcial y recuperación GET sin reenvío. Añade aceptación con API r
 Operador y 21 tablas protegidas conservadas. No habilita proveedores ni modifica
 mapa o aceptación de turnos. Continúan requisitos externos y operativos. Ver
 ENTREGA_133.md.
+
+
+La entrega 134 unifica los mapas de gerente y operador con Leaflet y las lecturas
+operativas existentes. Retira simulación de GPS y el fondo de demostración,
+conserva coordenadas/fechas recibidas, permisos, cronología y recuperación; añade
+vista móvil y pruebas con API real en ambos roles sin alterar ubicaciones originales.
+Los destinos proceden del catálogo validado de órdenes, consultado en páginas
+de 50 con límite y rechazo de truncamiento; no son el total de órdenes activas.
+Las teselas del ensayo son sintéticas: siguen pendientes requisitos y aceptación
+del proveedor cartográfico, conectividad/dispositivos reales y demás condiciones
+productivas. Ver ENTREGA_134.md.
