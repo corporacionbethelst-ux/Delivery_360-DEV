@@ -40,9 +40,11 @@ type Sent = { rows: Preference[]; outcome: 'uncertain' | 'confirmed' };
 export function PrivateNotificationPreferences({
   scopeGeneration,
   role,
+  embedded = false,
 }: {
   scopeGeneration: number;
   role: string;
+  embedded?: boolean;
 }) {
   const [data, setData] = useState<PreferenceSnapshot | null>(null);
   const [draft, setDraft] = useState<Preference[]>([]);
@@ -53,6 +55,7 @@ export function PrivateNotificationPreferences({
     pending = useRef(false),
     sent = useRef<Sent | null>(null);
   const allowed = editablePreferenceChannels(role);
+  const Heading = embedded ? 'h2' : 'h1';
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -161,7 +164,7 @@ export function PrivateNotificationPreferences({
           ? 'Guardado confirmado; consulta pendiente'
           : 'No se pudieron consultar las preferencias';
   return (
-    <div className="mx-auto max-w-5xl space-y-5 p-4 md:p-6">
+    <div className={embedded ? 'space-y-5' : 'mx-auto max-w-5xl space-y-5 p-4 md:p-6'}>
       <header className="rounded-2xl border border-violet-100 bg-gradient-to-br from-violet-50 via-indigo-50 to-sky-50 p-5 shadow-sm sm:p-6">
         <div className="flex items-start gap-3">
           <span className="rounded-2xl bg-violet-600 p-3 text-white shadow-sm">
@@ -171,9 +174,9 @@ export function PrivateNotificationPreferences({
             <p className="text-xs font-medium uppercase tracking-wider text-violet-600">
               Centro de comunicación
             </p>
-            <h1 className="break-words text-2xl font-semibold text-slate-900">
+            <Heading className="break-words text-2xl font-semibold text-slate-900">
               Preferencias de notificación
-            </h1>
+            </Heading>
           </div>
         </div>
         <p className="mt-4 text-sm text-slate-600">

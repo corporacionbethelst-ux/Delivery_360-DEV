@@ -19,17 +19,20 @@ def main():
     parser.add_argument('--chromium',default='/usr/bin/chromium')
     parser.add_argument('--artifacts-dir',required=True,type=Path)
     parser.add_argument('--wait-request-window',action='store_true')
+    parser.add_argument('--operator-settings',action='store_true')
     args=parser.parse_args()
     tool=Recovery();verify_target(tool)
     if args.wait_request_window:
         for _ in range(61):time.sleep(1)
-    own=str(UUID(tool.source_sql("SELECT id FROM users WHERE email='admin.local-test@example.com' AND role='SUPERADMIN'")))
+    account_role='OPERADOR' if args.operator_settings else 'SUPERADMIN'
+    account_email='operador.local-test@example.com' if args.operator_settings else 'admin.local-test@example.com'
+    own=str(UUID(tool.source_sql(f"SELECT id FROM users WHERE email='{account_email}' AND role='{account_role}'")))
     other=str(UUID(tool.source_sql("SELECT id FROM users WHERE email='gerente.local-test@example.com' AND role='GERENTE'")))
-    own_id,other_id=str(uuid4()),str(uuid4());event='prefs131_'+uuid4().hex[:12]
+    own_id,other_id=str(uuid4()),str(uuid4());event=('prefs133_' if args.operator_settings else 'prefs131_')+uuid4().hex[:12]
     protected=FINANCIAL_TABLES|{'notification_logs','notification_preferences'}
     before={k:v for k,v in tool.source_tables().items() if k in protected}
     assert {'notification_logs','notification_preferences'}<=before.keys()
-    account=json.loads(local_test.ACCOUNTS.read_text())['SUPERADMIN']
+    account=json.loads(local_test.ACCOUNTS.read_text())[account_role]
     base='http://localhost:'+str(tool.source['web_port'])
     args.artifacts_dir.mkdir(parents=True,exist_ok=True)
     puts,rejected,errors,checks=[],[],[],[];seeded=False
@@ -62,8 +65,13 @@ def main():
             page=context.new_page();page.on('pageerror',lambda error:errors.append('browser_exception'))
             page.goto(base+'/login',wait_until='domcontentloaded')
             page.locator('input[type=email]').fill(account['email']);page.locator('input[type=password]').fill(account['password'])
-            page.get_by_role('button',name=re.compile('Iniciar sesi',re.I)).click();page.wait_for_url(base+'/manager',timeout=30000)
-            page.goto(base+'/notifications/preferences',wait_until='domcontentloaded')
+            page.get_by_role('button',name=re.compile('Iniciar sesi',re.I)).click();page.wait_for_url(base+('/operator' if args.operator_settings else '/manager'),timeout=30000)
+            page.goto(base+('/operator/settings' if args.operator_settings else '/notifications/preferences'),wait_until='domcontentloaded')
+            if args.operator_settings:
+                expect(page.get_by_role('heading',name='Configuración de operador',level=1)).to_be_visible()
+                expect(page.get_by_role('heading',name='Preferencias de notificación',level=2)).to_be_visible()
+                expect(page.get_by_role('link',name='Abrir mapa',exact=True)).to_have_attribute('href','/operator/live-map')
+                expect(page.get_by_role('link',name='Abrir turnos',exact=True)).to_have_attribute('href','/operator/shifts')
             card=page.get_by_role('article',name=event,exact=True)
             field=card.get_by_role('checkbox',name=event+': Correo',exact=True)
             expect(field).not_to_be_checked()
@@ -93,7 +101,7 @@ def main():
         assert before==after,'Original preferences, notification history or protected data changed'
     assert len(puts)==1 and not rejected and not errors
     passed('synthetic preferences removed; all original preferences, notification history and protected tables are identical')
-    (args.artifacts_dir/'results.json').write_text(json.dumps({'real_api':True,'checks':checks,'sparse_puts':puts,'rejected_mutations':rejected,'page_errors':errors,'original_preferences_unchanged':True,'original_notification_history_unchanged':True,'original_protected_data_unchanged':True,'protected_tables':sorted(before)},indent=2))
+    (args.artifacts_dir/'results.json').write_text(json.dumps({'operator_settings':args.operator_settings,'verified_role':account_role,'real_api':True,'checks':checks,'sparse_puts':puts,'rejected_mutations':rejected,'page_errors':errors,'original_preferences_unchanged':True,'original_notification_history_unchanged':True,'original_protected_data_unchanged':True,'protected_tables':sorted(before)},indent=2))
 
 
 if __name__=='__main__':main()
