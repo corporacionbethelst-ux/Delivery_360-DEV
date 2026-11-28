@@ -71,6 +71,7 @@ infraestructura, RPO/RTO e integraciones externas ya registradas. No hay desplie
 migraciones, cambios monetarios ni nuevas dependencias en esta entrega.
 
 La revisión de CI también corrige el selector de error del ensayo real del libro
-de cobros: se delimita a la pantalla y al mensaje esperado, evitando confundirlo
+de cobros: exige el mensaje exacto del reporte, sin asumir contenedores main anidados,
+evitando confundirlo
 con el anunciador de rutas accesible de Next. Se mantienen las comprobaciones
 de error visible, CSV deshabilitado, datos anteriores ocultos e historial intacto.

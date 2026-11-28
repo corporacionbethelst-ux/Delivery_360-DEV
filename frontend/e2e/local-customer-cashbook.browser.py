@@ -221,8 +221,8 @@ def main():
         page.get_by_role("button", name="Aplicar consulta").click()
         # Next also has a route announcer with role=alert; verify this report's error.
         expect(
-            page.locator("main main").get_by_role("alert").filter(
-                has_text="Reporte temporalmente no disponible"
+            page.get_by_role("alert").filter(
+                has_text=re.compile("^Reporte temporalmente no disponible$")
             )
         ).to_be_visible()
         expect(
