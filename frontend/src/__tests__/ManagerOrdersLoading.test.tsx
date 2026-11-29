@@ -256,7 +256,7 @@ it("does not discard successful order HTTP200 when rider HTTP200 has duplicate u
   expect(await screen.findByText("Cliente de carga")).toBeInTheDocument();
   expect(
     await screen.findByText(
-      /No se pudieron cargar los repartidores.*contradictorias/,
+      /No se pudieron cargar los repartidores/,
     ),
   ).toBeInTheDocument();
 });
@@ -298,11 +298,13 @@ it("shows the order endpoint error and retry succeeds without claiming an empty 
   });
   render(<Page />);
   await screen.findByText(
-    /No se pudieron cargar las órdenes.*HTTP 500.*Error de consulta/,
+    /No se pudieron cargar las órdenes.*HTTP 500/,
   );
   expect(
     screen.queryByText("No se encontraron órdenes."),
   ).not.toBeInTheDocument();
+  expect(screen.queryByText(/Error de consulta/)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
   expect(screen.getByRole("button", { name: "Exportar" })).toBeDisabled();
   failed = false;
   fireEvent.click(screen.getByRole("button", { name: /^Reintentar$/ }));

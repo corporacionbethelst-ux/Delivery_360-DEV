@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 140. Este registro distingue implementación local,
+Actualizado con la entrega 141. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -398,3 +398,15 @@ y reglas; el marcador local no añade idempotencia distribuida ni CAS. Amplía
 pruebas de navegador sintéticas de ACK y lecturas con API real, preservando 25
 tablas y los recorridos financieros previos. Sin migración nueva. Continúan los
 requisitos externos y operativos arriba. Ver ENTREGA_140.md.
+
+La entrega 141 migra tarjetas y CSV del catálogo gerencial al precio versionado USD,
+con revisiones, exclusiones históricas explícitas y fechas de Caracas. Añade
+paginación visual de 20/50/100 sobre la lectura cargada, alcance y exportación
+de todos los resultados filtrados. Conserva el lector acotado de diez páginas
+HTTP de 100 y el rechazo de consultas parciales: no añade paginación estable ni
+filtros del servidor para catálogos mayores. Refuerza mensajes de lectura sin
+cuerpos arbitrarios del servidor, modal central y retirada de datos ante 401/403.
+Conserva revisión de asignaciones contradictorias y mutaciones, backend sin cambios
+y sin migración. El esquema CSV cambia y sus consumidores deben revisarlo.
+Amplía pruebas sintéticas y el recorrido real de lectura con 25 tablas protegidas;
+continúan requisitos externos y operativos. Ver ENTREGA_141.md.
