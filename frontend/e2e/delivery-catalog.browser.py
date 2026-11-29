@@ -281,7 +281,12 @@ def main():
                 if status==503:expect(detail).to_contain_text('Destino 138')
                 else:expect(detail).to_have_count(0)
                 state['detail_status']=200
-                page.get_by_role('button',name='Reintentar consulta',exact=True).click();expect(detail).to_contain_text('Destino 138')
+                with page.expect_response(lambda response: urlparse(response.url).path.endswith('/deliveries/delivery-1') and response.request.resource_type in ('fetch','xhr')) as recovered:
+                    page.get_by_role('button',name='Reintentar consulta',exact=True).click()
+                assert recovered.value.status==200
+                expect(page.get_by_role('button',name='Actualizar entrega',exact=True)).to_be_enabled()
+                expect(dialog).to_have_count(0)
+                expect(detail).to_contain_text('Destino 138')
             passed('central errors preserve confirmed detail on 503 and clear private detail on 403; recovery is explicit GET')
         assert writes == [], writes
         assert errors == [], errors
