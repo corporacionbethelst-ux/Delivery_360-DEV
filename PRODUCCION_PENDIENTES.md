@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 139. Este registro distingue implementación local,
+Actualizado con la entrega 140. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -385,6 +385,16 @@ privada validada, recuperación explícita, errores centrales, datos retirados
 ante401/403 y fechas de Caracas. Retira navegación a un perfil inexistente y
 vincula la entrega verificada; conserva precios exactos y distingue los estados
 actuales y las fechas registradas. Amplía aceptación de navegador sintético y
-real con controles móviles y25tablasprotegidas sin escrituras. Reutiliza API y
+real con controles móviles y25tablas protegidas sin escrituras. Reutiliza API y
 permisos actuales; sin migración nueva. Continúan los requisitos externos y
 operativos arriba. Ver ENTREGA_139.md.
+
+La entrega 140 migra el detalle de órdenes de gerencia al precio versionado y
+lectura privada compartida. Desacopla repartidores, conserva módulos financieros
+y reemplaza asignaciones optimistas por confirmación verificada y recuperación
+GET con recordatorio por cuenta/orden/pestaña, sin reenvío automático. Refuerza
+permisos, storage, estados, coordenadas y presentación móvil. Conserva backend
+y reglas; el marcador local no añade idempotencia distribuida ni CAS. Amplía
+pruebas de navegador sintéticas de ACK y lecturas con API real, preservando 25
+tablas y los recorridos financieros previos. Sin migración nueva. Continúan los
+requisitos externos y operativos arriba. Ver ENTREGA_140.md.
