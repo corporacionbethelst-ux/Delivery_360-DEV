@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 138. Este registro distingue implementación local,
+Actualizado con la entrega 139. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -379,3 +379,12 @@ retira datos privados en catálogo y detalle. CI amplía la aceptación sintéti
 y real de ambos roles, controles móviles y 25 tablas protegidas sin mutaciones
 ni fixtures. Sin migración nueva. Continúan aceptación de negocio, infraestructura,
 capacidad e integraciones externas. Ver ENTREGA_138.md.
+
+La entrega 139 fortalece detalle y catálogo de órdenes del operador: lectura
+privada validada, recuperación explícita, errores centrales, datos retirados
+ante401/403 y fechas de Caracas. Retira navegación a un perfil inexistente y
+vincula la entrega verificada; conserva precios exactos y distingue los estados
+actuales y las fechas registradas. Amplía aceptación de navegador sintético y
+real con controles móviles y25tablasprotegidas sin escrituras. Reutiliza API y
+permisos actuales; sin migración nueva. Continúan los requisitos externos y
+operativos arriba. Ver ENTREGA_139.md.

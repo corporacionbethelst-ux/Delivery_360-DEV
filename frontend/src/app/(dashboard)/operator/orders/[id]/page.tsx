@@ -1,40 +1,34 @@
 "use client";
-
-import React, { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { useAuthStore } from "@/stores/authStore";
-import { orderService, Order } from "@/services/order.service";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import {
   ArrowLeft,
-  MapPin,
-  Phone,
-  Clock,
-  User,
   Package,
-  AlertTriangle,
-  Loader2,
-  CreditCard,
+  RefreshCw,
+  User,
+  MapPin,
   Bike,
+  Clock,
+  ArrowRight,
+  Phone,
 } from "lucide-react";
+import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import {
+  OperationsHeader,
+  OperationNotice,
+  OperationPill,
+  SectionHeading,
+  operationStyles,
+} from "@/components/operations/OperationsUI";
+import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
 import {
   OrderPriceSummary,
   OrderPriceItems,
 } from "@/components/orders/OperationalOrderPrice";
-import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
-
-const ACTIVE_STATUSES = [
-  "PENDIENTE",
-  "CONFIRMADA",
-  "EN_PREPARACION",
-  "LISTA_PARA_DESPACHO",
-  "ASIGNADA",
-  "EN_CAMINO",
-  "ENTREGADO",
-];
-
+import { useOrderDetail } from "@/hooks/useOrderDetail";
+import { orderPhase } from "@/lib/operator-order-detail";
+import { deliveryDate } from "@/lib/delivery-detail";
 export default function OperatorOrderDetailPage() {
   const params = useParams() as { id?: string };
   return (
@@ -42,302 +36,217 @@ export default function OperatorOrderDetailPage() {
       scope={`operator-order:${params.id ?? ""}`}
       roles={["SUPERADMIN", "GERENTE", "OPERADOR"]}
     >
-      <OrderDetailContent />
+      <Content id={params.id ?? ""} />
     </ManagerPageBoundary>
   );
 }
-function OrderDetailContent() {
-  const router = useRouter();
-  const params = useParams() as { id?: string };
-  const id = params.id;
-  const { user, isAuthenticated } = useAuthStore();
-
-  const [order, setOrder] = useState<Order | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isMounted, setIsMounted] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
+function Content({ id }: { id: string }) {
+  const read = useOrderDetail(id),
+    row = read.data;
+  const [modal, setModal] = useState<string | null>(null);
   useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (!isMounted || !isAuthenticated || !user || !id) return;
-
-    const allowedRoles = ["SUPERADMIN", "GERENTE", "OPERADOR"];
-    if (!allowedRoles.includes(user.role)) {
-      router.push("/login");
-      return;
-    }
-
-    let alive = true;
-    const fetchOrder = async () => {
-      setLoading(true);
-      setError(null);
-      try {
-        // Asumimos que el servicio tiene un método getById o similar
-        // Si el servicio retorna una lista filtrada, ajustar aquí
-        const response = await orderService.getById(id);
-        if (response.id !== id)
-          throw new Error("La respuesta pertenece a otra orden.");
-        if (alive) setOrder(response);
-      } catch (err: any) {
-        if (alive) {
-          setError(err?.message || "No se pudo cargar la orden.");
-          setOrder(null);
-        }
-      } finally {
-        if (alive) setLoading(false);
-      }
-    };
-
-    void fetchOrder();
-    return () => {
-      alive = false;
-    };
-  }, [id, isAuthenticated, isMounted, router, user, attempt]);
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "ENTREGADO":
-        return "bg-green-100 text-green-800 border-green-200";
-      case "CANCELADO":
-        return "bg-red-100 text-red-800 border-red-200";
-      case "EN_CAMINO":
-      case "ASIGNADA":
-        return "bg-blue-100 text-blue-800 border-blue-200";
-      case "PENDIENTE":
-      case "CONFIRMADA":
-        return "bg-yellow-100 text-yellow-800 border-yellow-200";
-      default:
-        return "bg-gray-100 text-gray-800 border-gray-200";
-    }
-  };
-
-  if (!isMounted || !isAuthenticated || !user || loading) {
-    return (
-      <div className="p-6 flex justify-center items-center h-screen">
-        <Loader2 className="animate-spin h-12 w-12 text-blue-600" />
-      </div>
-    );
-  }
-
-  if (error || !order) {
-    return (
-      <div className="p-6 text-center">
-        <AlertTriangle className="w-12 h-12 text-red-500 mx-auto mb-4" />
-        <h2 className="text-xl font-bold">Orden no encontrada</h2>
-        <p className="mt-2 text-sm text-gray-500">
-          {error || "No existe una orden con ese identificador."}
-        </p>
-        <Button
-          onClick={() => setAttempt((value) => value + 1)}
-          className="mt-4 mr-3"
-        >
-          Reintentar
-        </Button>
-        <Button onClick={() => router.back()} className="mt-4">
-          Volver
-        </Button>
-      </div>
-    );
-  }
-
-  const customerName = order.customer_name || "Cliente no disponible";
-  const customerPhone = order.customer_phone || "";
-  const deliveryAddress = order.delivery_address || "Dirección no disponible";
-  const pickupAddress =
-    order.pickup_address || "Dirección de recogida no disponible";
-  const assignedRider = order.assigned_rider ?? order.rider;
-  const riderName =
-    assignedRider?.full_name ||
-    [assignedRider?.first_name, assignedRider?.last_name]
-      .filter(Boolean)
-      .join(" ") ||
-    "Repartidor sin nombre informado";
-
+    if (read.error) setModal(read.error);
+  }, [read.error]);
   return (
-    <div className="p-6 bg-gray-50 min-h-screen">
-      <div className="max-w-5xl mx-auto">
-        <Button
-          variant="ghost"
-          onClick={() => router.back()}
-          className="mb-6 pl-0 hover:bg-transparent hover:text-blue-600"
-        >
-          <ArrowLeft className="mr-2 h-4 w-4" /> Volver al listado
-        </Button>
-
-        <div className="flex flex-wrap justify-between items-start mb-6 gap-4 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-cyan-50 p-5 shadow-sm">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">
-              Detalle de Orden
-            </h1>
-            <p className="text-gray-500">
-              #{order.external_id || order.id} • Creada:{" "}
-              {new Date(order.created_at).toLocaleDateString()}
-            </p>
-          </div>
-          <Badge
-            className={`px-3 py-1 text-sm font-semibold border ${getStatusColor(order.status)}`}
+    <main className={operationStyles.page}>
+      <Link className={operationStyles.link} href="/operator/orders">
+        <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+        Volver al listado
+      </Link>
+      <OperationsHeader
+        title="Detalle de Orden"
+        icon={Package}
+        description={
+          <p>
+            Consulta operativa verificada. Fechas de Venezuela; precios, cobros
+            y ganancias se revisan por separado.
+          </p>
+        }
+        actions={
+          <button
+            className={operationStyles.button}
+            disabled={read.loading}
+            onClick={() => void read.load()}
           >
-            {order.status}
-          </Badge>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
-            {/* Información del Cliente */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <User className="w-5 h-5" /> Cliente
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex justify-between items-center">
-                  <div>
-                    <p className="font-bold text-lg">{customerName}</p>
-                    <p className="text-sm text-gray-500 flex items-center gap-2">
-                      <CreditCard className="w-3 h-3" />{" "}
-                      {order.payment_method || "No especificado"}
-                    </p>
-                  </div>
-                  {customerPhone && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="gap-2"
-                      asChild
-                    >
-                      <a href={`tel:${customerPhone}`}>
-                        <Phone className="w-4 h-4" /> Llamar
-                      </a>
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            {/* Ruta */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <MapPin className="w-5 h-5" /> Ruta de Entrega
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="relative pl-6 border-l-2 border-dashed border-gray-300 space-y-8">
-                  <div className="relative">
-                    <div className="absolute -left-[21px] top-1 w-3 h-3 rounded-full bg-orange-500 ring-4 ring-orange-100"></div>
-                    <p className="text-xs text-gray-500 font-semibold">
-                      Recogida
-                    </p>
-                    <p className="text-sm font-medium">{pickupAddress}</p>
-                  </div>
-                  <div className="relative">
-                    <div className="absolute -left-[21px] top-1 w-3 h-3 rounded-full bg-green-500 ring-4 ring-green-100"></div>
-                    <p className="text-xs text-gray-500 font-semibold">
-                      Entrega
-                    </p>
-                    <p className="text-sm font-medium">{deliveryAddress}</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-            <OrderPriceItems order={order} />
-          </div>
-
-          <div className="space-y-6">
-            <OrderPriceSummary order={order} />
-
-            {/* Asignación de Repartidor */}
-            <Card
-              className={
-                assignedRider
-                  ? "border-green-200 bg-green-50/30"
-                  : "border-yellow-200 bg-yellow-50/30"
+            <RefreshCw
+              aria-hidden="true"
+              className={`h-4 w-4 ${read.loading ? "animate-spin" : ""}`}
+            />
+            Actualizar orden
+          </button>
+        }
+      />
+      {read.loading && (
+        <OperationNotice role="status">Consultando orden…</OperationNotice>
+      )}
+      {read.error && (
+        <OperationNotice tone="warning">
+          <p>
+            {row
+              ? "Se conserva la última lectura confirmada; la orden puede haber cambiado."
+              : "No hay una lectura disponible. Un fallo de consulta no demuestra que la orden no exista."}
+          </p>
+          <button
+            className={operationStyles.button}
+            disabled={read.loading}
+            onClick={() => void read.load()}
+          >
+            Reintentar
+          </button>
+        </OperationNotice>
+      )}
+      {row && (
+        <section
+          aria-label="Orden consultada"
+          aria-busy={read.loading}
+          className="min-w-0 space-y-5"
+        >
+          <div
+            className={`${operationStyles.panel} space-y-3 border-blue-200 bg-gradient-to-br from-blue-50 via-white to-emerald-50 p-5`}
+          >
+            <SectionHeading
+              icon={Package}
+              title={row.reference || "Referencia no informada"}
+            />
+            <p className="break-all text-xs text-slate-500">
+              ID orden: {row.id}
+            </p>
+            <OperationPill
+              tone={
+                row.status === "ENTREGADO"
+                  ? "emerald"
+                  : row.status === "FALLIDO"
+                    ? "rose"
+                    : "blue"
               }
             >
-              <CardHeader>
-                <CardTitle
-                  className={`flex items-center gap-2 ${assignedRider ? "text-green-900" : "text-yellow-900"}`}
-                >
-                  <Bike className="w-5 h-5" />
-                  Repartidor
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {assignedRider ? (
-                  <div className="space-y-2">
-                    <p className="font-bold text-green-900">{riderName}</p>
-                    <p className="text-sm text-green-700">
-                      Asignado correctamente
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full mt-2 text-green-900 border-green-200 hover:bg-green-100"
-                      asChild
-                    >
-                      <a href={`/operator/riders/${(assignedRider as any).id}`}>
-                        Ver Perfil
-                      </a>
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <p className="font-medium text-yellow-900">Sin asignar</p>
-                    <p className="text-sm text-yellow-700">
-                      Esta orden aún no tiene repartidor.
-                    </p>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="w-full mt-2 text-yellow-900 border-yellow-200 hover:bg-yellow-100"
-                      disabled
-                    >
-                      Asignar Manualmente
-                    </Button>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-
-            {/* Timeline / Estado */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Clock className="w-5 h-5" /> Historial
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Creada:</span>
-                  <span className="font-medium">
-                    {new Date(order.created_at).toLocaleTimeString()}
-                  </span>
-                </div>
-                {order.updated_at && (
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">Actualizada:</span>
-                    <span className="font-medium">
-                      {new Date(order.updated_at).toLocaleTimeString()}
-                    </span>
-                  </div>
-                )}
-                <div className="pt-2 mt-2 border-t">
-                  <p className="text-xs text-gray-400 italic">
-                    {ACTIVE_STATUSES.includes(order.status)
-                      ? "Orden en proceso activo."
-                      : "Orden finalizada o cancelada."}
-                  </p>
-                </div>
-              </CardContent>
-            </Card>
+              {row.status || "Estado no informado"}
+            </OperationPill>
+            <p className="text-sm text-slate-600">
+              {orderPhase(row.status ?? "")}
+            </p>
           </div>
-        </div>
-      </div>
+          <div className="grid min-w-0 gap-5 lg:grid-cols-3">
+            <div className="min-w-0 space-y-5 lg:col-span-2">
+              <section
+                aria-label="Cliente de la orden"
+                className={`${operationStyles.panel} space-y-4 p-5`}
+              >
+                <SectionHeading icon={User} title="Cliente" />
+                <Field
+                  label="Nombre"
+                  value={row.customer || "Cliente no disponible"}
+                />
+                <Field
+                  label="Medio indicado en la orden"
+                  value={row.payment || "No informado"}
+                />
+                <p className="text-xs text-slate-500">
+                  El medio indicado no acredita cobro.
+                </p>
+                {row.phone && /^[+\d(). -]{3,30}$/.test(row.phone) && (
+                  <a className={operationStyles.link} href={`tel:${row.phone}`}>
+                    <Phone aria-hidden="true" className="h-4 w-4" />
+                    Llamar al cliente
+                  </a>
+                )}
+              </section>
+              <section
+                aria-label="Ruta de la orden"
+                className={`${operationStyles.panel} space-y-4 p-5`}
+              >
+                <SectionHeading icon={MapPin} title="Ruta de Entrega" />
+                <Field
+                  label="Recogida"
+                  value={row.pickup || "Dirección de recogida no disponible"}
+                />
+                <Field
+                  label="Entrega"
+                  value={row.destination || "Dirección no disponible"}
+                />
+              </section>
+              <OrderPriceItems order={row.priceOrder} />
+            </div>
+            <div className="min-w-0 space-y-5">
+              <OrderPriceSummary order={row.priceOrder} />
+              <section
+                aria-label="Asignación consultada"
+                className={`${operationStyles.panel} space-y-4 border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-5`}
+              >
+                <SectionHeading icon={Bike} title="Repartidor" tone="emerald" />
+                <Field
+                  label="Asignación registrada"
+                  value={
+                    row.riderId
+                      ? row.riderName || "Repartidor sin nombre informado"
+                      : "Sin asignar"
+                  }
+                />
+                {row.riderId && (
+                  <>
+                    <p className="break-all text-xs text-slate-500">
+                      ID repartidor: {row.riderId}
+                    </p>
+                    <Link
+                      className={operationStyles.link}
+                      href="/operator/live-map"
+                    >
+                      Consultar mapa operativo
+                      <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                    </Link>
+                    <p className="text-xs text-slate-500">
+                      El mapa muestra las posiciones informadas disponibles, sin
+                      confirmar presencia actual.
+                    </p>
+                  </>
+                )}
+                {row.deliveryId && (
+                  <Link
+                    className={operationStyles.link}
+                    href={`/operator/deliveries/${encodeURIComponent(row.deliveryId)}`}
+                  >
+                    Ver entrega vinculada
+                    <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                  </Link>
+                )}
+              </section>
+              <section
+                className={`${operationStyles.panel} space-y-4 p-5`}
+                aria-label="Fechas registradas"
+              >
+                <SectionHeading icon={Clock} title="Historial" />
+                <Field
+                  label="Creada en Venezuela"
+                  value={deliveryDate(row.created)}
+                />
+                <Field
+                  label="Actualizada en Venezuela"
+                  value={deliveryDate(row.updated)}
+                />
+                <p className="text-xs text-slate-500">
+                  Fechas registradas de la orden; no representan un historial
+                  completo de eventos.
+                </p>
+              </section>
+            </div>
+          </div>
+        </section>
+      )}
+      <DeliveryReadDialog
+        title="Revisa la consulta de órdenes"
+        message={modal}
+        close={() => setModal(null)}
+      />
+    </main>
+  );
+}
+function Field({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 space-y-1">
+      <p className="text-xs font-medium text-slate-500">{label}</p>
+      <p className="break-words text-sm font-semibold text-slate-900">
+        {value}
+      </p>
     </div>
   );
 }
