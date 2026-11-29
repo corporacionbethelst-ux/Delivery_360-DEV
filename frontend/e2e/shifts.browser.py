@@ -11,7 +11,7 @@ def hit(control):
 def main():
     a=argparse.ArgumentParser(description=__doc__);a.add_argument('--base-url',default='http://127.0.0.1:3091');a.add_argument('--chromium',default='/usr/bin/chromium');a.add_argument('--artifacts-dir',required=True,type=Path);args=a.parse_args();base=args.base_url.rstrip('/');assert urlparse(base).hostname in ('127.0.0.1','localhost');args.artifacts_dir.mkdir(parents=True,exist_ok=True)
     checks=[];errors=[];rejected=[];reads=[];writes=[]
-    state={'failure':200,'created':None}
+    state={'failure':200,'created':None,'receipt_status':200,'request_key':None}
     fixture={'id':'existing-135','rider_id':'rider-135','rider_name':'Turno existente','status':'PLANIFICADO','start_time':'2026-12-01T12:00:00','end_time':'2026-12-01T20:00:00','check_in_at':None,'check_out_at':None}
     def passed(t):checks.append(t);print('passed:',t,flush=True)
     with sync_playwright() as pw:
@@ -34,11 +34,16 @@ def main():
                         if params.get('status'):rows=[s for s in rows if s['status']==params['status'][0]]
                         if params.get('rider_id'):rows=[s for s in rows if s['rider_id']==params['rider_id'][0]]
                         reply(rows)
+                    elif path.startswith('/api/v1/shifts/creation-requests/'):
+                        assert path.rsplit('/',1)[1]==state['request_key']
+                        if state['receipt_status']!=200:reply({'detail':'Receipt unavailable'},state['receipt_status']);return
+                        reply({'actor_id':'operator-135','request_key':state['request_key'],'shift_id':'created-135','shift':state['created']})
                     elif path=='/api/v1/shifts/created-135':reply(state['created'])
                     else:reply([] if 'alerts' in path else {'items':[],'unread_count':0})
                     return
                 if q.method=='POST' and path=='/api/v1/shifts' and not state['created']:
                     assert re.fullmatch('[a-f0-9]{32}',q.header_value('idempotency-key') or '')
+                    state['request_key']=q.header_value('idempotency-key')
                     body=q.post_data_json;assert body=={'rider_id':'rider-135','start_time':'2026-12-01T12:00:00.000Z','end_time':'2026-12-01T20:00:00.000Z','notes':'Ensayo UI 135'}
                     writes.append({'method':'POST','path':path});state['created']={**fixture,**body,'id':'created-135','rider_name':'Rider Turnos'};reply({'detail':'Synthetic lost acknowledgement'},503);return
                 if q.method=='PATCH' and path in ('/api/v1/shifts/created-135/start','/api/v1/shifts/created-135/end'):
@@ -67,8 +72,22 @@ def main():
         err=p.get_by_role('dialog',name='Revisa la programación',exact=True);expect(err).to_be_visible();err.get_by_role('button',name='Cerrar',exact=True).click();expect(p.get_by_role('region',name='Solicitud pendiente de revisión',exact=True)).to_be_visible()
         passed('new route exists, controls work at 320/390px, review is centered and Tokyo device timezone cannot change Caracas schedule')
         p.reload(wait_until='domcontentloaded');expect(p.get_by_role('region',name='Solicitud pendiente de revisión',exact=True)).to_be_visible();assert len(writes)==1
-        p.get_by_role('button',name='Consultar posibles coincidencias',exact=True).click();p.get_by_role('link',name='Revisar coincidencia created-135',exact=True).click();expect(p.get_by_role('region',name='Turno consultado',exact=True)).to_be_visible();assert len(writes)==1
-        passed('lost creation reply survives reload; candidate lookup and navigation never repeat POST or invent confirmation')
+        assert not any('/shifts/creation-requests/' in r for r in reads)
+        state['created'].update(start_time='2026-12-01T13:00:00Z',end_time='2026-12-01T21:00:00Z',notes='Programación revisada 137')
+        before_catalog=sum('/api/v1/shifts?' in r for r in reads)
+        p.get_by_role('button',name='Consultar resultado del envío',exact=True).click();receipt=p.get_by_role('region',name='Resultado de la solicitud',exact=True);expect(receipt).to_contain_text('Programación revisada 137');expect(receipt).to_contain_text('01/12/2026, 09:00');assert sum('/api/v1/shifts?' in r for r in reads)==before_catalog and len(writes)==1
+        for width in (390,320):
+            p.set_viewport_size({'width':width,'height':844})
+            for control in [p.get_by_role('button',name='Consultar resultado del envío',exact=True),p.get_by_role('button',name='Consultar posibles coincidencias',exact=True),p.get_by_role('button',name='Cerrar recordatorio tras revisar',exact=True),p.get_by_role('link',name='Revisar turno del comprobante',exact=True)]:hit(control)
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1');receipt.evaluate("e=>{for(let p=e.parentElement;p;p=p.parentElement){if(p.scrollHeight>p.clientHeight+1&&/(auto|scroll)/.test(getComputedStyle(p).overflowY)){p.scrollBy({top:e.getBoundingClientRect().top-88,behavior:'instant'});return;}}window.scrollBy(0,e.getBoundingClientRect().top-88);}");p.screenshot(path=str(args.artifacts_dir/('shift-receipt-'+str(width)+'.png')),full_page=True,animations='disabled')
+        passed('explicit receipt GET recovers the exact changed shift without catalog inference, duplicate writes or mobile overflow')
+        state['receipt_status']=404;p.get_by_role('button',name='Consultar resultado del envío',exact=True).click();error=p.get_by_role('dialog',name='Revisa la programación',exact=True);expect(error).to_contain_text('Esto no demuestra que el turno no exista');error.get_by_role('button',name='Cerrar',exact=True).click();expect(receipt).to_contain_text('No se pudo actualizar la última consulta');assert len(writes)==1
+        p.get_by_role('button',name='Consultar posibles coincidencias',exact=True).click();expect(p.get_by_text(re.compile('1 coincidencia entre hasta 50'))).to_be_visible();expect(p.get_by_role('link',name='Revisar coincidencia existing-135',exact=True)).to_be_visible();expect(p.get_by_role('link',name='Revisar coincidencia created-135',exact=True)).to_have_count(0);assert len(writes)==1
+        state['receipt_status']=403;p.get_by_role('button',name='Consultar resultado del envío',exact=True).click();expect(error).to_be_visible();error.get_by_role('button',name='Cerrar',exact=True).click();expect(receipt).to_have_count(0);expect(p.get_by_role('button',name='Consultar resultado del envío',exact=True)).to_be_disabled()
+        p.get_by_role('button',name='Revalidar acceso',exact=True).click();expect(p.get_by_role('button',name='Consultar resultado del envío',exact=True)).to_be_enabled();state['receipt_status']=200;p.get_by_role('button',name='Consultar resultado del envío',exact=True).click();expect(receipt).to_be_visible()
+        passed('404 retains blocked creation and stale evidence; 403 clears private data until explicit authorized revalidation')
+        p.get_by_role('link',name='Revisar turno del comprobante',exact=True).click();expect(p.get_by_role('region',name='Turno consultado',exact=True)).to_be_visible();assert len(writes)==1
+        passed('lost creation reply survives reload and explicit receipt navigation never repeats POST or uses a schedule coincidence')
         p.get_by_role('button',name='Iniciar turno',exact=True).click();p.get_by_role('dialog',name='Confirmar cambio de turno',exact=True).get_by_role('button',name='Confirmar cambio',exact=True).click();error=p.get_by_role('dialog',name='Revisa el estado del turno',exact=True);expect(error).to_be_visible();error.get_by_role('button',name='Cerrar',exact=True).click();expect(p.get_by_role('button',name='Iniciar turno',exact=True)).to_be_disabled()
         p.get_by_role('button',name='Consultar estado actual',exact=True).click();expect(p.get_by_role('button',name='Finalizar turno',exact=True)).to_be_enabled();expect(p.get_by_role('button',name='Cancelar turno',exact=True)).to_have_count(0);assert len(writes)==2
         p.get_by_role('button',name='Finalizar turno',exact=True).click();p.get_by_role('dialog',name='Confirmar cambio de turno',exact=True).get_by_role('button',name='Confirmar cambio',exact=True).click();expect(p.get_by_role('region',name='Turno consultado',exact=True)).to_contain_text('FINALIZADO');expect(p.get_by_role('button',name='Finalizar turno',exact=True)).to_have_count(0)

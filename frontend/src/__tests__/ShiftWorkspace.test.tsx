@@ -21,6 +21,7 @@ jest.mock("@/services/shift-workflow.service", () => ({
     one: jest.fn(),
     schedule: jest.fn(),
     change: jest.fn(),
+    receipt: jest.fn(),
   },
 }));
 jest.mock("@/services/rider.service", () => ({
@@ -41,6 +42,7 @@ const page = jest.mocked(shiftWorkflow.page),
   one = jest.mocked(shiftWorkflow.one),
   schedule = jest.mocked(shiftWorkflow.schedule),
   change = jest.mocked(shiftWorkflow.change),
+  receipt = jest.mocked(shiftWorkflow.receipt),
   riders = jest.mocked(riderService.getAll);
 beforeEach(() => {
   localStorage.clear();
@@ -55,6 +57,7 @@ beforeEach(() => {
   page.mockResolvedValue([row]);
   one.mockResolvedValue(row);
   schedule.mockResolvedValue(row);
+  receipt.mockResolvedValue(row);
   riders.mockResolvedValue([
     { id: "r", first_name: "Rider", last_name: "confirmado", status: "ACTIVO" },
   ] as never);
@@ -278,6 +281,212 @@ it("keeps an uncertain creation blocked across reload, consults candidates witho
   expect(
     await screen.findByRole("form", { name: "Programación de turno" }),
   ).toBeInTheDocument();
+  expect(schedule).toHaveBeenCalledTimes(1);
+});
+async function uncertainCreation() {
+  schedule.mockRejectedValueOnce(Error("lost reply"));
+  const mounted = render(<ScopedShifts mode="new" />);
+  const review = await fill();
+  fireEvent.click(
+    within(review).getByRole("button", { name: "Enviar programación" }),
+  );
+  fireEvent.click(
+    within(
+      await screen.findByRole("dialog", { name: "Revisa la programación" }),
+    ).getByRole("button", { name: "Cerrar" }),
+  );
+  await screen.findByRole("region", {
+    name: "Solicitud pendiente de revisión",
+  });
+  return mounted;
+}
+it("recovers an exact current identity despite a changed schedule and keeps manual review before closing", async () => {
+  receipt.mockResolvedValue({
+    ...row,
+    status: "CANCELADO",
+    start_time: "2026-12-05T13:00:00.000Z",
+  });
+  await uncertainCreation();
+  const pending = readShiftIntent(profile.id);
+  expect(receipt).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  const result = await screen.findByRole("region", {
+    name: "Resultado de la solicitud",
+  });
+  expect(result).toHaveTextContent("CANCELADO");
+  expect(
+    within(result).getByRole("link", { name: "Revisar turno del comprobante" }),
+  ).toHaveAttribute("href", "/operator/shifts/s");
+  expect(receipt).toHaveBeenCalledWith(pending.intent!.key, profile.id);
+  expect(readShiftIntent(profile.id).raw).toBe(pending.raw);
+  expect(page).not.toHaveBeenCalled();
+  expect(schedule).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole("form")).not.toBeInTheDocument();
+});
+it("keeps old or missing receipts blocked and searches candidates only on a separate explicit click", async () => {
+  receipt.mockRejectedValue(Object.assign(Error("missing"), { status: 404 }));
+  await uncertainCreation();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  const error = await screen.findByRole("dialog", {
+    name: "Revisa la programación",
+  });
+  expect(error).toHaveTextContent("Esto no demuestra que el turno no exista");
+  expect(page).not.toHaveBeenCalled();
+  fireEvent.click(within(error).getByRole("button", { name: "Cerrar" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar posibles coincidencias" }),
+  );
+  await screen.findByRole("link", { name: "Revisar coincidencia s" });
+  expect(schedule).toHaveBeenCalledTimes(1);
+  expect(readShiftIntent(profile.id).intent).not.toBeNull();
+});
+it("retains the last verified receipt with a stale notice when its next read fails", async () => {
+  await uncertainCreation();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  await screen.findByRole("region", { name: "Resultado de la solicitud" });
+  receipt.mockRejectedValueOnce(Error("offline"));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  const warning = await screen.findByRole("dialog", {
+    name: "Revisa la programación",
+  });
+  fireEvent.click(within(warning).getByRole("button", { name: "Cerrar" }));
+  expect(
+    screen.getByRole("region", { name: "Resultado de la solicitud" }),
+  ).toHaveTextContent("No se pudo actualizar la última consulta");
+  expect(schedule).toHaveBeenCalledTimes(1);
+});
+it("clears private receipt data on 403 and requires explicit access revalidation", async () => {
+  await uncertainCreation();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  await screen.findByRole("region", { name: "Resultado de la solicitud" });
+  receipt.mockRejectedValueOnce(
+    Object.assign(Error("denied"), { status: 403 }),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  const error = await screen.findByRole("dialog", {
+    name: "Revisa la programación",
+  });
+  expect(
+    screen.queryByRole("region", { name: "Resultado de la solicitud" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(within(error).getByRole("button", { name: "Cerrar" }));
+  expect(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  ).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Revalidar acceso" }));
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Consultar resultado del envío" }),
+    ).toBeEnabled(),
+  );
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  await screen.findByRole("region", { name: "Resultado de la solicitud" });
+  expect(schedule).toHaveBeenCalledTimes(1);
+});
+it("does not attach a late receipt to a replacement local reminder", async () => {
+  const gate = deferred<typeof row>();
+  receipt.mockReturnValue(gate.promise);
+  await uncertainCreation();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  const old = readShiftIntent(profile.id).intent!;
+  sessionStorage.setItem(
+    `delivery360-shift-create-v1:${profile.id}`,
+    JSON.stringify({ ...old, key: "f1a4d41020ce4a42b08f7f165aec2e78" }),
+  );
+  await act(async () => gate.resolve(row));
+  expect(
+    screen.queryByRole("region", { name: "Resultado de la solicitud" }),
+  ).not.toBeInTheDocument();
+  expect(readShiftIntent(profile.id).intent?.key).not.toBe(old.key);
+  expect(schedule).toHaveBeenCalledTimes(1);
+});
+it("drops a late receipt when the account changes", async () => {
+  const gate = deferred<typeof row>();
+  receipt.mockReturnValue(gate.promise);
+  await uncertainCreation();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  act(() =>
+    useAuthStore.setState({
+      user: { ...profile, id: "owner-b" },
+      sessionRevision: 2,
+    }),
+  );
+  await act(async () => gate.resolve(row));
+  expect(
+    screen.queryByRole("region", { name: "Resultado de la solicitud" }),
+  ).not.toBeInTheDocument();
+  expect(schedule).toHaveBeenCalledTimes(1);
+});
+it("keeps creation blocked without an unhandled response when reminder storage becomes unreadable", async () => {
+  const gate = deferred<typeof row>();
+  receipt.mockReturnValue(gate.promise);
+  await uncertainCreation();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  const originalGet = Storage.prototype.getItem;
+  const read = jest
+    .spyOn(Storage.prototype, "getItem")
+    .mockImplementation(function (this: Storage, key: string) {
+      if (key.startsWith("delivery360-shift-create-v1:"))
+        throw Error("Storage denied");
+      return originalGet.call(this, key);
+    });
+  try {
+    await act(async () => gate.resolve(row));
+    expect(
+      screen.queryByRole("region", { name: "Resultado de la solicitud" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Solicitud pendiente de revisión" }),
+    ).toBeInTheDocument();
+    expect(schedule).toHaveBeenCalledTimes(1);
+  } finally {
+    read.mockRestore();
+  }
+});
+it("does not unlock creation automatically when a reminder disappears during its lookup", async () => {
+  const gate = deferred<typeof row>();
+  receipt.mockReturnValue(gate.promise);
+  await uncertainCreation();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar resultado del envío" }),
+  );
+  sessionStorage.removeItem(`delivery360-shift-create-v1:${profile.id}`);
+  await act(async () => gate.resolve(row));
+  expect(screen.queryByRole("form")).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("region", { name: "Solicitud pendiente de revisión" }),
+  ).toHaveTextContent("El recordatorio no está disponible");
+  expect(schedule).toHaveBeenCalledTimes(1);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Cerrar recordatorio tras revisar" }),
+  );
+  fireEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", {
+      name: "Ya revisé; cerrar recordatorio",
+    }),
+  );
+  await screen.findByRole("form", { name: "Programación de turno" });
   expect(schedule).toHaveBeenCalledTimes(1);
 });
 it("does not send a confirmed old draft after raw credentials change", async () => {

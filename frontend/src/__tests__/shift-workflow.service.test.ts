@@ -13,6 +13,13 @@ const row = {
   start_time: "2026-11-28T12:00:00",
   end_time: "2026-11-28T20:00:00",
 };
+const requestKey = "e1a4d41020ce4a42b08f7f165aec2e78";
+const receiptReply = {
+  request_key: "e1a4d410-20ce-4a42-b08f-7f165aec2e78",
+  actor_id: "owner-a",
+  shift_id: "s",
+  shift: row,
+};
 const get = jest.mocked(api.get),
   post = jest.mocked(api.post),
   patch = jest.mocked(api.patch);
@@ -21,6 +28,57 @@ beforeEach(() => {
   storeTokens(credentials);
 });
 afterEach(() => clearStoredTokens());
+it("reads an actor/key-bound receipt and returns the current shift without validating an old plan", async () => {
+  get.mockResolvedValue({
+    ...receiptReply,
+    shift: {
+      ...row,
+      status: "CANCELADO",
+      notes: "Revisado",
+      start_time: "2026-12-05T13:00:00Z",
+    },
+  });
+  const result = await shiftWorkflow.receipt(requestKey, "owner-a");
+  expect(result.status).toBe("CANCELADO");
+  expect(result.start_time).toBe("2026-12-05T13:00:00.000Z");
+  expect(get).toHaveBeenCalledWith(`/shifts/creation-requests/${requestKey}`);
+  expect(post).not.toHaveBeenCalled();
+});
+it.each([
+  { ...receiptReply, actor_id: "other" },
+  { ...receiptReply, request_key: "f1a4d41020ce4a42b08f7f165aec2e78" },
+  { ...receiptReply, shift_id: "other" },
+  { ...receiptReply, shift: { ...row, id: "other" } },
+  [],
+  null,
+])("rejects foreign or malformed receipt bindings %#", async (value) => {
+  get.mockResolvedValue(value);
+  await expect(shiftWorkflow.receipt(requestKey, "owner-a")).rejects.toThrow();
+  expect(post).not.toHaveBeenCalled();
+});
+it.each(["", "bad", null, { toString: () => requestKey }])(
+  "rejects invalid request keys before reading %#",
+  async (value) => {
+    await expect(
+      shiftWorkflow.receipt(value as string, "owner-a"),
+    ).rejects.toThrow();
+    expect(get).not.toHaveBeenCalled();
+  },
+);
+it("does not treat a missing receipt as permission to create or search automatically", async () => {
+  get.mockRejectedValue(Object.assign(Error("missing"), { status: 404 }));
+  await expect(shiftWorkflow.receipt(requestKey, "owner-a")).rejects.toThrow();
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(post).not.toHaveBeenCalled();
+});
+it("discards a receipt response after raw credentials change", async () => {
+  const gate = deferred<unknown>();
+  get.mockReturnValue(gate.promise);
+  const result = shiftWorkflow.receipt(requestKey, "owner-a");
+  storeTokens({ access_token: "other-access", refresh_token: "other-refresh" });
+  gate.resolve(receiptReply);
+  await expect(result).rejects.toThrow();
+});
 it("requests real backend pagination and supported filters and checks every result", async () => {
   get.mockResolvedValue([row]);
   await shiftWorkflow.page({

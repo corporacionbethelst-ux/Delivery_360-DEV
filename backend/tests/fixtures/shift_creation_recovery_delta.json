@@ -1,0 +1,105 @@
+{
+  "paths": {
+    "/api/v1/shifts/creation-requests/{request_key}": {
+      "get": {
+        "tags": [
+          "Shifts"
+        ],
+        "summary": "Get Shift Creation Receipt",
+        "operationId": "get_shift_creation_receipt_api_v1_shifts_creation_requests__request_key__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "description": "Comprobante no disponible para esta cuenta"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routes": [
+    {
+      "path": "/api/v1/shifts/creation-requests/{request_key}",
+      "name": "get_shift_creation_receipt",
+      "route_class": "APIRoute",
+      "methods": [
+        "GET"
+      ],
+      "dependency_contract": "01ae85057cce833865a98371542fd253ce812b44a1c6429dfe15b3e8f2d34c06",
+      "status_code": null,
+      "tags": [
+        "Shifts"
+      ],
+      "include_in_schema": true
+    }
+  ],
+  "dependencies": {
+    "01ae85057cce833865a98371542fd253ce812b44a1c6429dfe15b3e8f2d34c06": {
+      "call": "app.api.v1.shifts.get_shift_creation_receipt",
+      "name": null,
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "c9e417ae4b7b4dc36432da7f61804a127f764c9fa8737e8fab938167e1247975"
+      ]
+    },
+    "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e": {
+      "call": "fastapi.security.oauth2.OAuth2PasswordBearer",
+      "name": "token",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    },
+    "c9e417ae4b7b4dc36432da7f61804a127f764c9fa8737e8fab938167e1247975": {
+      "call": "app.core.security.get_current_active_user",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e",
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9"
+      ]
+    },
+    "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9": {
+      "call": "app.core.database.get_db",
+      "name": "db",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    }
+  }
+}
