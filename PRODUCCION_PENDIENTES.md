@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 136. Este registro distingue implementación local,
+Actualizado con la entrega 137. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -357,3 +357,14 @@ repartidor con comprobantes responde 409 y conserva el historial; el bloqueo
 de fila coordina el borrado con nuevas creaciones. CI verifica concurrencia,
 rollback y navegador real con 25 tablas originales conservadas. Continúan los
 demás requisitos externos y operativos. Ver ENTREGA_136.md.
+
+La entrega 137 incorpora consulta privada del comprobante por cuenta y clave:
+recupera la identidad exacta y el estado consultado del turno sin inferirlo de
+horarios ni repetir el POST. Conserva revisión explícita, recordatorios antiguos,
+404 sin permiso de reenvío, aislamiento de sesión y errores centrales. La tarjeta
+del resultado se adapta a móvil y conserva el último dato verificado con aviso
+ante fallos transitorios; una denegación oculta la información privada. Las
+pruebas reales cambian solo el horario/notas del fixture y comprueban la misma
+identidad después del cierre, con las 25 tablas originales protegidas intactas.
+No añade migraciones ni amplía acceso a comprobantes de otras cuentas. Continúan
+los requisitos externos y operativos arriba. Ver ENTREGA_137.md.

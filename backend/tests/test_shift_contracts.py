@@ -46,7 +46,8 @@ def test_only_canonical_operator_shift_router_is_available():
     paths = [
         route.path for route in effective_routes(app) if route.path.startswith("/api/v1/shifts")
     ]
-    assert len(paths) == 6 and len(set(paths)) == 5  # GET + POST at the collection
+    assert len(paths) == 7 and len(set(paths)) == 6  # GET + POST at the collection
+    assert "/api/v1/shifts/creation-requests/{request_key}" in paths
     assert not any(
         "checkin" in path or "checkout" in path or "/shifts/shifts" in path
         for path in paths

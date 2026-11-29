@@ -84,6 +84,11 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    shift_delta = json.loads(
+        (Path(__file__).parent / "fixtures/shift_creation_recovery_delta.json").read_text()
+    )
+    for path, expected in shift_delta["paths"].items():
+        assert schema["paths"].pop(path) == expected
     # Delivery 136 adds only this optional header to the existing POST. Pin its
     # exact public shape before comparing all historical fields and hashes.
     assert schema["paths"]["/api/v1/shifts"]["post"].pop("parameters") == [
@@ -277,6 +282,14 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    shift_delta = json.loads(
+        (Path(__file__).parent / "fixtures/shift_creation_recovery_delta.json").read_text()
+    )
+    added = [row for row in current["routes"] if row["path"] in shift_delta["paths"]]
+    assert added == shift_delta["routes"]
+    for key, expected in shift_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    current["routes"] = [row for row in current["routes"] if row not in added]
     diagnostic_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/notification_diagnostics_delta.json"

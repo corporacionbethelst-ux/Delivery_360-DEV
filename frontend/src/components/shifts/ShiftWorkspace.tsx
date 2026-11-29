@@ -524,12 +524,23 @@ function NewShift({ scope }: { scope: Scope }) {
     [discard, setDiscard] = useState(false),
     [sending, setSending] = useState(false),
     [confirmed, setConfirmed] = useState<ShiftRecord | null>(null),
-    [matches, setMatches] = useState<ShiftRecord[] | null>(null);
+    [matches, setMatches] = useState<{
+      raw: string;
+      rows: ShiftRecord[];
+    } | null>(null),
+    [receipt, setReceipt] = useState<{
+      raw: string;
+      row: ShiftRecord;
+      stale: boolean;
+    } | null>(null);
   const locked = useRef(false);
+  const recovering = useRef(false);
   const inspect = useCallback(() => {
     if (!current()) return;
     try {
       const s = readShiftIntent(scope.userId);
+      setReceipt((previous) => (previous?.raw === s.raw ? previous : null));
+      setMatches((previous) => (previous?.raw === s.raw ? previous : null));
       setIntent({
         ready: true,
         raw: s.raw,
@@ -604,23 +615,92 @@ function NewShift({ scope }: { scope: Scope }) {
       if (current()) setSending(false);
     }
   }
+  function stillPending(raw: string) {
+    if (!current()) return false;
+    try {
+      const stored = rawShiftIntent(scope.userId);
+      if (stored === raw) return true;
+      if (stored === null) {
+        // Losing a marker during a read does not prove the earlier POST failed.
+        setIntent({ ready: true, raw: null, value: null, blocked: true });
+        setReceipt(null);
+        setMatches(null);
+        return false;
+      }
+    } catch {}
+    inspect();
+    return false;
+  }
+  async function recoverReceipt() {
+    if (
+      !current() ||
+      !intent.value ||
+      !intent.raw ||
+      sending ||
+      recovering.current ||
+      riders.denied
+    )
+      return;
+    const raw = intent.raw;
+    recovering.current = true;
+    setSending(true);
+    try {
+      const row = await shiftWorkflow.receipt(intent.value.key, scope.userId);
+      if (!current()) return;
+      if (!stillPending(raw)) return;
+      setReceipt({ raw, row, stale: false });
+      toast.info("Resultado del envío consultado.");
+    } catch (e) {
+      if (!current()) return;
+      if (!stillPending(raw)) return;
+      if (denied(e)) {
+        setReceipt(null);
+        setMatches(null);
+        riders.fail(e);
+      } else {
+        setReceipt((previous) =>
+          previous?.raw === raw ? { ...previous, stale: true } : null,
+        );
+      }
+      setMessage(
+        "No se pudo verificar el comprobante. Puede tratarse de un recordatorio antiguo o de un resultado aún no disponible. Esto no demuestra que el turno no exista: consulta de nuevo o revisa el catálogo. El envío sigue bloqueado.",
+      );
+    } finally {
+      recovering.current = false;
+      if (current()) setSending(false);
+    }
+  }
   async function recover() {
-    if (!current() || !intent.value || sending) return;
+    if (
+      !current() ||
+      !intent.value ||
+      !intent.raw ||
+      sending ||
+      recovering.current ||
+      riders.denied
+    )
+      return;
+    const raw = intent.raw;
+    recovering.current = true;
     setSending(true);
     try {
       const rows = await shiftWorkflow.page({
         rider_id: intent.value.rider_id,
       });
-      if (current())
-        setMatches(
-          rows.filter(
+      if (current()) {
+        if (!stillPending(raw)) return;
+        setMatches({
+          raw,
+          rows: rows.filter(
             (r) =>
               r.start_time === intent.value!.start_time &&
               r.end_time === intent.value!.end_time,
           ),
-        );
+        });
+      }
     } catch (e) {
       if (current()) {
+        if (!stillPending(raw)) return;
         setMatches(null);
         if (denied(e)) riders.fail(e);
         setMessage(
@@ -628,6 +708,7 @@ function NewShift({ scope }: { scope: Scope }) {
         );
       }
     } finally {
+      recovering.current = false;
       if (current()) setSending(false);
     }
   }
@@ -669,10 +750,18 @@ function NewShift({ scope }: { scope: Scope }) {
           </h2>
           <p className="text-sm text-amber-900">
             No se enviará otra programación automáticamente. Una respuesta
-            perdida puede corresponder a un turno ya creado. Revisa el catálogo
-            antes de preparar otra solicitud. Las coincidencias por horario no
-            demuestran por sí solas el resultado de este envío.
+            perdida puede corresponder a un turno ya creado. Consulta primero el
+            resultado del envío. Si el recordatorio es antiguo, revisa también
+            el catálogo antes de preparar otra solicitud. Las coincidencias por
+            horario no demuestran por sí solas el resultado de este envío.
           </p>
+          {!intent.value && (
+            <p className="rounded-xl bg-amber-100 p-3 text-sm text-amber-950">
+              El recordatorio no está disponible o no es verificable. Revisa el
+              catálogo y confirma el cierre del recordatorio antes de preparar
+              otra solicitud.
+            </p>
+          )}
           {intent.value && !riders.denied && (
             <p className="break-all text-sm">
               Repartidor: {intent.value.rider_id}. Horario:{" "}
@@ -682,8 +771,30 @@ function NewShift({ scope }: { scope: Scope }) {
           )}
           <div className="flex flex-wrap gap-3">
             {intent.value && (
-              <Button disabled={sending} onClick={() => void recover()}>
-                Consultar posibles coincidencias
+              <>
+                <Button
+                  className="h-auto min-h-10 max-w-full whitespace-normal text-left"
+                  disabled={sending || riders.denied}
+                  onClick={() => void recoverReceipt()}
+                >
+                  Consultar resultado del envío
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-auto min-h-10 max-w-full whitespace-normal text-left"
+                  disabled={sending || riders.denied}
+                  onClick={() => void recover()}
+                >
+                  Consultar posibles coincidencias
+                </Button>
+              </>
+            )}
+            {riders.denied && (
+              <Button
+                disabled={sending || riders.loading}
+                onClick={() => void riders.load()}
+              >
+                Revalidar acceso
               </Button>
             )}
             <Link
@@ -694,6 +805,7 @@ function NewShift({ scope }: { scope: Scope }) {
             </Link>
             <Button
               variant="outline"
+              className="h-auto min-h-10 max-w-full whitespace-normal text-left"
               disabled={sending}
               onClick={() => {
                 if (current()) setDiscard(true);
@@ -702,14 +814,47 @@ function NewShift({ scope }: { scope: Scope }) {
               Cerrar recordatorio tras revisar
             </Button>
           </div>
-          {matches && !riders.denied && (
+          {receipt && receipt.raw === intent.raw && !riders.denied && (
+            <section
+              aria-label="Resultado de la solicitud"
+              className="space-y-3 rounded-xl border border-emerald-300 bg-white p-4 shadow-sm"
+            >
+              <h3 className="flex items-center gap-2 font-semibold text-emerald-900">
+                <ShieldCheck aria-hidden="true" className="h-5 w-5 shrink-0" />
+                Turno identificado por el servidor
+              </h3>
+              <p className="text-sm text-slate-700">
+                El servidor vincula este envío con el turno indicado. Se muestra
+                el último estado consultado; su horario o estado pueden haber
+                cambiado después de la programación original.
+              </p>
+              {receipt.stale && (
+                <p
+                  role="status"
+                  className="rounded-lg bg-amber-100 p-3 text-sm text-amber-950"
+                >
+                  No se pudo actualizar la última consulta. Este resultado
+                  verificado se conserva para revisión.
+                </p>
+              )}
+              <RecordView row={receipt.row} />
+              <Link
+                className="inline-flex min-h-10 items-center whitespace-normal break-words text-sm font-medium text-indigo-700 underline"
+                href={`/operator/shifts/${encodeURIComponent(receipt.row.id)}`}
+              >
+                Revisar turno del comprobante
+              </Link>
+            </section>
+          )}
+          {matches && matches.raw === intent.raw && !riders.denied && (
             <div className="space-y-2">
               <p className="text-sm">
-                {matches.length} coincidencias entre hasta 50 turnos
-                consultados. Su ausencia no demuestra que la creación no se haya
-                completado.
+                {matches.rows.length}{" "}
+                {matches.rows.length === 1 ? "coincidencia" : "coincidencias"}{" "}
+                entre hasta 50 turnos consultados. Su ausencia no demuestra que
+                la creación no se haya completado.
               </p>
-              {matches.map((row) => (
+              {matches.rows.map((row) => (
                 <Link
                   className="block break-all text-sm text-indigo-700 underline"
                   key={row.id}
@@ -848,10 +993,11 @@ function NewShift({ scope }: { scope: Scope }) {
           text="Confirma que revisaste el catálogo y los posibles turnos. Cerrar este recordatorio no demuestra que la creación fallara, no elimina turnos ni autoriza repetir automáticamente la solicitud."
           close={() => setDiscard(false)}
           confirm={() => {
-            if (!current()) return;
+            if (!current() || sending || recovering.current) return;
             try {
               clearShiftIntent(scope.userId, intent.raw);
               setMatches(null);
+              setReceipt(null);
               setDiscard(false);
               inspect();
             } catch {

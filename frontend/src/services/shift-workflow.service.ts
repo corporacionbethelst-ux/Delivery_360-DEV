@@ -51,6 +51,38 @@ export const shiftWorkflow = {
     task.assertCurrent();
     return checkedShift(result, id);
   },
+  async receipt(requestKey: string, ownerId: string): Promise<ShiftRecord> {
+    const uuid =
+      /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
+    if (
+      typeof requestKey !== "string" ||
+      !uuid.test(requestKey) ||
+      typeof ownerId !== "string" ||
+      !ownerId.trim()
+    )
+      throw Error("Solicitud no verificable");
+    const task = capturePrivateTask();
+    const response = await api.get<unknown>(
+      `/shifts/creation-requests/${encodeURIComponent(requestKey)}`,
+    );
+    task.assertCurrent();
+    if (!response || typeof response !== "object" || Array.isArray(response))
+      throw Error("Comprobante no verificable");
+    const value = response as Record<string, unknown>;
+    if (
+      value.actor_id !== ownerId ||
+      typeof value.request_key !== "string" ||
+      !uuid.test(value.request_key) ||
+      value.request_key.replace(/-/g, "").toLowerCase() !==
+        requestKey.replace(/-/g, "").toLowerCase() ||
+      typeof value.shift_id !== "string" ||
+      !value.shift_id.trim()
+    )
+      throw Error("Comprobante de otra solicitud o cuenta");
+    // The current state/schedule may have changed after the original creation.
+    // The receipt proves identity, not that the original form is still current.
+    return checkedShift(value.shift, value.shift_id);
+  },
   async schedule(plan: ShiftPlan, requestKey?: string): Promise<ShiftRecord> {
     if (
       requestKey !== undefined &&

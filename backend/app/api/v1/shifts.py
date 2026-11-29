@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +16,7 @@ from app.core.shift_rules import create_scheduled_shift, transition_shift
 from app.core.security import get_current_active_user
 from app.models.rider import Rider
 from app.models.shift import Shift, ShiftStatus
+from app.models.shift_creation import ShiftCreation
 from app.models.user import User, UserRole
 from app.models.zone import Zone
 from app.services.shift_creation import create_keyed_shift, parse_creation_key
@@ -123,19 +125,22 @@ def _serialize_shift(
     }
 
 
-async def _get_shift_row(db: AsyncSession, shift_id: str):
+def _shift_row_query():
     rider_alias = aliased(Rider)
     user_alias = aliased(User)
     zone_alias = aliased(Zone)
-    stmt = (
+    return (
         select(Shift, rider_alias, user_alias, zone_alias)
         .options(load_only(rider_alias.id, rider_alias.operating_zone))
         .outerjoin(rider_alias, Shift.rider_id == rider_alias.id)
         .outerjoin(user_alias, rider_alias.user_id == user_alias.id)
         .outerjoin(zone_alias, rider_alias.zone_id == zone_alias.id)
-        .where(Shift.id == _parse_uuid(shift_id, "shift_id"))
         .execution_options(populate_existing=True)
     )
+
+
+async def _get_shift_row(db: AsyncSession, shift_id: str):
+    stmt = _shift_row_query().where(Shift.id == _parse_uuid(shift_id, "shift_id"))
     result = await db.execute(stmt)
     return result.first()
 
@@ -223,6 +228,49 @@ async def create_shift(
     response = _serialize_shift(*row)
     await db.commit()
     return response
+
+
+@router.get(
+    "/creation-requests/{request_key}",
+    responses={404: {"description": "Comprobante no disponible para esta cuenta"}},
+)
+async def get_shift_creation_receipt(
+    request_key: UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _require_operator_user(current_user)
+    # One business SELECT binds the actor/key receipt and current shift, including
+    # its live joined profile. No timing/payload match or replay is inferred.
+    stmt = (
+        _shift_row_query()
+        .join(ShiftCreation, ShiftCreation.shift_id == Shift.id)
+        .where(
+            ShiftCreation.actor_id == current_user.id,
+            ShiftCreation.request_key == request_key,
+        )
+    )
+    row = (await db.execute(stmt)).first()
+    headers = {"Cache-Control": "private, no-store"}
+    if row is None:
+        # Includes old unkeyed requests and an uncommitted request. This is never
+        # evidence that another POST is safe. Do not disclose another actor.
+        return JSONResponse(
+            {
+                "detail": "Comprobante no disponible para esta cuenta. Revisa la solicitud sin repetir el envío."
+            },
+            status_code=404,
+            headers=headers,
+        )
+    return JSONResponse(
+        {
+            "request_key": str(request_key),
+            "actor_id": str(current_user.id),
+            "shift_id": str(row[0].id),
+            "shift": _serialize_shift(*row),
+        },
+        headers=headers,
+    )
 
 
 @router.get("/{shift_id}")
