@@ -33,7 +33,10 @@ export function useOrderDetail(id: string) {
     try {
       task = capturePrivateTask();
       const data = await readOperatorOrder(id);
-      if (current()) set({ id, data, loading: false, error: null });
+      if (current()) {
+        set({ id, data, loading: false, error: null });
+        return data;
+      }
     } catch (error) {
       if (current())
         set((s) => ({
@@ -48,6 +51,7 @@ export function useOrderDetail(id: string) {
               : "No se pudo comprobar la orden. Reintenta la consulta; no se han realizado cambios.",
         }));
     }
+    return null;
   }, [id]);
   useEffect(() => {
     alive.current = true;
@@ -62,5 +66,22 @@ export function useOrderDetail(id: string) {
       ? state
       : { id, data: null, loading: true, error: null }),
     load,
+    deny: () => {
+      if (alive.current) {
+        sequence.current++;
+        set({
+          id,
+          data: null,
+          loading: false,
+          error: "Acceso no confirmado. Revisa tu sesión y permisos.",
+        });
+      }
+    },
+    accept: (data: OperatorOrderRecord) => {
+      if (alive.current && data.id === id) {
+        sequence.current++;
+        set({ id, data, loading: false, error: null });
+      }
+    },
   };
 }

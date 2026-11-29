@@ -82,7 +82,9 @@ export function checkedOperatorOrder(value: unknown, expectedId: string) {
     payment: text(raw.payment_method),
     created: orderInstant(raw.created_at),
     updated: orderInstant(raw.updated_at),
-    riderId: text(raw.assigned_rider_id ?? raw.rider_id ?? rider?.id),
+    riderId: text(
+      raw.assigned_rider_id ?? raw.rider_id ?? rider?.id ?? delivery?.rider_id,
+    ),
     riderName: rider
       ? text(rider.full_name) ||
         [text(rider.first_name), text(rider.last_name)]

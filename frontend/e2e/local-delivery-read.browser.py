@@ -39,7 +39,7 @@ def main():
                             state['page']=data;reads.append({'role':role,'path':api_path,'status':200,'total':data['total'],'offset':data['offset'],'limit':data['limit']});route.fulfill(response=response);return
                         if q.method=='GET' and role=='OPERADOR' and re.fullmatch('/deliveries/[0-9a-f-]{36}',api_path):
                             response=route.fetch(max_redirects=0,max_retries=0);assert response.status==200;data=response.json();assert data['id']==api_path.rsplit('/',1)[1] and data['order_id']==state['selected']['order_id'];state['detail']=data;reads.append({'role':role,'path':api_path,'status':200,'identity_bound':True});route.fulfill(response=response);return
-                        if q.method=='GET' and role=='OPERADOR' and api_path=='/orders/'+state.get('selected',{}).get('order_id',''):
+                        if q.method=='GET' and role in ('OPERADOR','GERENTE') and api_path=='/orders/'+state.get('selected',{}).get('order_id',''):
                             response=route.fetch(max_redirects=0,max_retries=0);assert response.status==200;data=response.json();assert data['id']==state['selected']['order_id']
                             if data.get('delivery'):assert data['delivery']['order_id']==data['id']
                             state['order']=data;reads.append({'role':role,'path':api_path,'status':200,'order_identity_bound':True});route.fulfill(response=response);return
@@ -67,6 +67,16 @@ def main():
                     button=page.get_by_role('button',name='Actualizar orden',exact=True);mobile(page,button,'operator-order');button.click();expect(button).to_be_enabled();expect(order).to_contain_text(chosen['order_id'])
                     order_proofs.append({'order_id':chosen['order_id'],'delivery_id':state['order']['delivery']['id'] if state['order'].get('delivery') else None,'identity_bound':True})
                     passed('OPERADOR: order detail read and explicit refresh work at 320/390px without business writes')
+                if role=='GERENTE':
+                    state['selected']=chosen
+                    page.goto(base+'/manager/operations/orders/'+chosen['order_id'],wait_until='domcontentloaded')
+                    order=page.get_by_role('region',name='Orden consultada',exact=True);expect(order).to_contain_text(chosen['order_id']);expect(page.get_by_role('region',name='Gestión verificada de asignación',exact=True)).to_be_visible()
+                    price=page.get_by_role('region',name='Precio registrado de la orden',exact=True);expect(price).to_be_visible()
+                    assert state['order']['id']==chosen['order_id']
+                    passed('GERENTE: private manager order detail and exact price read use the actual linked order without requiring a rider catalog write')
+                    button=page.get_by_role('button',name='Actualizar orden',exact=True);expect(button).to_be_enabled();mobile(page,button,'manager-order');button.click();expect(button).to_be_enabled();expect(order).to_contain_text(chosen['order_id'])
+                    order_proofs.append({'order_id':chosen['order_id'],'role':'GERENTE','identity_bound':True})
+                    passed('GERENTE: manager read, financial sections and assignment controls fit 320/390px with no business mutation')
                 context.close()
             browser.close()
     finally:
