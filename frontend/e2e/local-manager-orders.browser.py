@@ -7,6 +7,7 @@ from playwright.sync_api import sync_playwright, expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts import local_test
+from scripts.recovery import FINANCIAL_TABLES
 
 
 def main():
@@ -52,20 +53,21 @@ def main():
                 + t
                 + " t"
             )
-            for t in (
-                "orders",
-                "deliveries",
-                "financials",
-                "payouts",
-                "payout_status_history",
-                "rider_wallets",
-                "financial_transactions",
-                "customer_collections",
-                "customer_refunds",
+            for t in sorted(
+                FINANCIAL_TABLES
+                | {
+                    "riders",
+                    "shifts",
+                    "check_in_out",
+                    "notification_logs",
+                    "notification_preferences",
+                    "shift_creation_receipts",
+                }
             )
         }
 
     before = snapshot()
+    assert len(before) == 25
     checks = []
     errors = []
     writes = []
@@ -85,7 +87,10 @@ def main():
             args=["--no-sandbox", "--disable-dev-shm-usage"],
         )
         ctx = browser.new_context(
-            viewport={"width": 1440, "height": 1050}, accept_downloads=True
+            viewport={"width": 1440, "height": 1050},
+            accept_downloads=True,
+            locale="es-VE",
+            timezone_id="Asia/Tokyo",
         )
         page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
@@ -181,16 +186,23 @@ def main():
 
             def ready():
                 expect(page.get_by_role("article")).to_have_count(
-                    len(orders), timeout=30000
+                    min(20, len(orders)), timeout=30000
                 )
 
             ready()
             expect(
                 page.get_by_text("No se pudieron cargar los datos.", exact=True)
             ).not_to_be_visible()
+            expect(
+                page.get_by_role("region", name="Alcance de la consulta de órdenes")
+            ).to_contain_text(str(len(orders)) + " órdenes cargadas")
             passed(
-                "complete order catalog stays visible including the conflicting row; no record is dropped"
+                "bounded display pages preserve the loaded order count, including conflicting assignments"
             )
+            search = page.get_by_placeholder(
+                "Buscar por ID, cliente, dirección o rider..."
+            )
+            search.fill(target.get("external_id") or target["id"])
             bad = page.get_by_role(
                 "article",
                 name="Orden " + (target.get("external_id") or target["id"]),
@@ -220,6 +232,7 @@ def main():
                 and not o.get("assigned_rider_id")
                 and not o.get("delivery")
             )
+            search.fill(healthy.get("external_id") or healthy["id"])
             good = page.get_by_role(
                 "article",
                 name="Orden " + (healthy.get("external_id") or healthy["id"]),
@@ -258,6 +271,61 @@ def main():
             passed(
                 "search and complete CSV preserve the review flag and conflicting references without inventing a rider"
             )
+            for exported in rows:
+                original = next(
+                    o
+                    for o in orders
+                    if exported["ID"] == (o.get("external_id") or o["id"])
+                )
+                pricing = original.get("pricing")
+                if pricing:
+                    assert (
+                        exported["Estado_precio"] == "Versionado"
+                        and exported["Moneda_precio"] == "USD"
+                    )
+                    assert exported["Total_precio"] == pricing["total"] and exported[
+                        "Revision_precio"
+                    ] == str(pricing["revision"])
+                else:
+                    assert (
+                        exported["Estado_precio"] == "No disponible"
+                        and exported["Total_precio"] == ""
+                        and exported["Moneda_precio"] == ""
+                    )
+                assert (
+                    exported["Zona_horaria"] == "America/Caracas"
+                    and "Total" not in exported
+                )
+            passed(
+                "actual CSV preserves versioned USD decimals and revisions, flags historical prices and labels Caracas time"
+            )
+            search.fill("")
+            for width in (390, 320):
+                page.set_viewport_size({"width": width, "height": 844})
+                page.wait_for_function(
+                    "document.querySelector('aside').getBoundingClientRect().right<=1"
+                )
+                nav = page.get_by_role(
+                    "navigation", name="Páginas de órdenes cargadas", exact=True
+                )
+                for control in nav.locator("button,select").all():
+                    control.evaluate(
+                        "e=>e.scrollIntoView({block:'center',behavior:'instant'})"
+                    )
+                    assert control.evaluate(
+                        "e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.x>=0&&r.right<=innerWidth+1&&r.top>=64&&r.bottom<=innerHeight&&(e.disabled||t===e||e.contains(t));}"
+                    )
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth<=innerWidth+1"
+                )
+                nav.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+                page.screenshot(
+                    path=str(out / ("catalog-navigation-" + str(width) + ".png")),
+                    animations="disabled",
+                )
+            passed(
+                "real read-only catalog navigation and exact-price CSV controls remain usable at 320/390px"
+            )
             page.set_viewport_size({"width": 390, "height": 844})
             page.wait_for_function(
                 "document.querySelector('aside').getBoundingClientRect().right<=1"
@@ -295,6 +363,11 @@ def main():
                 page.get_by_text(re.compile("No se pudieron cargar las órdenes"))
             ).to_be_visible(timeout=30000)
             expect(page.get_by_role("article")).to_have_count(0)
+            modal = page.get_by_role(
+                "dialog", name="Revisa la consulta de órdenes", exact=True
+            )
+            expect(modal).to_be_visible()
+            modal.get_by_role("button", name="Cerrar", exact=True).click()
             expect(
                 page.get_by_role("button", name="Exportar", exact=True)
             ).to_be_disabled()
@@ -320,6 +393,10 @@ def main():
                 "no_database_conflict_created": True,
                 "private_credentials_exported": False,
                 "complete_catalog": True,
+                "protected_tables": sorted(before),
+                "versioned_price_csv_verified": True,
+                "device_timezone": "Asia/Tokyo",
+                "navigation_widths": [320, 390],
             }
         ctx.close()
         browser.close()
