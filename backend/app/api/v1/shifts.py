@@ -197,12 +197,22 @@ async def create_shift(
     rider_id = _parse_uuid(body.rider_id, "rider_id")
     if idempotency_key is None:
         shift = await create_scheduled_shift(
-            db, rider_id, body.start_time, body.end_time, body.notes,
+            db,
+            rider_id,
+            body.start_time,
+            body.end_time,
+            body.notes,
         )
     else:
         shift = await create_keyed_shift(
-            db, current_user.id, parse_creation_key(idempotency_key), rider_id,
-            body.start_time, body.end_time, body.notes, body.zone,
+            db,
+            current_user.id,
+            parse_creation_key(idempotency_key),
+            rider_id,
+            body.start_time,
+            body.end_time,
+            body.notes,
+            body.zone,
         )
 
     row = await _get_shift_row(db, str(shift.id))
