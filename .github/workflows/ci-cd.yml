@@ -327,6 +327,7 @@ jobs:
           python frontend/e2e/rider-audit-catalog.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/catalog
           python frontend/e2e/rider-audit.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/detail
           python frontend/e2e/delivery-catalog.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/deliveries
+          python frontend/e2e/delivery-catalog.browser.py --operator --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/operator-deliveries
           python frontend/e2e/fleet.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/fleet
           python frontend/e2e/riders.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/riders
           python frontend/e2e/rider-profile-documents.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/profile-documents
@@ -423,6 +424,11 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-shifts.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/shifts
+      - name: Verify delivery reads for operator and manager without business writes
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-delivery-read.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/delivery-reads
       - name: Measure bounded local reads and preserve protected data
         timeout-minutes: 5
         run: python scripts/local_read_benchmark.py --wait-request-window --output browser-real/performance/read-baseline.json

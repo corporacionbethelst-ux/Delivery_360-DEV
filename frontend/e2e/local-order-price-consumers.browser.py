@@ -246,9 +246,10 @@ def main():
                     "region", name="Precio registrado de la orden", exact=True
                 )
             ).to_have_count(0)
-            expect(
-                page.get_by_role("heading", name="Detalles", exact=True)
-            ).to_be_visible()
+            operation = page.get_by_role("region", name="Entrega consultada", exact=True)
+            expect(operation).to_contain_text(delivery_id)
+            expect(operation).to_contain_text(order_id)
+            expect(operation.get_by_role("heading", name="Tiempos y servicio", exact=True)).to_be_visible()
             context.unroute("**/api/v1/orders/" + order_id)
             page.get_by_role("button", name="Reintentar precio", exact=True).click()
             panel = page.get_by_role(

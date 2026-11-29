@@ -175,7 +175,7 @@ async def test_invalid_queries_are_not_ignored(payment_db, params):
     [
         (UserRole.GERENTE, 200),
         (UserRole.SUPERADMIN, 200),
-        (UserRole.OPERADOR, 403),
+        (UserRole.OPERADOR, 200),
         (UserRole.REPARTIDOR, 403),
         (UserRole.AUDITOR, 403),
         (UserRole.CLIENTE, 403),
@@ -195,3 +195,33 @@ async def test_actual_live_roles_protect_catalog(payment_db, role, expected):
 async def test_missing_credentials_never_return_a_catalog(payment_db):
     client, _, _ = payment_db
     assert client.get("/api/v1/deliveries/page").status_code == 401
+
+
+async def test_operator_reads_same_pages_and_filters_as_manager_without_writes(catalog):
+    client, sessions, ids = catalog
+    queries = [
+        {"limit": 20},
+        {"limit": 20, "offset": 20},
+        {"limit": 100, "status": "EN_ROUTE", "rider_id": str(ids["rider"])},
+    ]
+    expected = [get(client, ids, query).json() for query in queries]
+    async with sessions() as db:
+        user = await db.get(User, ids["staff"])
+        user.role = UserRole.OPERADOR
+        await db.commit()
+    for query, page in zip(queries, expected):
+        response = get(client, ids, query)
+        assert response.status_code == 200 and response.json() == page
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(Delivery)) == 26
+        assert await db.scalar(select(func.count()).select_from(Financial)) == 1
+
+
+async def test_inactive_operator_cannot_read_catalog(payment_db):
+    client, sessions, ids = payment_db
+    async with sessions() as db:
+        user = await db.get(User, ids["staff"])
+        user.role = UserRole.OPERADOR
+        user.is_active = False
+        await db.commit()
+    assert get(client, ids).status_code == 401

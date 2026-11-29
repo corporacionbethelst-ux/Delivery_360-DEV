@@ -143,6 +143,7 @@ it("rejects a malformed rider before making a request and recovers with reset", 
   });
   apply();
   expect(screen.getByRole("alert")).toHaveTextContent("UUID");
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
   expect(get).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Restablecer filtros" }));
   await confirmed();
@@ -158,6 +159,7 @@ it("preserves the confirmed page on failed filter and retries the exact attempt"
   });
   apply();
   await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
   expect(
     screen.getByRole("row", { name: "Entrega delivery-1" }),
   ).toBeInTheDocument();
@@ -174,6 +176,7 @@ it("does not confuse a cold error with a successful empty result", async () => {
   get.mockRejectedValueOnce(new Error("offline"));
   render(<Page />);
   await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
   expect(screen.queryByText(/No hay entregas/)).not.toBeInTheDocument();
   get.mockResolvedValueOnce(deliveryPage({}, 0, { total: 0 }));
   fireEvent.click(screen.getByRole("button", { name: "Reintentar consulta" }));
@@ -198,6 +201,7 @@ it("retains data when adjacent pages overlap and supports explicit first-page re
   );
   fireEvent.click(screen.getByRole("button", { name: "Siguiente" }));
   await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
   expect(
     screen.getByRole("region", { name: "Consulta de entregas confirmada" }),
   ).toHaveTextContent("Página 1");

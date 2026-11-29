@@ -465,7 +465,9 @@ async def delivery_catalog_page(
     limit: int = Query(20, ge=1, le=200),
     offset: int = Query(0, ge=0),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_role(UserRole.GERENTE, UserRole.SUPERADMIN)),
+    current_user: User = Depends(
+        require_role(UserRole.GERENTE, UserRole.SUPERADMIN, UserRole.OPERADOR)
+    ),
 ):
     """Real delivery rows only; no synthetic order fallbacks or unbounded extras."""
     if unassigned is True and rider_id is not None:
