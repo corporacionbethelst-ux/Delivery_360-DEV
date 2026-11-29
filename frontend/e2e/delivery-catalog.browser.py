@@ -47,6 +47,7 @@ def main():
     parser.add_argument("--base-url", default="http://127.0.0.1:3072")
     parser.add_argument("--artifacts-dir", default="/tmp/delivery360-delivery-catalog")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
+    parser.add_argument("--operator",action="store_true")
     args = parser.parse_args()
     base = args.base_url.rstrip("/")
     if urlparse(base).hostname not in ("localhost", "127.0.0.1"):
@@ -54,7 +55,7 @@ def main():
     artifacts = Path(args.artifacts_dir)
     artifacts.mkdir(parents=True, exist_ok=True)
     requests, writes, errors, checks = [], [], [], []
-    state = {"failure": False}
+    state = {"failure": False, "detail_status": 200}
 
     def passed(name):
         checks.append(name)
@@ -66,7 +67,7 @@ def main():
         )
         context = browser.new_context(
             viewport={"width": 1440, "height": 1100},
-            locale="es-VE",
+            locale="es-VE", timezone_id="Asia/Tokyo",
             service_workers="block",
         )
         context.set_default_timeout(10000)
@@ -109,12 +110,18 @@ def main():
                     ),
                     headers=headers,
                 )
+            elif business and path.endswith("/deliveries/delivery-1"):
+                item=envelope({})['items'][0]
+                item.update(pickup_address="Origen 138",delivery_address="Destino 138",current_latitude=0,current_longitude=0,last_location_update="2026-11-07T10:00:00",total_amount=999)
+                route.fulfill(status=state['detail_status'],json=item if state['detail_status']==200 else {'detail':'Synthetic detail failure'},headers=headers)
+            elif business and path.endswith("/orders/order-1"):
+                route.fulfill(status=503,json={'detail':'Synthetic independent price failure'},headers=headers)
             elif path.endswith(("/auth/me", "/users/me")):
                 route.fulfill(
                     json={
                         "id": "browser-manager",
                         "email": "catalog@example.test",
-                        "role": "GERENTE",
+                        "role": "OPERADOR" if args.operator else "GERENTE",
                         "is_active": True,
                         "first_name": "Prueba",
                         "last_name": "Local",
@@ -134,7 +141,7 @@ def main():
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(
-            base + "/manager/operations/deliveries", wait_until="domcontentloaded"
+            base + ("/operator/deliveries" if args.operator else "/manager/operations/deliveries"), wait_until="domcontentloaded"
         )
         confirmed = page.get_by_role("region", name="Consulta de entregas confirmada")
         expect(confirmed).to_contain_text("Total de la consulta: 45. Página 1: 20")
@@ -143,7 +150,7 @@ def main():
         expect(row).to_contain_text("0 min")
         expect(row).to_contain_text("Fuera de SLA")
         expect(row.get_by_role("link")).to_have_attribute(
-            "href", "/manager/operations/orders/order-1"
+            "href", "/operator/deliveries/delivery-1" if args.operator else "/manager/operations/orders/order-1"
         )
         passed("actual identities, missing reference, zero duration and false SLA")
 
@@ -172,6 +179,8 @@ def main():
         expect(confirmed).to_contain_text("Todos los estados")
         state["failure"] = True
         page.get_by_role("button", name="Aplicar filtros", exact=True).click()
+        expect(page.get_by_role("dialog",name="Revisa la consulta de entregas",exact=True)).to_be_visible()
+        page.get_by_role("button",name="Cerrar",exact=True).click()
         retry = page.get_by_role("button", name="Reintentar consulta", exact=True)
         expect(retry).to_be_visible()
         expect(confirmed).to_contain_text("Todos los estados")
@@ -246,6 +255,34 @@ def main():
             animations="disabled",
         )
         passed("delivery table supports horizontal scrolling from the keyboard")
+        if args.operator:
+            page.goto(base+'/operator/deliveries/delivery-1',wait_until='domcontentloaded')
+            detail=page.get_by_role('region',name='Entrega consultada',exact=True)
+            expect(detail).to_contain_text('Destino 138');expect(detail).to_contain_text('0 min');expect(detail).to_contain_text('Fuera de SLA');expect(detail).to_contain_text('06:00')
+            expect(detail.get_by_role('link',name='Abrir ubicación informada',exact=True)).to_have_attribute('href','https://www.google.com/maps?q=0,0')
+            expect(page.get_by_text('No se pudo confirmar el precio de la orden vinculada.',exact=False)).to_be_visible()
+            expect(detail).not_to_contain_text('999')
+            passed('operator detail validates canonical identity, zero GPS, zero minutes and false SLA, with Caracas time on a Tokyo device and independent failed price')
+            for width in (390,320):
+                page.set_viewport_size({'width':width,'height':844})
+                for control in [page.get_by_role('button',name='Actualizar entrega',exact=True),page.get_by_role('link',name='Volver al listado',exact=True),page.get_by_role('link',name='Abrir ubicación informada',exact=True)]:
+                    control.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+                    assert control.evaluate("e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.x>=0&&r.right<=innerWidth+1&&(t===e||e.contains(t));}")
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                detail.evaluate("e=>e.scrollIntoView({block:'start',behavior:'instant'})")
+                page.screenshot(path=str(artifacts/('operator-detail-'+str(width)+'.png')),full_page=True,animations='disabled')
+            passed('operator detail links and refresh are usable at 320/390px without document overflow')
+            for status in (503,403):
+                state['detail_status']=status
+                page.get_by_role('button',name='Actualizar entrega',exact=True).click()
+                dialog=page.get_by_role('dialog',name='Revisa la consulta de entregas',exact=True);expect(dialog).to_be_visible()
+                rect=dialog.bounding_box();assert rect and abs(rect['x']+rect['width']/2-page.viewport_size['width']/2)<3
+                dialog.get_by_role('button',name='Cerrar',exact=True).click()
+                if status==503:expect(detail).to_contain_text('Destino 138')
+                else:expect(detail).to_have_count(0)
+                state['detail_status']=200
+                page.get_by_role('button',name='Reintentar consulta',exact=True).click();expect(detail).to_contain_text('Destino 138')
+            passed('central errors preserve confirmed detail on 503 and clear private detail on 403; recovery is explicit GET')
         assert writes == [], writes
         assert errors == [], errors
         passed("zero business mutations and zero browser exceptions")

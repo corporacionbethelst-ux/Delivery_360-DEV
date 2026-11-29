@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 137. Este registro distingue implementación local,
+Actualizado con la entrega 138. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -368,3 +368,13 @@ pruebas reales cambian solo el horario/notas del fixture y comprueban la misma
 identidad después del cierre, con las 25 tablas originales protegidas intactas.
 No añade migraciones ni amplía acceso a comprobantes de otras cuentas. Continúan
 los requisitos externos y operativos arriba. Ver ENTREGA_137.md.
+
+La entrega 138 unifica los catálogos de entrega de gerente y operador, retira
+la ventana fija de 100 registros y sus filtros temporales locales, y fortalece
+el detalle del operador con identidad comprobada, fechas de Caracas, coordenadas
+validadas y recuperación de lectura sin escrituras. El precio exacto conserva
+su consulta independiente. Los errores se muestran en modal central; un 401/403
+retira datos privados en catálogo y detalle. CI amplía la aceptación sintética
+y real de ambos roles, controles móviles y 25 tablas protegidas sin mutaciones
+ni fixtures. Sin migración nueva. Continúan aceptación de negocio, infraestructura,
+capacidad e integraciones externas. Ver ENTREGA_138.md.

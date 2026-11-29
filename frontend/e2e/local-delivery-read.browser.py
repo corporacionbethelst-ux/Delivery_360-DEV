@@ -1,0 +1,63 @@
+"""Read actual delivery pages/details, without business writes or fixtures."""
+import argparse,json,re,sys,time
+from pathlib import Path
+from urllib.parse import urlparse,parse_qs
+from playwright.sync_api import sync_playwright,expect
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+from scripts import local_test
+from scripts.recovery import Recovery,FINANCIAL_TABLES
+from scripts.local_read_benchmark import verify_target
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--chromium',default='/usr/bin/chromium');parser.add_argument('--artifacts-dir',required=True,type=Path);parser.add_argument('--wait-request-window',action='store_true');args=parser.parse_args();tool=Recovery();verify_target(tool)
+    if args.wait_request_window:
+        for _ in range(61):time.sleep(1)
+    protected=FINANCIAL_TABLES|{'riders','shifts','check_in_out','notification_logs','notification_preferences','shift_creation_receipts'}
+    before={k:v for k,v in tool.source_tables().items() if k in protected};assert len(before)==25
+    accounts=json.loads(local_test.ACCOUNTS.read_text());base='http://localhost:'+str(tool.source['web_port']);args.artifacts_dir.mkdir(parents=True,exist_ok=True)
+    checks=[];reads=[];errors=[];rejected=[];proofs=[]
+    def passed(t):checks.append(t);print('passed:',t,flush=True)
+    def mobile(page,button,name):
+        for width in (390,320):
+            page.set_viewport_size({'width':width,'height':844});page.wait_for_function("document.querySelector('aside').getBoundingClientRect().right<=1")
+            button.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+            assert button.evaluate("e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.x>=0&&r.right<=innerWidth+1&&(t===e||e.contains(t));}")
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            page.screenshot(path=str(args.artifacts_dir/(name+'-'+str(width)+'.png')),full_page=True,animations='disabled')
+    try:
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=args.chromium,args=['--no-sandbox','--disable-dev-shm-usage'])
+            for role,home,path in [('OPERADOR','/operator','/operator/deliveries'),('GERENTE','/manager','/manager/operations/deliveries')]:
+                context=browser.new_context(viewport={'width':1440,'height':1100},timezone_id='Asia/Tokyo',service_workers='block');state={}
+                def guard(route):
+                    q=route.request;p=urlparse(q.url);api_path=p.path.removeprefix('/api/v1')
+                    if p.path.startswith('/api/v1/'):
+                        if q.method not in ('GET','OPTIONS') and not(q.method=='POST' and api_path in ('/auth/login','/auth/refresh')):rejected.append({'role':role,'method':q.method,'path':api_path});route.abort();return
+                        if q.method=='GET' and api_path=='/deliveries/page':
+                            response=route.fetch(max_redirects=0,max_retries=0);assert response.status==200
+                            data=response.json();query=parse_qs(p.query);assert data['offset']==int(query['offset'][0]) and data['limit']==int(query['limit'][0]) and isinstance(data['total'],int) and data['total']>=len(data['items']) and data['items']
+                            state['page']=data;reads.append({'role':role,'path':api_path,'status':200,'total':data['total'],'offset':data['offset'],'limit':data['limit']});route.fulfill(response=response);return
+                        if q.method=='GET' and role=='OPERADOR' and re.fullmatch('/deliveries/[0-9a-f-]{36}',api_path):
+                            response=route.fetch(max_redirects=0,max_retries=0);assert response.status==200;data=response.json();assert data['id']==api_path.rsplit('/',1)[1] and data['order_id']==state['selected']['order_id'];state['detail']=data;reads.append({'role':role,'path':api_path,'status':200,'identity_bound':True});route.fulfill(response=response);return
+                        route.continue_();return
+                    if p.netloc!=urlparse(base).netloc:route.abort();return
+                    route.continue_()
+                context.route('**/*',guard);page=context.new_page();page.on('pageerror',lambda e:errors.append('browser_exception'))
+                page.goto(base+'/login',wait_until='domcontentloaded');page.locator('input[type=email]').fill(accounts[role]['email']);page.locator('input[type=password]').fill(accounts[role]['password']);page.get_by_role('button',name=re.compile('Iniciar sesi',re.I)).click();page.wait_for_url(base+home,timeout=30000)
+                page.goto(base+path,wait_until='domcontentloaded');confirmed=page.get_by_role('region',name='Consulta de entregas confirmada',exact=True);expect(confirmed).to_be_visible();assert state.get('page')
+                chosen=state['page']['items'][0];row=page.get_by_role('row',name='Entrega '+chosen['id'],exact=True);expect(row).to_be_visible();link=row.get_by_role('link');expected='/operator/deliveries/'+chosen['id'] if role=='OPERADOR' else '/manager/operations/orders/'+chosen['order_id'];expect(link).to_have_attribute('href',expected)
+                passed(role+': real paged metadata and identity-bound destination match the authorized API')
+                mobile(page,page.get_by_role('button',name='Actualizar consulta',exact=True),role.lower()+'-catalog')
+                passed(role+': actual catalog refresh and page-local table stay within 320/390px')
+                if role=='OPERADOR':
+                    state['selected']=chosen;page.goto(base+expected,wait_until='domcontentloaded');detail=page.get_by_role('region',name='Entrega consultada',exact=True);expect(detail).to_contain_text(chosen['id']);expect(detail).to_contain_text(chosen['order_id']);assert state['detail']['id']==chosen['id']
+                    button=page.get_by_role('button',name='Actualizar entrega',exact=True);mobile(page,button,'operator-detail');button.click();expect(button).to_be_enabled();expect(detail).to_contain_text(chosen['id']);proofs.append({'role':role,'delivery_id':chosen['id'],'order_id':chosen['order_id'],'detail_matches_page':True})
+                    passed('OPERADOR: canonical detail and explicit refresh preserve delivery/order identities with real API and usable mobile controls')
+                context.close()
+            browser.close()
+    finally:
+        after={k:v for k,v in tool.source_tables().items() if k in protected};assert before==after,'Original protected delivery data changed'
+    assert not rejected and not errors and len(proofs)==1
+    passed('zero business writes or fixtures; all 25 original protected tables remain identical')
+    (args.artifacts_dir/'results.json').write_text(json.dumps({'real_api':True,'verified_roles':['OPERADOR','GERENTE'],'device_timezone':'Asia/Tokyo','checks':checks,'reads':reads,'detail_proofs':proofs,'rejected_mutations':rejected,'page_errors':errors,'no_business_writes':True,'no_fixtures':True,'original_protected_data_unchanged':True,'protected_tables':sorted(before)},indent=2))
+if __name__=='__main__':main()

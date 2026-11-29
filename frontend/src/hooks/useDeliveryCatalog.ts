@@ -8,6 +8,7 @@ import {
   type DeliverySnapshot,
 } from "@/lib/delivery-catalog";
 import { readDeliveryPage } from "@/services/delivery-catalog.service";
+import { deliveryAccessDenied } from "@/lib/delivery-detail";
 import { capturePrivateTask } from "@/lib/private-task";
 
 export function useDeliveryCatalog() {
@@ -52,11 +53,18 @@ export function useDeliveryCatalog() {
         latest.current = next;
         setData(next);
       }
-    } catch {
-      if (current())
+    } catch (error) {
+      if (current()) {
+        if (deliveryAccessDenied(error)) {
+          latest.current = null;
+          setData(null);
+        }
         setError(
-          "No se pudo comprobar la consulta. Se conserva la última página confirmada.",
+          deliveryAccessDenied(error)
+            ? "Acceso no confirmado. Revisa tu sesión y permisos."
+            : "No se pudo comprobar la consulta. Se conserva la última página confirmada.",
         );
+      }
     } finally {
       if (current()) setPending(null);
     }
