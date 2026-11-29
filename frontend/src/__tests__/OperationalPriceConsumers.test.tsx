@@ -82,7 +82,8 @@ it("operator order retry reads again after a rejected response", async () => {
     .mocked(orderService.getById)
     .mockRejectedValueOnce(new Error("Consulta interrumpida"));
   render(<OrderDetail />);
-  await screen.findByText("Consulta interrumpida");
+  await screen.findByRole("dialog", { name: "Revisa la consulta de órdenes" });
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
   fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
   await screen.findByText("USD 0,31");
   expect(orderService.getById).toHaveBeenCalledTimes(2);
@@ -204,20 +205,17 @@ it("ignores an old account's pending order read after credentials and identity c
 });
 
 it("operator detail uses the canonical assigned rider instead of showing an assigned order as unassigned", async () => {
-  jest
-    .mocked(orderService.getById)
-    .mockResolvedValue({
-      ...order(),
-      assigned_rider: {
-        id: "rider-assigned",
-        full_name: "Repartidora asignada",
-      },
-    } as never);
+  jest.mocked(orderService.getById).mockResolvedValue({
+    ...order(),
+    assigned_rider: {
+      id: "rider-assigned",
+      full_name: "Repartidora asignada",
+    },
+  } as never);
   render(<OrderDetail />);
   expect(await screen.findByText("Repartidora asignada")).toBeInTheDocument();
   expect(screen.queryByText("Sin asignar")).not.toBeInTheDocument();
-  expect(screen.getByRole("link", { name: "Ver Perfil" })).toHaveAttribute(
-    "href",
-    "/operator/riders/rider-assigned",
-  );
+  expect(
+    screen.getByRole("link", { name: "Consultar mapa operativo" }),
+  ).toHaveAttribute("href", "/operator/live-map");
 });

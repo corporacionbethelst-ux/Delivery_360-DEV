@@ -55,7 +55,7 @@ def main():
     artifacts = Path(args.artifacts_dir)
     artifacts.mkdir(parents=True, exist_ok=True)
     requests, writes, errors, checks = [], [], [], []
-    state = {"failure": False, "detail_status": 200}
+    state = {"failure": False, "detail_status": 200, "order_status": 503}
 
     def passed(name):
         checks.append(name)
@@ -115,7 +115,8 @@ def main():
                 item.update(pickup_address="Origen 138",delivery_address="Destino 138",current_latitude=0,current_longitude=0,last_location_update="2026-11-07T10:00:00",total_amount=999)
                 route.fulfill(status=state['detail_status'],json=item if state['detail_status']==200 else {'detail':'Synthetic detail failure'},headers=headers)
             elif business and path.endswith("/orders/order-1"):
-                route.fulfill(status=503,json={'detail':'Synthetic independent price failure'},headers=headers)
+                item={'id':'order-1','external_id':'ORDER-139','status':'ASIGNADO','customer_name':'Cliente 139','created_at':'2026-11-29T02:00:00','pickup_address':'Origen 139','delivery_address':'Destino 139','assigned_rider_id':RIDER,'assigned_rider':{'id':RIDER,'full_name':'Rider 139'},'delivery':{'id':'delivery-1','order_id':'order-1','rider_id':RIDER,'status':'EN_ROUTE'},'pricing':None,'total':999}
+                route.fulfill(status=state['order_status'],json=item if state['order_status']==200 else {'detail':'Synthetic independent price failure'},headers=headers)
             elif path.endswith(("/auth/me", "/users/me")):
                 route.fulfill(
                     json={
@@ -290,6 +291,33 @@ def main():
                 expect(dialog).to_have_count(0)
                 expect(detail).to_contain_text('Destino 138')
             passed('central errors preserve confirmed detail on 503 and clear private detail on 403; recovery is explicit GET')
+        if args.operator:
+            state['order_status']=200
+            page.goto(base+'/operator/orders/order-1',wait_until='domcontentloaded')
+            order=page.get_by_role('region',name='Orden consultada',exact=True)
+            expect(order).to_contain_text('28/11/2026, 22:00');expect(order).to_contain_text('Orden en proceso operativo.');expect(order).to_contain_text('Cliente 139')
+            expect(order.get_by_role('link',name='Consultar mapa operativo',exact=True)).to_have_attribute('href','/operator/live-map')
+            expect(order.get_by_role('link',name='Ver entrega vinculada',exact=True)).to_have_attribute('href','/operator/deliveries/delivery-1')
+            expect(page.get_by_role('link',name='Ver Perfil',exact=True)).to_have_count(0);expect(order).not_to_contain_text('999')
+            passed('operator order confirms assignment and delivery links, replaces missing profile route and uses Caracas calendar on Tokyo device')
+            for width in (390,320):
+                page.set_viewport_size({'width':width,'height':844})
+                for control in [page.get_by_role('button',name='Actualizar orden',exact=True),page.get_by_role('link',name='Ver entrega vinculada',exact=True)]:
+                    control.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+                    assert control.evaluate("e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.x>=0&&r.right<=innerWidth+1&&(t===e||e.contains(t));}")
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                page.screenshot(path=str(artifacts/('operator-order-'+str(width)+'.png')),full_page=True,animations='disabled')
+            passed('operator order refresh and linked delivery remain usable at 320/390px without overflow')
+            for status in (503,403):
+                state['order_status']=status;page.get_by_role('button',name='Actualizar orden',exact=True).click()
+                dialog=page.get_by_role('dialog',name='Revisa la consulta de órdenes',exact=True);expect(dialog).to_be_visible();dialog.get_by_role('button',name='Cerrar',exact=True).click()
+                if status==503:expect(order).to_contain_text('Cliente 139')
+                else:expect(order).to_have_count(0)
+                state['order_status']=200
+                with page.expect_response(lambda r: urlparse(r.url).path.endswith('/orders/order-1') and r.request.resource_type in ('fetch','xhr')) as response:
+                    page.get_by_role('button',name='Reintentar',exact=True).click()
+                assert response.value.status==200;expect(page.get_by_role('button',name='Actualizar orden',exact=True)).to_be_enabled();expect(dialog).to_have_count(0);expect(order).to_contain_text('Cliente 139')
+            passed('operator order preserves marked data on 503, clears private data on 403 and recovers by explicit GET')
         assert writes == [], writes
         assert errors == [], errors
         passed("zero business mutations and zero browser exceptions")

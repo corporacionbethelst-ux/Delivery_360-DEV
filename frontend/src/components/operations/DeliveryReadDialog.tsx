@@ -11,9 +11,11 @@ import { Button } from "@/components/ui/button";
 export function DeliveryReadDialog({
   message,
   close,
+  title = "Revisa la consulta de entregas",
 }: {
   message: string | null;
   close: () => void;
+  title?: string;
 }) {
   return (
     <Dialog
@@ -24,7 +26,7 @@ export function DeliveryReadDialog({
     >
       <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Revisa la consulta de entregas</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription asChild>
             <p role="alert" className="break-words">
               {message}

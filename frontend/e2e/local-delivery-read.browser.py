@@ -15,7 +15,7 @@ def main():
     protected=FINANCIAL_TABLES|{'riders','shifts','check_in_out','notification_logs','notification_preferences','shift_creation_receipts'}
     before={k:v for k,v in tool.source_tables().items() if k in protected};assert len(before)==25
     accounts=json.loads(local_test.ACCOUNTS.read_text());base='http://localhost:'+str(tool.source['web_port']);args.artifacts_dir.mkdir(parents=True,exist_ok=True)
-    checks=[];reads=[];errors=[];rejected=[];proofs=[]
+    checks=[];reads=[];errors=[];rejected=[];proofs=[];order_proofs=[]
     def passed(t):checks.append(t);print('passed:',t,flush=True)
     def mobile(page,button,name):
         for width in (390,320):
@@ -39,6 +39,10 @@ def main():
                             state['page']=data;reads.append({'role':role,'path':api_path,'status':200,'total':data['total'],'offset':data['offset'],'limit':data['limit']});route.fulfill(response=response);return
                         if q.method=='GET' and role=='OPERADOR' and re.fullmatch('/deliveries/[0-9a-f-]{36}',api_path):
                             response=route.fetch(max_redirects=0,max_retries=0);assert response.status==200;data=response.json();assert data['id']==api_path.rsplit('/',1)[1] and data['order_id']==state['selected']['order_id'];state['detail']=data;reads.append({'role':role,'path':api_path,'status':200,'identity_bound':True});route.fulfill(response=response);return
+                        if q.method=='GET' and role=='OPERADOR' and api_path=='/orders/'+state.get('selected',{}).get('order_id',''):
+                            response=route.fetch(max_redirects=0,max_retries=0);assert response.status==200;data=response.json();assert data['id']==state['selected']['order_id']
+                            if data.get('delivery'):assert data['delivery']['order_id']==data['id']
+                            state['order']=data;reads.append({'role':role,'path':api_path,'status':200,'order_identity_bound':True});route.fulfill(response=response);return
                         route.continue_();return
                     if p.netloc!=urlparse(base).netloc:route.abort();return
                     route.continue_()
@@ -53,11 +57,21 @@ def main():
                     state['selected']=chosen;page.goto(base+expected,wait_until='domcontentloaded');detail=page.get_by_role('region',name='Entrega consultada',exact=True);expect(detail).to_contain_text(chosen['id']);expect(detail).to_contain_text(chosen['order_id']);assert state['detail']['id']==chosen['id']
                     button=page.get_by_role('button',name='Actualizar entrega',exact=True);mobile(page,button,'operator-detail');button.click();expect(button).to_be_enabled();expect(detail).to_contain_text(chosen['id']);proofs.append({'role':role,'delivery_id':chosen['id'],'order_id':chosen['order_id'],'detail_matches_page':True})
                     passed('OPERADOR: canonical detail and explicit refresh preserve delivery/order identities with real API and usable mobile controls')
+                    page.goto(base+'/operator/orders/'+chosen['order_id'],wait_until='domcontentloaded')
+                    order=page.get_by_role('region',name='Orden consultada',exact=True);expect(order).to_contain_text(chosen['order_id'])
+                    linked=state['order'].get('delivery');link=order.get_by_role('link',name='Ver entrega vinculada',exact=True)
+                    if linked:expect(link).to_have_attribute('href','/operator/deliveries/'+linked['id'])
+                    else:expect(link).to_have_count(0)
+                    expect(page.get_by_role('link',name='Ver Perfil',exact=True)).to_have_count(0)
+                    passed('OPERADOR: actual order detail preserves linked delivery identity and has no missing profile navigation')
+                    button=page.get_by_role('button',name='Actualizar orden',exact=True);mobile(page,button,'operator-order');button.click();expect(button).to_be_enabled();expect(order).to_contain_text(chosen['order_id'])
+                    order_proofs.append({'order_id':chosen['order_id'],'delivery_id':state['order']['delivery']['id'] if state['order'].get('delivery') else None,'identity_bound':True})
+                    passed('OPERADOR: order detail read and explicit refresh work at 320/390px without business writes')
                 context.close()
             browser.close()
     finally:
         after={k:v for k,v in tool.source_tables().items() if k in protected};assert before==after,'Original protected delivery data changed'
     assert not rejected and not errors and len(proofs)==1
     passed('zero business writes or fixtures; all 25 original protected tables remain identical')
-    (args.artifacts_dir/'results.json').write_text(json.dumps({'real_api':True,'verified_roles':['OPERADOR','GERENTE'],'device_timezone':'Asia/Tokyo','checks':checks,'reads':reads,'detail_proofs':proofs,'rejected_mutations':rejected,'page_errors':errors,'no_business_writes':True,'no_fixtures':True,'original_protected_data_unchanged':True,'protected_tables':sorted(before)},indent=2))
+    (args.artifacts_dir/'results.json').write_text(json.dumps({'real_api':True,'verified_roles':['OPERADOR','GERENTE'],'device_timezone':'Asia/Tokyo','checks':checks,'reads':reads,'detail_proofs':proofs,'order_proofs':order_proofs,'rejected_mutations':rejected,'page_errors':errors,'no_business_writes':True,'no_fixtures':True,'original_protected_data_unchanged':True,'protected_tables':sorted(before)},indent=2))
 if __name__=='__main__':main()
