@@ -262,6 +262,8 @@ def main():
             expect(detail.get_by_role('link',name='Abrir ubicación informada',exact=True)).to_have_attribute('href','https://www.google.com/maps?q=0,0')
             expect(page.get_by_text('No se pudo confirmar el precio de la orden vinculada.',exact=False)).to_be_visible()
             expect(detail).not_to_contain_text('999')
+            expect(detail).to_contain_text('delivery-1');expect(detail).to_contain_text('order-1')
+            expect(detail.get_by_role('heading',name='Tiempos y servicio',exact=True)).to_be_visible()
             passed('operator detail validates canonical identity, zero GPS, zero minutes and false SLA, with Caracas time on a Tokyo device and independent failed price')
             for width in (390,320):
                 page.set_viewport_size({'width':width,'height':844})
