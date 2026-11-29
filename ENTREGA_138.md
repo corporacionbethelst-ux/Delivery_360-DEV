@@ -1,7 +1,7 @@
 # Entrega 138 — entregas operativas, detalle privado y aceptación ampliada
 
-Se cierran varios frentes relacionados de lectura operativa, sin cambiar API,
-migraciones, estados de entrega, OTP, asignaciones, precios o libros financieros.
+Se cierran varios frentes relacionados de lectura operativa, sin cambiar contratos de datos, migraciones, estados de entrega, OTP,
+asignaciones, precios o libros financieros.
 
 ## Catálogo del operador y componente compartido
 
@@ -12,6 +12,14 @@ La búsqueda de texto se identifica como local a la página confirmada. No se
 presenta una ventana incompleta como todo el historial ni se filtra «hoy» por la
 zona horaria del dispositivo. Los filtros de fecha anteriores, aplicados solo
 a esas primeras filas, se retiran; no se inventa filtrado temporal del servidor.
+
+La ruta paginada admite ahora también OPERADOR, alineada con su acceso previo a
+la lectura general y al detalle. Gerente/Superadmin conservan su acceso; Cliente,
+Auditor y Repartidor siguen excluidos. Se revalida la cuenta activa y el rol en
+cada consulta. No se concede ninguna escritura ni se cambia otro endpoint.
+Los contratos históricos conservan sus hashes, revisando explícitamente solo
+esta adición de rol. Pruebas HTTP locales y PostgreSQL real comprueban roles,
+cuentas inactivas, páginas/filtros equivalentes y ausencia de escrituras.
 
 Gerencia mantiene el enlace a la orden; el operador enlaza el ID real de entrega.
 Las respuestas tardías, páginas solapadas y metadatos contradictorios conservan

@@ -369,7 +369,8 @@ identidad después del cierre, con las 25 tablas originales protegidas intactas.
 No añade migraciones ni amplía acceso a comprobantes de otras cuentas. Continúan
 los requisitos externos y operativos arriba. Ver ENTREGA_137.md.
 
-La entrega 138 unifica los catálogos de entrega de gerente y operador, retira
+La entrega 138 habilita al Operador en la lectura paginada, con los mismos datos
+que su lector anterior, sin nuevos permisos de escritura. Unifica los catálogos de entrega de gerente y operador, retira
 la ventana fija de 100 registros y sus filtros temporales locales, y fortalece
 el detalle del operador con identidad comprobada, fechas de Caracas, coordenadas
 validadas y recuperación de lectura sin escrituras. El precio exacto conserva

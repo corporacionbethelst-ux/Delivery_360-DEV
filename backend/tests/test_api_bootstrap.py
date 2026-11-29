@@ -282,6 +282,40 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    # Delivery 138 aligns this read with the existing staff delivery readers.
+    # Review exactly one role addition; preserve every historical schema/hash.
+    historical = json.loads(EXPECTED.read_text())
+    path = "/api/v1/deliveries/page"
+    actual = next(r for r in current["routes"] if r["path"] == path)
+    previous = next(r for r in historical["routes"] if r["path"] == path)
+    assert {k: v for k, v in actual.items() if k != "dependency_contract"} == {
+        k: v for k, v in previous.items() if k != "dependency_contract"
+    }
+    reviewed = []
+    restored = set()
+
+    def review_role(new_key, old_key):
+        new = deepcopy(current["dependencies"][new_key])
+        old = historical["dependencies"][old_key]
+        children = new.pop("dependencies")
+        if "roles" in new and new["roles"] != old.get("roles"):
+            assert old["roles"] == ["GERENTE", "SUPERADMIN"]
+            assert new["roles"] == old["roles"] + ["OPERADOR"]
+            reviewed.append(new["call"])
+            new["roles"] = old["roles"]
+        assert new == {k: v for k, v in old.items() if k != "dependencies"}
+        assert len(children) == len(old["dependencies"])
+        for a, b in zip(children, old["dependencies"]):
+            review_role(a, b)
+        restored.add(old_key)
+
+    review_role(actual["dependency_contract"], previous["dependency_contract"])
+    assert reviewed == ["app.api.v1.auth.require_role.<locals>.checker"]
+    actual["dependency_contract"] = previous["dependency_contract"]
+    for key in restored:
+        expected = historical["dependencies"][key]
+        assert key not in current["dependencies"] or current["dependencies"][key] == expected
+        current["dependencies"][key] = expected
     shift_delta = json.loads(
         (Path(__file__).parent / "fixtures/shift_creation_recovery_delta.json").read_text()
     )
