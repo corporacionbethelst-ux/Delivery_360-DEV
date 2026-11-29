@@ -69,6 +69,36 @@ it("does not invent an idempotency header or silently retry a creation whose rep
   expect(post).toHaveBeenCalledTimes(1);
   expect(post).toHaveBeenCalledWith("/shifts", p);
 });
+it("sends the persisted request key exactly once even when the response is lost", async () => {
+  const key = "e1a4d41020ce4a42b08f7f165aec2e78";
+  const plan = {
+    rider_id: "r",
+    start_time: "2026-11-28T12:00:00Z",
+    end_time: "2026-11-28T20:00:00Z",
+  };
+  post.mockRejectedValue(Error("lost reply"));
+  await expect(shiftWorkflow.schedule(plan, key)).rejects.toThrow("lost reply");
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith("/shifts", plan, {
+    headers: { "Idempotency-Key": key },
+  });
+});
+it.each(["", "other", " e1a4d41020ce4a42b08f7f165aec2e78", "x".repeat(32)])(
+  "rejects invalid explicit request keys before sending %#",
+  async (key) => {
+    await expect(
+      shiftWorkflow.schedule(
+        {
+          rider_id: "r",
+          start_time: "2026-11-28T12:00:00Z",
+          end_time: "2026-11-28T20:00:00Z",
+        },
+        key,
+      ),
+    ).rejects.toThrow("Clave");
+    expect(post).not.toHaveBeenCalled();
+  },
+);
 it("rejects a successful HTTP creation reply for another rider or schedule", async () => {
   post.mockResolvedValue({ ...row, rider_id: "other" });
   await expect(

@@ -577,7 +577,7 @@ function NewShift({ scope }: { scope: Scope }) {
       setSending(true);
       setReview(null);
       sent = true;
-      const row = await shiftWorkflow.schedule(review);
+      const row = await shiftWorkflow.schedule(review, key);
       if (!current()) return;
       setConfirmed(row);
       try {

@@ -223,11 +223,14 @@ it("requires a central reviewed schedule and submits its Caracas interpretation 
     await screen.findByRole("region", { name: "Turno confirmado" }),
   ).toHaveTextContent("Turno confirmado por el servidor");
   expect(schedule).toHaveBeenCalledTimes(1);
-  expect(schedule).toHaveBeenCalledWith({
-    rider_id: "r",
-    start_time: "2026-11-28T12:00:00.000Z",
-    end_time: "2026-11-28T20:00:00.000Z",
-  });
+  expect(schedule).toHaveBeenCalledWith(
+    {
+      rider_id: "r",
+      start_time: "2026-11-28T12:00:00.000Z",
+      end_time: "2026-11-28T20:00:00.000Z",
+    },
+    expect.stringMatching(/^[a-f0-9]{32}$/),
+  );
   expect(readShiftIntent(profile.id).intent).toBeNull();
 });
 it("keeps an uncertain creation blocked across reload, consults candidates without replay and requires explicit reminder closure", async () => {
@@ -247,6 +250,9 @@ it("keeps an uncertain creation blocked across reload, consults candidates witho
       name: "Solicitud pendiente de revisión",
     }),
   ).toBeInTheDocument();
+  expect(schedule.mock.calls[0][1]).toBe(
+    readShiftIntent(profile.id).intent?.key,
+  );
   first.unmount();
   render(<ScopedShifts mode="new" />);
   await screen.findByRole("region", {

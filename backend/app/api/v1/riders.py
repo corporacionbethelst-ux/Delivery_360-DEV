@@ -1273,6 +1273,9 @@ async def delete_rider(
     if not rider:
         raise HTTPException(status_code=404, detail="Repartidor no encontrado")
 
+    from app.services.shift_creation import ensure_rider_deletable
+
+    await ensure_rider_deletable(db, rider.id)
     await db.delete(rider)
     await db.commit()
     return {"message": "Repartidor eliminado exitosamente", "rider_id": rider_id}

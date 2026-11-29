@@ -51,7 +51,14 @@ export const shiftWorkflow = {
     task.assertCurrent();
     return checkedShift(result, id);
   },
-  async schedule(plan: ShiftPlan): Promise<ShiftRecord> {
+  async schedule(plan: ShiftPlan, requestKey?: string): Promise<ShiftRecord> {
+    if (
+      requestKey !== undefined &&
+      !/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(
+        requestKey,
+      )
+    )
+      throw Error("Clave de programación inválida");
     if (
       typeof plan.rider_id !== "string" ||
       !plan.rider_id.trim() ||
@@ -70,7 +77,12 @@ export const shiftWorkflow = {
       end_time: plan.end_time,
       ...(plan.notes === undefined ? {} : { notes: plan.notes }),
     };
-    const result = await api.post<unknown>("/shifts", payload);
+    const result =
+      requestKey === undefined
+        ? await api.post<unknown>("/shifts", payload)
+        : await api.post<unknown>("/shifts", payload, {
+            headers: { "Idempotency-Key": requestKey },
+          });
     task.assertCurrent();
     const row = checkedShift(result);
     verifyScheduled(row, plan);

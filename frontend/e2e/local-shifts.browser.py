@@ -13,11 +13,11 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--chromium',default='/usr/bin/chromium');parser.add_argument('--artifacts-dir',required=True,type=Path);parser.add_argument('--wait-request-window',action='store_true');args=parser.parse_args();tool=Recovery();verify_target(tool)
     if args.wait_request_window:
         for _ in range(61):time.sleep(1)
-    protected=FINANCIAL_TABLES|{'riders','shifts','check_in_out','notification_logs','notification_preferences'}
-    before={k:v for k,v in tool.source_tables().items() if k in protected};assert len(before)==24
-    owner,rider,cancel_id=str(uuid4()),str(uuid4()),str(uuid4());tag='shift135_'+uuid4().hex[:14];email=tag+'@example.test'
+    protected=FINANCIAL_TABLES|{'riders','shifts','check_in_out','notification_logs','notification_preferences','shift_creation_receipts'}
+    before={k:v for k,v in tool.source_tables().items() if k in protected};assert len(before)==25
+    owner,rider,cancel_id=str(uuid4()),str(uuid4()),str(uuid4());tag='shift136_'+uuid4().hex[:14];email=tag+'@example.test'
     base='http://localhost:'+str(tool.source['web_port']);api='http://localhost:'+str(tool.source['api_port'])+'/api/v1';account=json.loads(local_test.ACCOUNTS.read_text())['OPERADOR'];args.artifacts_dir.mkdir(parents=True,exist_ok=True)
-    state={'created':None};writes=[];rejected=[];errors=[];checks=[];seeded=False
+    state={'created':None};replays=[];writes=[];rejected=[];errors=[];checks=[];seeded=False
     def passed(t):checks.append(t);print('passed:',t,flush=True)
     def sql(t):return tool.source_sql(t)
     try:
@@ -32,6 +32,8 @@ def main():
                     if q.method=='POST' and path=='/shifts' and state['created'] is None:
                         expected={'rider_id':rider,'start_time':'2026-11-28T12:00:00.000Z','end_time':'2026-11-28T20:00:00.000Z','notes':tag}
                         assert q.post_data_json==expected
+                        key=q.header_value('idempotency-key');assert key and re.fullmatch('[a-f0-9]{32}',key)
+                        state.update(key=key,payload=expected,authorization=q.header_value('authorization'))
                         response=route.fetch(max_redirects=0,max_retries=0);assert response.status==201
                         data=response.json();state['created']=str(UUID(data['id']));assert data['rider_id']==rider and data['status']=='PLANIFICADO'
                         writes.append({'method':'POST','operation':'create','id':state['created']});route.fulfill(status=503,json={'detail':'Synthetic lost creation acknowledgement'});return
@@ -56,6 +58,16 @@ def main():
             p.get_by_role('button',name='Revisar programación',exact=True).click();modal=p.get_by_role('dialog',name='Confirmar programación',exact=True);expect(modal).to_contain_text('28/11/2026, 08:00');assert not writes;modal.get_by_role('button',name='Enviar programación',exact=True).click()
             error=p.get_by_role('dialog',name='Revisa la programación',exact=True);expect(error).to_be_visible();error.get_by_role('button',name='Cerrar',exact=True).click();assert sql("SELECT count(*) FROM shifts WHERE rider_id='"+rider+"'::uuid AND notes='"+tag+"'")=='1'
             passed('real OPERADOR schedules one exact Caracas plan after central review; committed POST is kept when its reply is lost')
+            def replay(payload,expected_status,expected_state=None):
+                response=c.request.post(api+'/shifts',headers={'Authorization':state['authorization'],'Idempotency-Key':state['key']},data=payload,max_redirects=0,max_retries=0)
+                assert response.status==expected_status
+                if expected_state:assert response.json()['id']==state['created'] and response.json()['status']==expected_state
+                replays.append({'status':response.status,'same_payload':payload==state['payload']})
+            replay(state['payload'],201,'PLANIFICADO')
+            replay({**state['payload'],'notes':tag+'_conflict'},409)
+            assert sql("SELECT count(*) FROM shifts WHERE rider_id='"+rider+"'::uuid AND notes='"+tag+"'")== '1'
+            assert sql("SELECT count(*) FROM shift_creation_receipts WHERE shift_id='"+state['created']+"'::uuid")== '1'
+            passed('same persisted actor/key replays the original shift, changed notes conflict and one receipt survives separate requests')
             p.reload(wait_until='domcontentloaded');expect(p.get_by_role('region',name='Solicitud pendiente de revisión',exact=True)).to_be_visible();assert len(writes)==1
             p.get_by_role('button',name='Consultar posibles coincidencias',exact=True).click();p.get_by_role('link',name='Revisar coincidencia '+state['created'],exact=True).click();expect(p.get_by_role('region',name='Turno consultado',exact=True)).to_contain_text(tag);assert len(writes)==1
             passed('owner reminder survives reload and GET candidate review never repeats creation or attributes the result to the local marker')
@@ -68,6 +80,9 @@ def main():
             p.goto(base+'/operator/shifts/'+cancel_id,wait_until='domcontentloaded');p.get_by_role('button',name='Cancelar turno',exact=True).click();p.get_by_role('dialog',name='Confirmar cambio de turno',exact=True).get_by_role('button',name='Confirmar cambio',exact=True).click();expect(p.get_by_role('region',name='Turno consultado',exact=True)).to_contain_text('CANCELADO')
             assert sql("SELECT count(*) FROM check_in_out WHERE rider_id='"+rider+"'::uuid")=='2'
             passed('verified end records one OUT; planned cancellation records no attendance and uses only the dedicated fixture')
+            replay(state['payload'],201,'FINALIZADO')
+            assert sql("SELECT count(*) FROM check_in_out WHERE rider_id='"+rider+"'::uuid")== '2'
+            passed('a creation replay after completion returns the same current shift without a new plan or attendance')
             p.goto(base+'/operator/shifts/new',wait_until='domcontentloaded');expect(p.get_by_role('region',name='Solicitud pendiente de revisión',exact=True)).to_be_visible();p.get_by_role('button',name='Cerrar recordatorio tras revisar',exact=True).click();p.get_by_role('dialog',name='Cerrar recordatorio de solicitud',exact=True).get_by_role('button',name='Ya revisé; cerrar recordatorio',exact=True).click();expect(p.get_by_role('form',name='Programación de turno',exact=True)).to_be_visible()
             for width in (390,320):
                 p.set_viewport_size({'width':width,'height':844});p.wait_for_function("document.querySelector('aside').getBoundingClientRect().right<=1")
@@ -78,8 +93,8 @@ def main():
             assert [w['operation'] for w in writes]==['create','start','end','cancel'] and not rejected and not errors
             c.close();b.close()
     finally:
-        if seeded:sql("BEGIN; DELETE FROM check_in_out WHERE rider_id='"+rider+"'::uuid; DELETE FROM shifts WHERE rider_id='"+rider+"'::uuid; DELETE FROM riders WHERE id='"+rider+"'::uuid AND user_id='"+owner+"'::uuid; DELETE FROM users WHERE id='"+owner+"'::uuid AND email='"+email+"'; COMMIT")
+        if seeded:sql("BEGIN; DELETE FROM shift_creation_receipts WHERE shift_id IN (SELECT id FROM shifts WHERE rider_id='"+rider+"'::uuid); DELETE FROM check_in_out WHERE rider_id='"+rider+"'::uuid; DELETE FROM shifts WHERE rider_id='"+rider+"'::uuid; DELETE FROM riders WHERE id='"+rider+"'::uuid AND user_id='"+owner+"'::uuid; DELETE FROM users WHERE id='"+owner+"'::uuid AND email='"+email+"'; COMMIT")
         after={k:v for k,v in tool.source_tables().items() if k in protected};assert before==after,'Original shifts, attendance or protected data changed'
-    passed('all disposable shifts/attendance/rider/user removed; 24 original protected tables and histories remain identical')
-    (args.artifacts_dir/'results.json').write_text(json.dumps({'real_api':True,'verified_role':'OPERADOR','device_timezone':'Asia/Tokyo','checks':checks,'accepted_fixture_writes':writes,'rejected_mutations':rejected,'page_errors':errors,'fixtures_removed':True,'original_protected_data_unchanged':True,'protected_tables':sorted(before)},indent=2))
+    passed('all disposable shifts/attendance/rider/user removed; 25 original protected tables and histories remain identical')
+    (args.artifacts_dir/'results.json').write_text(json.dumps({'real_api':True,'verified_role':'OPERADOR','device_timezone':'Asia/Tokyo','checks':checks,'accepted_fixture_writes':writes,'keyed_replay_requests':replays,'rejected_mutations':rejected,'page_errors':errors,'fixtures_removed':True,'original_protected_data_unchanged':True,'protected_tables':sorted(before)},indent=2))
 if __name__=='__main__':main()

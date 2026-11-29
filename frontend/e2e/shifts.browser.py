@@ -20,7 +20,7 @@ def main():
         c.add_cookies([{'name':'auth-token','value':'synthetic-135','url':base}]);c.add_init_script("localStorage.setItem('app_version','1.2.1');localStorage.setItem('access_token','synthetic-135');localStorage.setItem('refresh_token','synthetic-refresh-135');")
         c.route_web_socket('**/*',lambda socket:None)
         def route(r):
-            q=r.request;p=urlparse(q.url);path=p.path;headers={'access-control-allow-origin':base,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,POST,PATCH,OPTIONS'}
+            q=r.request;p=urlparse(q.url);path=p.path;headers={'access-control-allow-origin':base,'access-control-allow-headers':'authorization,content-type,idempotency-key','access-control-allow-methods':'GET,POST,PATCH,OPTIONS'}
             def reply(value,status=200):r.fulfill(status=status,json=value,headers=headers)
             if q.method=='OPTIONS':r.fulfill(status=204,headers=headers);return
             if path.startswith('/api/v1/'):
@@ -38,6 +38,7 @@ def main():
                     else:reply([] if 'alerts' in path else {'items':[],'unread_count':0})
                     return
                 if q.method=='POST' and path=='/api/v1/shifts' and not state['created']:
+                    assert re.fullmatch('[a-f0-9]{32}',q.header_value('idempotency-key') or '')
                     body=q.post_data_json;assert body=={'rider_id':'rider-135','start_time':'2026-12-01T12:00:00.000Z','end_time':'2026-12-01T20:00:00.000Z','notes':'Ensayo UI 135'}
                     writes.append({'method':'POST','path':path});state['created']={**fixture,**body,'id':'created-135','rider_name':'Rider Turnos'};reply({'detail':'Synthetic lost acknowledgement'},503);return
                 if q.method=='PATCH' and path in ('/api/v1/shifts/created-135/start','/api/v1/shifts/created-135/end'):
