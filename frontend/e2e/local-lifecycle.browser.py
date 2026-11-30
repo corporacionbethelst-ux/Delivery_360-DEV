@@ -331,6 +331,9 @@ def main():
                         "textbox", name="Buscar órdenes", exact=True
                     )
                     search.fill(current_order.get("external_id") or order_id)
+                    admin.get_by_role(
+                        "button", name="Consultar filtros", exact=True
+                    ).click()
                     admin.get_by_role("button", name="ENTREGADO", exact=True).click()
                     dialog = admin.get_by_role("dialog")
 

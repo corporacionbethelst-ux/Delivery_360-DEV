@@ -139,7 +139,8 @@ def main():
         def inject(route):
             response = route.fetch()
             assert response.status == 200
-            rows = response.json()
+            body = response.json()
+            rows = body["items"]
             assert isinstance(rows, list)
             for i, row in enumerate(rows):
                 if row["id"] == target["id"]:
@@ -150,9 +151,9 @@ def main():
                     if mode["bad_price"]:
                         changed["pricing"] = {**row["pricing"], "total": "99999999.99"}
                     rows[i] = changed
-            route.fulfill(response=response, json=rows)
+            route.fulfill(response=response, json={**body, "items": rows})
 
-        page.route(re.compile(r"/api/v1/orders\?"), inject)
+        page.route(re.compile(r"/api/v1/orders/(page|export-snapshot)(\?|$)"), inject)
 
         def track(r):
             if (
@@ -161,7 +162,7 @@ def main():
                 and r.method not in ("GET", "OPTIONS")
             ):
                 writes.append(r.method + " " + r.url)
-            if "/api/v1/orders?" in r.url and r.method == "GET":
+            if "/api/v1/orders/" in r.url and r.method == "GET":
                 observed.append(r.url)
 
         page.on("request", track)
@@ -195,7 +196,7 @@ def main():
             ).not_to_be_visible()
             expect(
                 page.get_by_role("region", name="Alcance de la consulta de órdenes")
-            ).to_contain_text(str(len(orders)) + " órdenes cargadas")
+            ).to_contain_text(str(len(orders)) + " órdenes en la consulta")
             passed(
                 "bounded display pages preserve the loaded order count, including conflicting assignments"
             )
@@ -203,6 +204,7 @@ def main():
                 "Buscar por ID, cliente, dirección o rider..."
             )
             search.fill(target.get("external_id") or target["id"])
+            page.get_by_role("button", name="Consultar filtros", exact=True).click()
             bad = page.get_by_role(
                 "article",
                 name="Orden " + (target.get("external_id") or target["id"]),
@@ -233,6 +235,7 @@ def main():
                 and not o.get("delivery")
             )
             search.fill(healthy.get("external_id") or healthy["id"])
+            page.get_by_role("button", name="Consultar filtros", exact=True).click()
             good = page.get_by_role(
                 "article",
                 name="Orden " + (healthy.get("external_id") or healthy["id"]),
@@ -246,11 +249,13 @@ def main():
                 "Buscar por ID, cliente, dirección o rider..."
             )
             search.fill(target.get("external_id") or target["id"])
+            page.get_by_role("button", name="Consultar filtros", exact=True).click()
             expect(page.get_by_role("article")).to_have_count(1)
             search.fill("")
+            page.get_by_role("button", name="Consultar filtros", exact=True).click()
             ready()
             with page.expect_download() as dl:
-                page.get_by_role("button", name="Exportar", exact=True).click()
+                page.get_by_role("button", name="Exportar consulta", exact=True).click()
             csvpath = out / "orders-review.csv"
             dl.value.save_as(csvpath)
             rows = list(
@@ -300,14 +305,17 @@ def main():
                 "actual CSV preserves versioned USD decimals and revisions, flags historical prices and labels Caracas time"
             )
             search.fill("")
+            page.get_by_role("button", name="Consultar filtros", exact=True).click()
             for width in (390, 320):
                 page.set_viewport_size({"width": width, "height": 844})
                 page.wait_for_function(
                     "document.querySelector('aside').getBoundingClientRect().right<=1"
                 )
                 nav = page.get_by_role(
-                    "navigation", name="Páginas de órdenes cargadas", exact=True
+                    "navigation", name="Páginas de órdenes", exact=True
                 )
+                expect(nav).to_be_visible()
+                expect(nav.locator("button,select")).to_have_count(5)
                 for control in nav.locator("button,select").all():
                     control.evaluate(
                         "e=>e.scrollIntoView({block:'center',behavior:'instant'})"
@@ -331,6 +339,7 @@ def main():
                 "document.querySelector('aside').getBoundingClientRect().right<=1"
             )
             search.fill(target.get("external_id") or target["id"])
+            page.get_by_role("button", name="Consultar filtros", exact=True).click()
             bad.get_by_role("button", name="Ver", exact=True).click()
             expect(dialog).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
@@ -369,7 +378,7 @@ def main():
             expect(modal).to_be_visible()
             modal.get_by_role("button", name="Cerrar", exact=True).click()
             expect(
-                page.get_by_role("button", name="Exportar", exact=True)
+                page.get_by_role("button", name="Exportar consulta", exact=True)
             ).to_be_disabled()
             expect(
                 page.get_by_text("No se encontraron órdenes.", exact=True)

@@ -41,17 +41,9 @@ import { orderService, OrderStatus } from "@/services/order.service";
 import { riderService } from "@/services/rider.service";
 import { vehicleService, Vehicle } from "@/services/vehicle.service";
 import { OrderPriceAmount } from "@/components/orders/OperationalOrderPrice";
-import {
-  catalogDate,
-  catalogInstant,
-  catalogPriceColumns,
-  catalogWindow,
-  catalogReadFailure,
-  catalogHttpStatus,
-} from "@/lib/manager-order-catalog";
-import { deliveryAccessDenied } from "@/lib/delivery-detail";
+import { catalogDate, catalogHttpStatus } from "@/lib/manager-order-catalog";
+import { useManagerOrderPage } from "@/hooks/useManagerOrderPage";
 import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
-import { downloadCSV } from "@/lib/csv-export";
 import { OrderFailureDialog } from "@/components/orders/OrderFailureDialog";
 import { OrderSkeleton } from "@/components/loaders/OrderSkeleton";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -116,30 +108,37 @@ function loadFailure(error: unknown): string {
 
 function SessionOrdersPage() {
   const { user } = useAuthStore();
-  const requestSequence = useRef(0);
-  useEffect(
-    () => () => {
+  const requestSequence = useRef(0),
+    pageAlive = useRef(true);
+  useEffect(() => {
+    pageAlive.current = true;
+    return () => {
+      pageAlive.current = false;
       requestSequence.current++;
-    },
-    [],
-  );
+    };
+  }, []);
+  function capturePageTask() {
+    const task = capturePrivateTask();
+    const isCurrent = () => pageAlive.current && task.isCurrent();
+    return {
+      ...task,
+      isCurrent,
+      assertCurrent: () => {
+        task.assertCurrent();
+        if (!pageAlive.current) throw Error("La pantalla ya cambió.");
+      },
+    };
+  }
   const router = useRouter();
-  const [orders, setOrders] = useState<OperationalHttpOrder[]>([]);
   const [riders, setRiders] = useState<Rider[]>([]);
   const [companyVehicles, setCompanyVehicles] = useState<Vehicle[]>([]);
-  const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
   const [filterRider, setFilterRider] = useState<string>("ALL");
   const [searchTerm, setSearchTerm] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [readModal, setReadModal] = useState<string | null>(null);
-  const [catalogPage, setCatalogPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [ridersError, setRidersError] = useState<string | null>(null);
   const [vehiclesError, setVehiclesError] = useState<string | null>(null);
   const [ridersLoading, setRidersLoading] = useState(true);
-
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Estados para Cancelación
   const [orderToCancel, setOrderToCancel] = useState<{
@@ -169,81 +168,77 @@ function SessionOrdersPage() {
   const deliveryPending = useRef(false);
   const quickStatusPending = useRef(false);
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const [changingStatus, setChangingStatus] = useState(false);
+  const mutationBusy =
+    assigningManual ||
+    assigningAuto ||
+    cancelling ||
+    delivering ||
+    sendingOtp ||
+    changingStatus;
+  function retireProposals() {
+    setOrderToAssign(null);
+    setSelectedRiderId("");
+    setOrderToCancel(null);
+    setOrderToReview(null);
+    setOrderToFail(null);
+    setOrderToDeliver(null);
+    setDeliveryOtp("");
+    setDeliveryError(null);
+    setOtpEmailNotice(null);
+  }
+  function reconcileProposals(rows: OperationalHttpOrder[]) {
+    setOrderToAssign((p) =>
+      p
+        ? (rows.find((r) => r.id === p.id && !r.assignment_review) ?? null)
+        : null,
+    );
+    setOrderToCancel((p) =>
+      p && rows.some((r) => r.id === p.id && !r.assignment_review) ? p : null,
+    );
+    setOrderToReview((p) =>
+      p
+        ? (rows.find((r) => r.id === p.id && !!r.assignment_review) ?? null)
+        : null,
+    );
+  }
+  const read = useManagerOrderPage(
+    {
+      status: filterStatus,
+      rider: ["ALL", "UNASSIGNED"].includes(filterRider) ? "" : filterRider,
+      assignment: filterRider === "UNASSIGNED" ? "unassigned" : "ALL",
+      search: searchTerm,
+      limit: pageSize,
+    },
+    { retire: retireProposals, read: reconcileProposals, locked: mutationBusy },
+  );
+  const { orders, loading, error } = read;
+  const snapshot = read.snapshot,
+    total = snapshot?.total ?? 0,
+    offset = snapshot?.offset ?? 0,
+    size = snapshot?.limit ?? 20;
+  const from = orders.length ? offset + 1 : 0,
+    to = orders.length ? offset + orders.length : 0;
+  const lastOffset = total ? Math.floor((total - 1) / size) * size : 0;
 
   useEffect(() => {
     fetchInitialData();
   }, []);
 
   const fetchInitialData = async () => {
+    const ordersRequest = read.load();
     if (!getStoredTokens().accessToken) {
-      setLoading(false);
+      setRidersLoading(false);
+      await ordersRequest;
       return;
     }
-    const request = ++requestSequence.current;
-    const task = capturePrivateTask();
+    const request = ++requestSequence.current,
+      task = capturePageTask();
     const current = () =>
       request === requestSequence.current && task.isCurrent();
-    setLoading(true);
-    setError(null);
-    setReadModal(null);
     setRidersLoading(true);
     setRidersError(null);
     setVehiclesError(null);
-    // Orders must remain visible even when an auxiliary catalog is unavailable.
-    const ordersRequest = orderService
-      .getOperationalList({ limit: 100 })
-      .then((ordersData) => {
-        if (current()) {
-          setOrders(ordersData);
-          setCatalogPage(1);
-          setOrderToAssign((previous) =>
-            previous
-              ? (ordersData.find(
-                  (row) => row.id === previous.id && !row.assignment_review,
-                ) ?? null)
-              : null,
-          );
-          setOrderToCancel((previous) =>
-            previous &&
-            ordersData.some(
-              (row) => row.id === previous.id && !row.assignment_review,
-            )
-              ? previous
-              : null,
-          );
-          setOrderToReview((previous) =>
-            previous
-              ? (ordersData.find(
-                  (row) => row.id === previous.id && !!row.assignment_review,
-                ) ?? null)
-              : null,
-          );
-        }
-      })
-      .catch((err: unknown) => {
-        if (!current()) return;
-        const message = catalogReadFailure(err);
-        setError(message);
-        setReadModal(message);
-        if (deliveryAccessDenied(err)) {
-          setOrders([]);
-          setOrderToAssign(null);
-          setSelectedRiderId("");
-          setOrderToCancel(null);
-          setOrderToReview(null);
-          setOrderToFail(null);
-          setOrderToDeliver(null);
-          setDeliveryOtp("");
-          setDeliveryError(null);
-          setOtpEmailNotice(null);
-        }
-      })
-      .finally(() => {
-        if (current()) {
-          setLoading(false);
-          setIsRefreshing(false);
-        }
-      });
     const ridersRequest = riderService
       .listRiders({ status_filter: "ACTIVO" })
       .then((ridersData) => {
@@ -276,13 +271,15 @@ function SessionOrdersPage() {
   };
 
   const handleRefresh = async () => {
-    setIsRefreshing(true);
     await fetchInitialData();
   };
 
   // --- Lógica de Cancelación ---
   const handleDeleteClick = (id: string, externalId: string) => {
-    if (error || orders.find((order) => order.id === id)?.assignment_review)
+    if (
+      read.blocked ||
+      orders.find((order) => order.id === id)?.assignment_review
+    )
       return;
     setOrderToCancel({ id, externalId });
     setCancelReason("");
@@ -292,14 +289,14 @@ function SessionOrdersPage() {
     if (
       !orderToCancel ||
       cancelling ||
-      error ||
+      read.blocked ||
       orders.find((order) => order.id === orderToCancel.id)
         ?.assignment_review ||
       !isCancellationReasonValid(cancelReason)
     )
       return;
     setCancelling(true);
-    const task = capturePrivateTask();
+    const task = capturePageTask();
     try {
       await orderService.cancel(orderToCancel.id, cancelReason.trim());
       task.assertCurrent();
@@ -319,7 +316,7 @@ function SessionOrdersPage() {
 
   // --- Lógica de Asignación ---
   const canOfferAssignment = (order: OperationalHttpOrder) =>
-    !error &&
+    !read.blocked &&
     !order.assignment_review &&
     (canAssignOrder(orderView(order)) ||
       (order.status === "ASIGNADO" &&
@@ -335,13 +332,13 @@ function SessionOrdersPage() {
   const performAutoAssign = async () => {
     if (
       !orderToAssign ||
-      error ||
+      read.blocked ||
       orderToAssign.assignment_review ||
       !canAssignOrder(orderView(orderToAssign))
     )
       return;
     setAssigningAuto(true);
-    const task = capturePrivateTask();
+    const task = capturePageTask();
     try {
       const result = await orderService.assignRiderAuto(orderToAssign.id);
       task.assertCurrent();
@@ -374,7 +371,7 @@ function SessionOrdersPage() {
     )
       return;
     setAssigningManual(true);
-    const task = capturePrivateTask();
+    const task = capturePageTask();
     try {
       await orderService.assignRider(orderToAssign.id, selectedRiderId);
       task.assertCurrent();
@@ -400,7 +397,7 @@ function SessionOrdersPage() {
     nextStatus: OrderStatus,
   ) => {
     if (
-      error ||
+      read.blocked ||
       orders.find((order) => order.id === orderId)?.assignment_review
     )
       return;
@@ -429,7 +426,7 @@ function SessionOrdersPage() {
     quickStatusPending.current = true;
     let task: ReturnType<typeof capturePrivateTask> | undefined;
     try {
-      task = capturePrivateTask();
+      task = capturePageTask();
       if (
         !(await confirmAction(
           `¿Cambiar estado a ${nextStatus.replaceAll("_", " ")}?`,
@@ -437,6 +434,7 @@ function SessionOrdersPage() {
         !task.isCurrent()
       )
         return;
+      setChangingStatus(true);
       await orderService.updateStatus(orderId, nextStatus);
       task.assertCurrent();
       await fetchInitialData();
@@ -449,18 +447,19 @@ function SessionOrdersPage() {
       );
     } finally {
       quickStatusPending.current = false;
+      if (task?.isCurrent()) setChangingStatus(false);
     }
   };
 
   const sendOtpEmail = async () => {
-    if (!orderToDeliver || deliveryPending.current || error) return;
+    if (!orderToDeliver || deliveryPending.current || read.blocked) return;
     deliveryPending.current = true;
     setSendingOtp(true);
     setDeliveryError(null);
     setOtpEmailNotice(null);
     let task: ReturnType<typeof capturePrivateTask> | undefined;
     try {
-      task = capturePrivateTask();
+      task = capturePageTask();
       const message = await orderService.sendDeliveryOtpEmail(
         orderToDeliver.id,
       );
@@ -477,11 +476,11 @@ function SessionOrdersPage() {
   };
 
   const confirmDelivery = async (checkOnly = false) => {
-    if (!orderToDeliver || deliveryPending.current || error) return;
+    if (!orderToDeliver || deliveryPending.current || read.blocked) return;
     deliveryPending.current = true;
     setDelivering(true);
     setDeliveryError(null);
-    const task = capturePrivateTask();
+    const task = capturePageTask();
     try {
       const confirmed = checkOnly
         ? await orderService.getById(orderToDeliver.id)
@@ -509,54 +508,6 @@ function SessionOrdersPage() {
       if (task.isCurrent()) setDelivering(false);
     }
   };
-
-  const handleExport = () => {
-    if (loading || error) return;
-    const dataToExport = filteredOrders.map((o) => ({
-      ID: o.external_id || o.id,
-      Revision_asignacion:
-        o.assignment_review ?? "Sin inconsistencias detectadas",
-      Repartidor_orden: reference(o.assigned_rider_id),
-      Repartidor_entrega: reference(o.delivery?.rider_id),
-      Estado: o.status,
-      Cliente: o.customer_name || "N/A",
-      Rider: getRiderName(o),
-      Vehiculo: getRiderVehicle(o),
-      ...catalogPriceColumns(o),
-      Fecha_registrada: catalogInstant(o.created_at) ?? "",
-      Fecha_Caracas: catalogDate(o.created_at),
-      Zona_horaria: "America/Caracas",
-      Alcance: "Resultado filtrado de la consulta cargada",
-    }));
-    downloadCSV(dataToExport, "reporte_ordenes");
-  };
-
-  const filteredOrders = orders.filter((order) => {
-    const matchesStatus =
-      filterStatus === "ALL" || order.status === filterStatus;
-    const matchesRider =
-      filterRider === "ALL" ||
-      (filterRider === "UNASSIGNED"
-        ? !order.assigned_rider_id
-        : order.assigned_rider_id === filterRider);
-    const customerName = order.customer_name || "Cliente General";
-    const riderName = getRiderName(order);
-    const matchesSearch =
-      (order.external_id || order.id)
-        .toLowerCase()
-        .includes(searchTerm.toLowerCase()) ||
-      customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (order.delivery_address || "")
-        .toLowerCase()
-        .includes(searchTerm.toLowerCase()) ||
-      riderName.toLowerCase().includes(searchTerm.toLowerCase());
-    return matchesStatus && matchesRider && matchesSearch;
-  });
-
-  const catalog = catalogWindow(filteredOrders, catalogPage, pageSize);
-  useEffect(() => {
-    setCatalogPage(1);
-  }, [filterStatus, filterRider, searchTerm, pageSize]);
 
   function getRiderName(order: OperationalHttpOrder): string {
     if (order.assignment_review) return "Asignación por revisar";
@@ -721,28 +672,39 @@ function SessionOrdersPage() {
             <Button
               variant="outline"
               onClick={handleRefresh}
-              disabled={loading || isRefreshing}
-              className="h-11 gap-2"
+              disabled={loading || read.exporting || read.dirty || mutationBusy}
+              className="min-h-11 h-auto min-w-0 gap-2 whitespace-normal px-2 py-2"
             >
               <RefreshCw
-                className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
+                className={`w-4 h-4 shrink-0 ${loading ? "animate-spin" : ""}`}
               />
-              Actualizar
+              <span className="min-w-0 break-words">Actualizar</span>
             </Button>
 
             <Button
               variant="outline"
-              onClick={handleExport}
-              disabled={loading || !!error || filteredOrders.length === 0}
-              className="h-11"
+              onClick={() => void read.exportRows("complete")}
+              disabled={read.blocked || total === 0}
+              className="min-h-11 h-auto min-w-0 gap-2 whitespace-normal px-2 py-2"
             >
-              <Download className="w-4 h-4 mr-2" /> Exportar
+              <Download className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 break-words">Exportar consulta</span>
+            </Button>
+            <Button
+              variant="outline"
+              className="min-h-11 h-auto min-w-0 gap-2 whitespace-normal px-2 py-2"
+              disabled={read.blocked || orders.length === 0}
+              onClick={() => void read.exportRows("page")}
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 break-words">Exportar página</span>
             </Button>
             <Button
               onClick={() => router.push("/manager/operations/orders/new")}
-              className="col-span-2 h-11 bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200"
+              className="min-h-11 h-auto min-w-0 gap-2 whitespace-normal px-2 py-2 bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200"
             >
-              <Plus className="w-4 h-4 mr-2" /> Nueva Orden
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 break-words">Nueva Orden</span>
             </Button>
           </div>
         </div>
@@ -800,56 +762,106 @@ function SessionOrdersPage() {
         )}
         {/* Filtros */}
         <Card className="mb-6 shadow-sm">
-          <CardContent className="p-4 flex min-w-0 flex-col xl:flex-row gap-4 items-center justify-between">
-            <div className="relative w-full min-w-0 xl:flex-1">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-              <input
-                type="text"
-                placeholder="Buscar por ID, cliente, dirección o rider..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                aria-label="Buscar órdenes"
-                className="h-11 w-full min-w-0 pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
-              />
-            </div>
-            <div
-              role="group"
-              aria-label="Filtros de órdenes"
-              className="grid w-full min-w-0 grid-cols-1 gap-2 lg:grid-cols-2 xl:w-auto"
+          <CardContent className="p-4">
+            <form
+              className="flex min-w-0 flex-col xl:flex-row gap-4 items-center justify-between"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void read.apply();
+              }}
             >
-              <select
-                value={filterStatus}
-                onChange={(e) => setFilterStatus(e.target.value)}
-                aria-label="Estado de la orden"
-                className="h-11 w-full min-w-0 px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+              <div className="relative w-full min-w-0 xl:flex-1">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+                <input
+                  type="text"
+                  maxLength={200}
+                  disabled={read.exporting || mutationBusy}
+                  placeholder="Buscar por ID, cliente, dirección o rider..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  aria-label="Buscar órdenes"
+                  className="h-11 w-full min-w-0 pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none"
+                />
+              </div>
+              <div
+                role="group"
+                aria-label="Filtros de órdenes"
+                className="grid w-full min-w-0 grid-cols-1 gap-2 lg:grid-cols-2 xl:w-auto"
               >
-                <option value="ALL">Todos los estados</option>
-                <option value="PENDIENTE">Pendientes</option>
-                <option value="ASIGNADO">Asignados</option>
-                <option value="EN_RECOLECCION">En recolección</option>
-                <option value="RECOLECTADO">Recolectados</option>
-                <option value="EN_RUTA">En Ruta</option>
-                <option value="ENTREGADO">Entregados</option>
-                <option value="FALLIDO">Fallidos</option>
-                <option value="CANCELADO">Cancelados</option>
-              </select>
-              <select
-                value={filterRider}
-                onChange={(e) => setFilterRider(e.target.value)}
-                aria-label="Repartidor asignado"
-                className="h-11 w-full min-w-0 px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 outline-none"
-              >
-                <option value="ALL">Todos los riders</option>
-                <option value="UNASSIGNED">Sin asignar</option>
-                {riders.map((rider) => (
-                  <option key={rider.id} value={rider.id}>
-                    {rider.first_name} {rider.last_name}
-                  </option>
-                ))}
-              </select>
-            </div>
+                <select
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  aria-label="Estado de la orden"
+                  disabled={read.exporting || mutationBusy}
+                  className="h-11 w-full min-w-0 px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                >
+                  <option value="ALL">Todos los estados</option>
+                  <option value="PENDIENTE">Pendientes</option>
+                  <option value="ASIGNADO">Asignados</option>
+                  <option value="EN_RECOLECCION">En recolección</option>
+                  <option value="RECOLECTADO">Recolectados</option>
+                  <option value="EN_RUTA">En Ruta</option>
+                  <option value="ENTREGADO">Entregados</option>
+                  <option value="FALLIDO">Fallidos</option>
+                  <option value="CANCELADO">Cancelados</option>
+                </select>
+                <select
+                  value={filterRider}
+                  onChange={(e) => setFilterRider(e.target.value)}
+                  aria-label="Repartidor asignado"
+                  disabled={read.exporting || mutationBusy}
+                  className="h-11 w-full min-w-0 px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 outline-none"
+                >
+                  <option value="ALL">Todos los riders</option>
+                  <option value="UNASSIGNED">Sin asignar</option>
+                  {!["ALL", "UNASSIGNED"].includes(filterRider) &&
+                    !riders.some((r) => r.id === filterRider) && (
+                      <option value={filterRider}>
+                        Repartidor consultado · {filterRider}
+                      </option>
+                    )}
+                  {riders.map((rider) => (
+                    <option key={rider.id} value={rider.id}>
+                      {rider.first_name} {rider.last_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex w-full flex-wrap gap-2 xl:w-auto">
+                <Button
+                  type="submit"
+                  disabled={loading || read.exporting || mutationBusy}
+                  className="h-11 bg-blue-600 hover:bg-blue-700"
+                >
+                  Consultar filtros
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11"
+                  disabled={loading || read.exporting || mutationBusy}
+                  onClick={() => {
+                    setSearchTerm("");
+                    setFilterStatus("ALL");
+                    setFilterRider("ALL");
+                    void read.load({ limit: pageSize });
+                  }}
+                >
+                  Limpiar filtros
+                </Button>
+              </div>
+            </form>
           </CardContent>
         </Card>
+        {read.dirty && (
+          <Alert className="mb-6 border-amber-200 bg-amber-50">
+            <AlertDescription>
+              Filtros pendientes de consultar. Los resultados corresponden a la
+              última consulta confirmada; consulta los filtros antes de exportar
+              o realizar cambios.
+            </AlertDescription>
+          </Alert>
+        )}
 
         {!loading && !error && (
           <section
@@ -857,27 +869,43 @@ function SessionOrdersPage() {
             className="mb-6 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-emerald-50 p-4 shadow-sm"
           >
             <p className="font-semibold text-slate-900">
-              {filteredOrders.length} resultados filtrados · {orders.length}{" "}
-              órdenes cargadas
+              {total} {total === 1 ? "orden" : "órdenes"} en la consulta ·{" "}
+              {orders.length} en esta página
             </p>
             <p className="mt-1 text-sm text-slate-600">
-              Filtra el catálogo cargado. El CSV incluye todos los resultados
-              filtrados, también los de otras páginas.
+              Búsqueda y filtros consultan el servidor. Exportar página descarga
+              las filas visibles; Exportar consulta obtiene todos los resultados
+              filtrados en una nueva lectura, hasta 1.000 órdenes.
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              Precios registrados en USD. Los históricos sin precio exacto se
-              señalan para revisión. Actualiza la consulta para revisar cambios.
+              Precios registrados en USD y fechas de Caracas. Los históricos sin
+              precio exacto se señalan para revisión. Los datos pueden cambiar
+              entre consultas.
             </p>
+            {read.lastExport && (
+              <p
+                role="status"
+                className="mt-2 text-sm font-medium text-emerald-800"
+              >
+                {read.lastExport.scope === "complete"
+                  ? "Consulta completa"
+                  : "Página"}{" "}
+                exportada: {read.lastExport.rows} órdenes de un total consultado
+                de {read.lastExport.total}.
+              </p>
+            )}
           </section>
         )}
-        {!loading && filteredOrders.length > 0 && (
+        {!loading && snapshot && total > 0 && (
           <nav
-            aria-label="Páginas de órdenes cargadas"
+            aria-label="Páginas de órdenes"
             className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4"
           >
             <p role="status" className="text-sm text-slate-700">
-              Órdenes {catalog.from}–{catalog.to} de {filteredOrders.length} ·
-              Página {catalog.page} de {catalog.pages}
+              Órdenes {from}–{to} de {total} ·{" "}
+              {offset >= total
+                ? "Página fuera de rango"
+                : `Página ${Math.floor(offset / size) + 1} de ${Math.ceil(total / size)}`}
             </p>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               <label className="text-sm" htmlFor="order-page-size">
@@ -887,7 +915,12 @@ function SessionOrdersPage() {
                 id="order-page-size"
                 className="h-11 rounded-lg border bg-white px-2"
                 value={pageSize}
-                onChange={(event) => setPageSize(Number(event.target.value))}
+                disabled={read.blocked}
+                onChange={(e) => {
+                  const limit = Number(e.target.value);
+                  setPageSize(limit);
+                  void read.resize(limit);
+                }}
               >
                 <option value={20}>20</option>
                 <option value={50}>50</option>
@@ -896,18 +929,34 @@ function SessionOrdersPage() {
               <Button
                 variant="outline"
                 className="h-11"
-                disabled={catalog.page === 1}
-                onClick={() => setCatalogPage(catalog.page - 1)}
+                disabled={read.blocked || offset === 0}
+                onClick={() => void read.go(0)}
+              >
+                Primera
+              </Button>
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={read.blocked || offset === 0}
+                onClick={() => void read.go(Math.max(0, offset - size))}
               >
                 Anterior
               </Button>
               <Button
                 variant="outline"
                 className="h-11"
-                disabled={catalog.page === catalog.pages}
-                onClick={() => setCatalogPage(catalog.page + 1)}
+                disabled={read.blocked || offset + size >= total}
+                onClick={() => void read.go(offset + size)}
               >
                 Siguiente
+              </Button>
+              <Button
+                variant="outline"
+                className="h-11"
+                disabled={read.blocked || offset === lastOffset}
+                onClick={() => void read.go(lastOffset)}
+              >
+                Última
               </Button>
             </div>
           </nav>
@@ -926,18 +975,22 @@ function SessionOrdersPage() {
               arriba.
             </CardContent>
           </Card>
-        ) : filteredOrders.length === 0 ? (
+        ) : orders.length === 0 ? (
           <Card>
             <CardContent className="py-16 text-center text-gray-500">
               <Package className="w-12 h-12 mx-auto mb-4 opacity-50" />
-              <p>No se encontraron órdenes.</p>
+              <p>
+                {total > 0
+                  ? "La página ya no contiene órdenes. Usa Primera para consultar desde el inicio."
+                  : "No se encontraron órdenes."}
+              </p>
             </CardContent>
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {catalog.rows.map((order) => {
+            {orders.map((order) => {
               const nextActions: OrderStatus[] =
-                error || order.assignment_review
+                read.blocked || order.assignment_review
                   ? []
                   : getNextActions(order.status);
 
@@ -1196,7 +1249,7 @@ function SessionOrdersPage() {
                         </Button>
                       ))}
 
-                      {!error &&
+                      {!read.blocked &&
                         !order.assignment_review &&
                         order.status !== "CANCELADO" &&
                         order.status !== "ENTREGADO" &&
@@ -1224,8 +1277,8 @@ function SessionOrdersPage() {
 
       <DeliveryReadDialog
         title="Revisa la consulta de órdenes"
-        message={readModal}
-        close={() => setReadModal(null)}
+        message={read.message}
+        close={read.closeMessage}
       />
       <Dialog
         open={!!orderToReview}
@@ -1349,7 +1402,7 @@ function SessionOrdersPage() {
                 <Button
                   variant="outline"
                   className="w-full border-blue-200 text-blue-800"
-                  disabled={sendingOtp || delivering || !!error}
+                  disabled={sendingOtp || delivering || read.blocked}
                   onClick={() => void sendOtpEmail()}
                 >
                   {sendingOtp ? "Enviando código..." : "Enviar OTP por correo"}
@@ -1390,7 +1443,7 @@ function SessionOrdersPage() {
             </Button>
             <Button
               className="bg-emerald-600 hover:bg-emerald-700"
-              disabled={delivering || sendingOtp || !!error}
+              disabled={delivering || sendingOtp || read.blocked}
               onClick={() => void confirmDelivery()}
             >
               {delivering ? "Confirmando..." : "Confirmar entrega"}

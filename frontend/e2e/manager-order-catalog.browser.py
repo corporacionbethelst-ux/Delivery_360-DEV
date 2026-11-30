@@ -46,7 +46,7 @@ def main():
     base = args.base_url.rstrip("/")
     assert urlparse(base).hostname in ("localhost", "127.0.0.1")
     args.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    rows = [fixture(i) for i in range(1, 202)]
+    rows = [fixture(i) for i in range(1, 1028)]
     rows[0].update(pricing=None, total=98765, total_amount=98766, currency=None)
     rows[1].update(assigned_rider_id="rider-a", rider_id="rider-b")
     rows[2].update(
@@ -126,20 +126,57 @@ def main():
                         "created_at": "2026-11-01T00:00:00Z",
                     }
                 )
-            elif path == "/orders":
+            elif path in ("/orders/page", "/orders/export-snapshot"):
                 q = parse_qs(u.query)
-                offset = int(q["offset"][0])
-                limit = int(q["limit"][0])
-                reads.append(
-                    {"offset": offset, "limit": limit, "status": state["status"]}
+                complete = path.endswith("export-snapshot")
+                offset, limit = (
+                    (0, 1000) if complete else (int(q["offset"][0]), int(q["limit"][0]))
                 )
+                selected = rows
+                if q.get("search"):
+                    term = q["search"][0].lower()
+                    selected = [
+                        r
+                        for r in selected
+                        if any(
+                            term in str(r.get(k, "")).lower()
+                            for k in (
+                                "id",
+                                "external_id",
+                                "customer_name",
+                                "delivery_address",
+                            )
+                        )
+                    ]
+                if q.get("status"):
+                    selected = [r for r in selected if r["status"] == q["status"][0]]
+                status = state["status"]
+                if status == 200 and complete and len(selected) > 1000:
+                    status = 409
+                reads.append(
+                    {
+                        "offset": offset,
+                        "limit": limit,
+                        "path": path,
+                        "search": q.get("search", [""])[0],
+                        "status": status,
+                    }
+                )
+                body = {
+                    "items": selected[offset : offset + limit],
+                    "total": len(selected),
+                    "offset": offset,
+                    "limit": limit,
+                }
+                if complete:
+                    body["scope"] = "complete_filtered_query"
                 reply(
                     (
-                        rows[offset : offset + limit]
-                        if state["status"] == 200
+                        body
+                        if status == 200
                         else {"detail": "SELECT private_password FROM secret"}
                     ),
-                    state["status"],
+                    status,
                 )
             elif path == "/riders":
                 reply(
@@ -158,11 +195,11 @@ def main():
         scope = page.get_by_role(
             "region", name="Alcance de la consulta de órdenes", exact=True
         )
-        expect(scope).to_contain_text("201 órdenes cargadas")
+        expect(scope).to_contain_text("1027 órdenes en la consulta")
         expect(page.get_by_role("article")).to_have_count(20)
-        assert [r["offset"] for r in reads] == [0, 100, 200]
+        assert len(reads) == 1 and reads[0]["offset"] == 0
         passed(
-            "three bounded API pages produce 201 loaded rows and only 20 display cards despite a separate rider failure"
+            "one server page renders 20 of 1027 orders despite a separate rider failure"
         )
         first = page.get_by_role("article", name="Orden CATALOG-1", exact=True)
         expect(first).to_contain_text("Precio no disponible")
@@ -175,53 +212,86 @@ def main():
         passed(
             "legacy money remains unavailable, exact zero is preserved and Caracas dates are correct on a Tokyo device"
         )
-        page.get_by_role("button", name="Siguiente", exact=True).click()
+        page.get_by_role("button", name="Última", exact=True).click()
         expect(
-            page.get_by_role("article", name="Orden CATALOG-21", exact=True)
+            page.get_by_role("article", name="Orden CATALOG-1021", exact=True)
         ).to_be_visible()
-        assert len(reads) == 3
-        search = page.get_by_role("textbox", name="Buscar órdenes", exact=True)
-        search.fill("CATALOG-201")
-        expect(page.get_by_role("article")).to_have_count(1)
-        expect(page.get_by_role("button", name="Anterior", exact=True)).to_be_disabled()
-        assert len(reads) == 3
+        expect(page.get_by_role("article")).to_have_count(7)
+        assert len(reads) == 2 and reads[-1]["offset"] == 1020
+        with page.expect_download() as dl:
+            page.get_by_role("button", name="Exportar página", exact=True).click()
+        page_csv = args.artifacts_dir / "orders-last-page.csv"
+        dl.value.save_as(page_csv)
+        partial = list(
+            csv.DictReader(io.StringIO(page_csv.read_text(encoding="utf-8-sig")))
+        )
+        assert len(partial) == 7 and all(
+            r["Alcance"] == "Página consultada" and r["Total_consulta"] == "1027"
+            for r in partial
+        )
+        assert len(reads) == 2
         passed(
-            "display navigation and full-loaded-result search reach rows beyond 100 without extra API calls"
+            "server navigation reaches offset 1020 and page CSV explicitly labels its seven of 1027 rows"
+        )
+        page.get_by_role("button", name="Exportar consulta", exact=True).click()
+        modal = page.get_by_role(
+            "dialog", name="Revisa la consulta de órdenes", exact=True
+        )
+        expect(modal).to_contain_text("supera 1.000")
+        expect(modal).not_to_contain_text("password")
+        modal.get_by_role("button", name="Cerrar", exact=True).click()
+        expect(page.get_by_role("article")).to_have_count(7)
+        passed(
+            "complete export above 1000 is refused without a partial file or lost current page"
+        )
+        search = page.get_by_role("textbox", name="Buscar órdenes", exact=True)
+        before = len(reads)
+        search.fill("CATALOG-201")
+        expect(
+            page.get_by_role("button", name="Exportar consulta", exact=True)
+        ).to_be_disabled()
+        assert len(reads) == before
+        page.get_by_role("button", name="Consultar filtros", exact=True).click()
+        expect(page.get_by_role("article")).to_have_count(1)
+        expect(scope).to_contain_text("1 orden en la consulta")
+        assert reads[-1]["offset"] == 0 and reads[-1]["search"] == "CATALOG-201"
+        passed(
+            "draft search causes no reads until explicit query, then searches server rows and resets offset"
         )
         search.fill("")
         page.get_by_role(
             "combobox", name="Estado de la orden", exact=True
         ).select_option("EN_RECOLECCION")
-        expect(page.get_by_role("article")).to_have_count(1)
-        expect(scope).to_contain_text("1 resultados filtrados")
-        page.get_by_role(
-            "combobox", name="Estado de la orden", exact=True
-        ).select_option("ALL")
+        page.get_by_role("button", name="Consultar filtros", exact=True).click()
+        expect(scope).to_contain_text("1 orden en la consulta")
         with page.expect_download() as dl:
-            page.get_by_role("button", name="Exportar", exact=True).click()
+            page.get_by_role("button", name="Exportar consulta", exact=True).click()
         path = args.artifacts_dir / "orders-exact.csv"
         dl.value.save_as(path)
         exported = list(
             csv.DictReader(io.StringIO(path.read_text(encoding="utf-8-sig")))
         )
         assert (
-            len(exported) == 201
-            and exported[0]["Total_precio"] == ""
-            and exported[0]["Estado_precio"] == "No disponible"
+            len(exported) == 1
+            and exported[0]["Total_precio"] == "0.31"
+            and exported[0]["Revision_precio"] == "3"
         )
         assert (
-            exported[2]["Total_precio"] == "0.00"
-            and exported[-1]["Total_precio"] == "0.31"
-            and exported[-1]["Revision_precio"] == "3"
+            exported[0]["Alcance"] == "Consulta filtrada completa"
+            and exported[0]["Total_consulta"] == "1"
         )
-        assert all(
-            r["Zona_horaria"] == "America/Caracas" and "Total" not in r
-            for r in exported
+        assert (
+            exported[0]["Zona_horaria"] == "America/Caracas"
+            and "Total" not in exported[0]
         )
         passed(
-            "the actual CSV download contains all 201 filtered rows, exact decimal prices and revisions with explicit historical exclusions"
+            "one complete server read exports every filtered row with explicit scope and exact recorded price"
         )
+        page.get_by_role(
+            "combobox", name="Estado de la orden", exact=True
+        ).select_option("ALL")
         search.fill("CATALOG-2")
+        page.get_by_role("button", name="Consultar filtros", exact=True).click()
         bad = page.get_by_role("article", name="Orden CATALOG-2", exact=True)
         expect(bad).to_contain_text("Asignación por revisar")
         expect(bad.get_by_role("button")).to_have_count(1)
@@ -231,12 +301,11 @@ def main():
         expect(modal).to_contain_text("rider-b")
         modal.get_by_role("button", name="Cerrar revisión", exact=True).click()
         search.fill("")
+        page.get_by_role("button", name="Consultar filtros", exact=True).click()
         passed(
             "conflicting assignment references remain visible in review while their business actions stay blocked"
         )
-        nav = page.get_by_role(
-            "navigation", name="Páginas de órdenes cargadas", exact=True
-        )
+        nav = page.get_by_role("navigation", name="Páginas de órdenes", exact=True)
         for width in (390, 320):
             page.set_viewport_size({"width": width, "height": 844})
             page.wait_for_function(
@@ -286,7 +355,9 @@ def main():
         )
         modal.get_by_role("button", name="Cerrar", exact=True).click()
         expect(page.get_by_role("article")).to_have_count(20)
-        expect(page.get_by_role("button", name="Exportar", exact=True)).to_be_disabled()
+        expect(
+            page.get_by_role("button", name="Exportar consulta", exact=True)
+        ).to_be_disabled()
         state["status"] = 403
         page.get_by_role("button", name="Reintentar", exact=True).click()
         expect(modal).to_contain_text("datos privados se retiraron")
@@ -296,7 +367,7 @@ def main():
         state["status"] = 200
         state["rider_error"] = False
         page.get_by_role("button", name="Reintentar", exact=True).click()
-        expect(scope).to_contain_text("201 órdenes cargadas")
+        expect(scope).to_contain_text("1027 órdenes en la consulta")
         passed(
             "transient reads preserve labeled stale cards, denied reads retire private data and explicit GET restores access without exposing raw server bodies"
         )
@@ -312,7 +383,9 @@ def main():
                     "reads": reads,
                     "writes": writes,
                     "page_errors": errors,
-                    "csv_rows": 201,
+                    "csv_rows": 1,
+                    "page_csv_rows": 7,
+                    "query_total": 1027,
                     "mobile_widths": [320, 390],
                 },
                 indent=2,

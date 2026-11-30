@@ -84,6 +84,14 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    export_delta = json.loads(
+        (Path(__file__).parent / "fixtures/order_catalog_export_delta.json").read_text()
+    )
+    assert schema["paths"].pop(export_delta["path"]) == export_delta["openapi"]
+    assert schema["paths"]["/api/v1/orders/page"] == export_delta["page_after"]
+    schema["paths"]["/api/v1/orders/page"] = deepcopy(export_delta["page_before"])
+    for name, expected in export_delta["schemas"].items():
+        assert schema["components"]["schemas"].pop(name) == expected
     order_page_delta = json.loads(
         (Path(__file__).parent / "fixtures/order_catalog_page_delta.json").read_text()
     )
@@ -295,6 +303,16 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    export_delta = json.loads(
+        (Path(__file__).parent / "fixtures/order_catalog_export_delta.json").read_text()
+    )
+    export_routes = [r for r in current["routes"] if r["path"] == export_delta["path"]]
+    assert export_routes == [export_delta["route"]]
+    for key, expected in export_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    paths = [r["path"] for r in current["routes"]]
+    assert paths.index(export_delta["path"]) < paths.index("/api/v1/orders/{order_id}")
+    current["routes"] = [r for r in current["routes"] if r not in export_routes]
     # Pin the complete additive contract before comparing historical surfaces.
     order_page_delta = json.loads(
         (Path(__file__).parent / "fixtures/order_catalog_page_delta.json").read_text()

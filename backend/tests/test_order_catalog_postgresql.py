@@ -38,6 +38,16 @@ async def catalog(payment_db):
                 )
             db.add(order)
         await db.flush()
+        await db.execute(
+            update(Order)
+            .where(Order.id == UUID(int=2))
+            .values(customer_name="Cliente %_!\\ literal")
+        )
+        await db.execute(
+            update(Order)
+            .where(Order.id == UUID(int=3))
+            .values(external_id="REF-EXPORT-143")
+        )
         # Keep the existing linked row last regardless of its UUID.
         await db.execute(
             update(Order).where(Order.id == ids["order"]).values(created_at=None)
@@ -211,3 +221,111 @@ async def test_server_page_can_reach_beyond_the_legacy_client_cap(catalog):
     assert get(client, ids, {"offset": 1027}).json() == dict(
         items=[], total=1027, limit=20, offset=1027
     )
+
+
+@pytest.mark.parametrize(
+    "term,expected",
+    [
+        ("%", [2]),
+        ("_", [2]),
+        ("!", [2]),
+        ("\\", [2]),
+        ("REF-export-143", [3]),
+        (str(UUID(int=25)), [25]),
+        ("'; DROP TABLE orders; --", []),
+    ],
+)
+async def test_search_is_literal_and_shared_by_page_and_export(catalog, term, expected):
+    client, _, ids = catalog
+    page = get(client, ids, {"search": term, "limit": 200})
+    assert page.status_code == 200
+    response = client.get(
+        "/api/v1/orders/export-snapshot",
+        params={"search": term},
+        headers={"Authorization": "Bearer " + create_access_token(ids["staff"])},
+    )
+    assert response.status_code == 200
+    a, b = page.json(), response.json()
+    assert a["items"] == b["items"] and a["total"] == b["total"] == len(expected)
+    assert {r["id"] for r in a["items"]} == {str(UUID(int=i)) for i in expected}
+    assert (
+        b["scope"] == "complete_filtered_query"
+        and b["offset"] == 0
+        and b["limit"] == 1000
+    )
+
+
+async def test_rider_name_search_and_combined_filters_use_canonical_assigned_user(
+    catalog,
+):
+    client, _, ids = catalog
+    a = get(client, ids, {"search": "Owner Test", "limit": 200}).json()
+    assert a["total"] == 13
+    b = get(
+        client,
+        ids,
+        {
+            "search": "Catalog 1",
+            "status": "PENDIENTE",
+            "unassigned": "true",
+            "limit": 200,
+        },
+    ).json()
+    assert b["total"] == 6 and all(
+        r["status"] == "PENDIENTE" and r["assigned_rider_id"] is None
+        for r in b["items"]
+    )
+
+
+async def test_complete_export_accepts_exact_cap_and_refuses_overflow_without_partial_rows(
+    catalog,
+):
+    client, sessions, ids = catalog
+    async with sessions() as db:
+        await db.execute(
+            insert(Order),
+            [
+                dict(
+                    id=UUID(int=i),
+                    customer_name="Bulk export",
+                    customer_phone="123",
+                    pickup_address="A",
+                    delivery_address="B",
+                    status=OrderStatus.PENDIENTE,
+                )
+                for i in range(1000, 1974)
+            ],
+        )
+        await db.commit()
+
+    def export(params=None):
+        return client.get(
+            "/api/v1/orders/export-snapshot",
+            params=params or {},
+            headers={"Authorization": "Bearer " + create_access_token(ids["staff"])},
+        )
+
+    response = export()
+    assert response.status_code == 200
+    data = response.json()
+    assert (
+        data["total"] == len(data["items"]) == 1000
+        and data["scope"] == "complete_filtered_query"
+    )
+    exact = next(r for r in data["items"] if r["id"] == str(UUID(int=1)))
+    assert exact["pricing"]["total"] == "0.31"
+    async with sessions() as db:
+        db.add(
+            Order(
+                customer_name="Overflow",
+                customer_phone="123",
+                pickup_address="A",
+                delivery_address="B",
+                status=OrderStatus.PENDIENTE,
+            )
+        )
+        await db.commit()
+    response = export()
+    assert response.status_code == 409 and "items" not in response.json()
+    filtered = export({"search": "REF-EXPORT-143"})
+    assert filtered.status_code == 200 and filtered.json()["total"] == 1

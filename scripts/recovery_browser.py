@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, parse_qs
 from scripts.browser_layout import assert_order_controls
 
 
@@ -77,6 +77,40 @@ def local_target(url, port, schemes=("http",)):
         )
     except ValueError:
         return False
+
+
+def verified_order_page(url, status, body, api_port, order_id):
+    """Bind the restored browser's filtered page to its actual API and backup ID."""
+    if not local_target(url, api_port) or status != 200:
+        return False
+    value = urlsplit(url)
+    query = parse_qs(value.query)
+    if value.path != "/api/v1/orders/page" or query.get("search") != [order_id]:
+        return False
+    try:
+        limit, offset = int(query["limit"][0]), int(query["offset"][0])
+    except (KeyError, ValueError, TypeError, IndexError):
+        return False
+    if not isinstance(body, dict) or not 1 <= limit <= 200 or offset != 0:
+        return False
+    total, rows = body.get("total"), body.get("items")
+    if (
+        type(total) is not int
+        or total < 0
+        or type(body.get("limit")) is not int
+        or body["limit"] != limit
+        or type(body.get("offset")) is not int
+        or body["offset"] != offset
+        or not isinstance(rows, list)
+        or len(rows) != min(limit, total)
+        or any(
+            not isinstance(row, dict) or not isinstance(row.get("id"), str)
+            for row in rows
+        )
+    ):
+        return False
+    identities = [row["id"] for row in rows]
+    return len(set(identities)) == len(identities) and order_id in identities
 
 
 def request_policy(url, method, api_port, web_port):
@@ -203,15 +237,15 @@ def probe(
         def response(value):
             if (
                 local_target(value.url, api_port)
-                and urlsplit(value.url).path == "/api/v1/orders"
-                and value.status == 200
+                and urlsplit(value.url).path == "/api/v1/orders/page"
             ):
                 try:
-                    rows = value.json()
-                    if isinstance(rows, list) and any(
-                        str(r.get("id")) == sample_order["id"]
-                        for r in rows
-                        if isinstance(r, dict)
+                    if verified_order_page(
+                        value.url,
+                        value.status,
+                        value.json(),
+                        api_port,
+                        sample_order["id"],
                     ):
                         observed_orders.append(True)
                 except Exception:
@@ -246,6 +280,10 @@ def probe(
             expect(
                 page.get_by_role("heading", name="Gestión de Órdenes", exact=True)
             ).to_be_visible()
+            page.get_by_role("textbox", name="Buscar órdenes", exact=True).fill(
+                sample_order["id"]
+            )
+            page.get_by_role("button", name="Consultar filtros", exact=True).click()
             order = page.get_by_role(
                 "article", name="Orden " + sample_order["label"], exact=True
             ).first

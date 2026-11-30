@@ -10,6 +10,47 @@ from scripts import recovery, recovery_browser as browser
 
 
 class RestoredFrontendTests(unittest.TestCase):
+    def test_restored_order_identity_requires_a_complete_filtered_page_from_the_copy(
+        self,
+    ):
+        oid = "00000000-0000-4000-8000-000000000143"
+        url = f"http://127.0.0.1:8088/api/v1/orders/page?limit=20&offset=0&search={oid}"
+        body = dict(items=[{"id": oid}], total=1, limit=20, offset=0)
+        self.assertTrue(browser.verified_order_page(url, 200, body, 8088, oid))
+        self.assertTrue(
+            browser.verified_order_page(
+                url.replace("127.0.0.1", "localhost"), 200, body, 8088, oid
+            )
+        )
+        invalid = [
+            (url.replace("8088", "9999"), 200, body),
+            (url.replace("127.0.0.1", "other.test"), 200, body),
+            (url.replace("/orders/page", "/orders"), 200, body),
+            (url.replace("/orders/page", "/orders/export-snapshot"), 200, body),
+            (url.replace("search=", "unsupported="), 200, body),
+            (url.replace(oid, "another-order"), 200, body),
+            (url.replace("limit=20", "limit=0"), 200, body),
+            (url.replace("limit=20", "limit=201"), 200, body),
+            (url.replace("limit=20", "limit=bad"), 200, body),
+            (url.replace("offset=0", "offset=20"), 200, body),
+            (url, 403, body),
+            (url, 200, [{"id": oid}]),
+            (url, 200, {**body, "total": True}),
+            (url, 200, {**body, "total": -1}),
+            (url, 200, {**body, "total": 2}),
+            (url, 200, {**body, "limit": 50}),
+            (url, 200, {**body, "offset": False}),
+            (url, 200, {**body, "items": [None]}),
+            (url, 200, {**body, "items": [{"id": 123}]}),
+            (url, 200, {**body, "items": [{"id": "other"}]}),
+            (url, 200, {**body, "items": [{"id": oid}, {"id": oid}], "total": 2}),
+        ]
+        for target, status, data in invalid:
+            with self.subTest(url=target, status=status, body=data):
+                self.assertFalse(
+                    browser.verified_order_page(target, status, data, 8088, oid)
+                )
+
     def test_only_expected_loopback_origins_are_accepted(self):
         for url in [
             "http://localhost:8088/api/v1/orders",

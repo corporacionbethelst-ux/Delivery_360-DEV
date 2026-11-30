@@ -1,6 +1,8 @@
 import { operationalOrderPrice } from "./operational-order-price";
 import { normalizeTrackingTimestamp } from "./realtime-client";
 import { deliveryDate } from "./delivery-detail";
+import type { OperationalHttpOrder } from "./operational-catalog";
+import type { PreparedOrderQuery } from "./order-page-query";
 
 /** API timestamps without an offset are UTC; invalid calendar dates stay absent. */
 export function catalogInstant(value: unknown): string | null {
@@ -92,4 +94,64 @@ export function catalogHttpStatus(error: unknown): string {
     status <= 599
     ? ` HTTP ${status}.`
     : "";
+}
+
+/** Export descriptions come from the same order read, never auxiliary live catalogs. */
+export function catalogExportRows(
+  rows: readonly OperationalHttpOrder[],
+  scope: "page" | "complete",
+  query: PreparedOrderQuery,
+  total: number,
+) {
+  const ref = (v: unknown) =>
+    typeof v === "string" && v.trim()
+      ? v
+      : v == null
+        ? "No registrado"
+        : "Referencia no válida";
+  const text = (v: unknown) => (typeof v === "string" ? v : "");
+  return rows.map((o) => {
+    const r = o.assigned_rider ?? o.rider;
+    const rider = r as unknown as Record<string, unknown> | null | undefined;
+    const name =
+      text(rider?.full_name) ||
+      [text(rider?.first_name), text(rider?.last_name)]
+        .filter(Boolean)
+        .join(" ");
+    const vehicle = [text(rider?.vehicle_type), text(rider?.vehicle_plate)]
+      .filter(Boolean)
+      .join(" ");
+    return {
+      ID: o.external_id || o.id,
+      ID_orden: o.id,
+      Revision_asignacion:
+        o.assignment_review ?? "Sin inconsistencias detectadas",
+      Repartidor_orden: ref(o.assigned_rider_id),
+      Repartidor_entrega: ref(o.delivery?.rider_id),
+      Estado: o.status,
+      Cliente: o.customer_name || "No informado",
+      Rider: o.assignment_review
+        ? "Asignación por revisar"
+        : name || (o.assigned_rider_id ? "Repartidor asignado" : "Sin asignar"),
+      Vehiculo: o.assignment_review
+        ? "Vehículo sin confirmar"
+        : vehicle || "Vehículo no informado",
+      ...catalogPriceColumns(o),
+      Fecha_registrada: catalogInstant(o.created_at) ?? "",
+      Fecha_Caracas: catalogDate(o.created_at),
+      Zona_horaria: "America/Caracas",
+      Alcance:
+        scope === "complete"
+          ? "Consulta filtrada completa"
+          : "Página consultada",
+      Offset_consultado: scope === "page" ? query.offset : 0,
+      Limite_pagina: scope === "page" ? query.limit : 1000,
+      Filas_exportadas: rows.length,
+      Total_consulta: total,
+      Filtro_estado: query.status,
+      Filtro_asignacion: query.assignment,
+      Filtro_repartidor: query.rider,
+      Busqueda: query.search,
+    };
+  });
 }
