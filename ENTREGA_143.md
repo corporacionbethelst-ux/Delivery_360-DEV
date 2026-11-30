@@ -66,3 +66,8 @@ conservan asignación, OTP, cancelación, precios y comprobantes anteriores.
 La búsqueda por subcadena y el conteo requieren validar capacidad con datos y
 carga representativos antes de producción. Las pruebas locales y de CI no
 sustituyen esa validación, la aceptación del usuario ni el entorno productivo.
+
+El ensayo de restauración consulta por ID la orden respaldada y comprueba su
+identidad y los metadatos de la página del servidor sobre las copias reales.
+No supone que esa orden esté entre las primeras 20 filas. Los contratos de esta
+comprobación rechazan otro origen, otro endpoint o una página incompleta.
