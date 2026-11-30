@@ -9,6 +9,8 @@ from app.core.security import create_access_token
 from app.models.order import Order, OrderStatus
 from app.models.delivery import Delivery
 from app.models.financial import Financial
+from app.models.rider import Rider, RiderStatus
+from app.models.user import User, UserRole
 from app.services import order_pricing
 
 
@@ -129,8 +131,24 @@ async def test_price_and_linked_delivery_are_not_reconstructed(catalog):
 async def test_rider_filter_keeps_contradictory_delivery_evidence(catalog):
     client, sessions, ids = catalog
     async with sessions() as db:
+        other_user = User(
+            email="other@order-page.test",
+            hashed_password="unused",
+            first_name="Other",
+            last_name="Rider",
+            role=UserRole.REPARTIDOR,
+            is_active=True,
+        )
+        db.add(other_user)
+        await db.flush()
+        other_rider = Rider(user_id=other_user.id, status=RiderStatus.ACTIVO)
+        db.add(other_rider)
+        await db.flush()
+        other_id = other_rider.id
         await db.execute(
-            update(Delivery).where(Delivery.id == ids["delivery"]).values(rider_id=None)
+            update(Delivery)
+            .where(Delivery.id == ids["delivery"])
+            .values(rider_id=other_id)
         )
         await db.commit()
     data = get(client, ids, {"rider_id": str(ids["rider"]), "limit": 200}).json()
@@ -138,9 +156,10 @@ async def test_rider_filter_keeps_contradictory_delivery_evidence(catalog):
         r["assigned_rider_id"] == str(ids["rider"]) for r in data["items"]
     )
     linked = next(r for r in data["items"] if r["id"] == str(ids["order"]))
-    assert linked["delivery"]["rider_id"] is None and linked[
+    assert linked["delivery"]["rider_id"] == str(other_id) and linked[
         "assigned_rider_id"
     ] == str(ids["rider"])
+    assert get(client, ids, {"rider_id": str(other_id)}).json()["total"] == 0
     assert get(client, ids, {"rider_id": str(uuid4())}).json()["total"] == 0
 
 
