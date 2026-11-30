@@ -141,10 +141,17 @@ def main():
         expect(page.get_by_text("Por confirmar", exact=True).first).to_be_visible()
         numbers.nth(1).fill("0.10")
         passed("invalid decimal precision stays unconfirmed and blocks submission")
+        save.click()
+        confirmation = page.get_by_role(
+            "dialog", name="Confirmar nueva orden", exact=True
+        )
+        expect(confirmation).to_contain_text("USD 0,50")
         with page.expect_response(
             lambda r: r.request.method == "POST" and r.url.endswith("/api/v1/orders")
         ) as posted:
-            save.click()
+            confirmation.get_by_role(
+                "button", name="Confirmar y crear orden", exact=True
+            ).click()
         result = posted.value
         assert result.status == 201, result.text()
         sent = result.request.post_data_json
@@ -155,6 +162,10 @@ def main():
         )
         order = result.json()
         oid = order["id"]
+        expect(
+            page.get_by_role("region", name="Creación confirmada de orden", exact=True)
+        ).to_contain_text(oid)
+        page.get_by_role("button", name="Ver orden creada", exact=True).click()
         assert re.fullmatch(r"[0-9a-f-]{36}", oid)
         assert order["pricing"]["total"] == "0.50" and order["pricing"]["revision"] == 1
         assert (
