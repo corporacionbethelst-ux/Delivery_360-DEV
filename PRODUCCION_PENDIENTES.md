@@ -1,3 +1,14 @@
+<!-- Entrega 145: protocolo servidor de comprobantes de creación; integración UI pendiente. -->
+
+## Avance de la entrega 145
+
+El servidor incorpora creación/recuperación por actor, UUID y huella, con importes
+originales inmutables y transacción única. POST antiguo conserva compatibilidad.
+Migración aditiva sin reescribir históricos; concurrencia y revocación se comprueban
+con PostgreSQL real. La pantalla 144 aún conserva su guard local: el siguiente bloque
+es integrar comprobantes sin reutilizar como prueba los recordatorios v1. No implica
+despliegue ni aceptación productiva. Detalle en ENTREGA_145.md.
+
 # Cierre para producción — orden acordado
 
 Actualizado con la entrega 144. Este registro distingue implementación local,
