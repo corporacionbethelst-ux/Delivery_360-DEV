@@ -30,7 +30,12 @@ def assert_order_controls(page):
         page.get_by_role("group", name="Acciones de órdenes", exact=True).get_by_role(
             "button", name=name, exact=True
         )
-        for name in ("Actualizar", "Exportar", "Nueva Orden")
+        for name in (
+            "Actualizar",
+            "Exportar consulta",
+            "Exportar página",
+            "Nueva Orden",
+        )
     ] + [
         page.get_by_role("textbox", name="Buscar órdenes", exact=True),
         page.get_by_role("combobox", name="Estado de la orden", exact=True),
@@ -38,8 +43,7 @@ def assert_order_controls(page):
     ]
     for index, control in enumerate(controls):
         control.wait_for(state="visible")
-        control.evaluate(
-            """el => {
+        control.evaluate("""el => {
                 const positions = [];
                 for (let p = el.parentElement; p; p = p.parentElement)
                     positions.push([p, p.scrollLeft]);
@@ -48,10 +52,8 @@ def assert_order_controls(page):
                     el.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
                 for (const [p, left] of positions) p.scrollLeft = left;
                 window.scrollTo({left:x, top:scrollY, behavior:'instant'});
-            }"""
-        )
-        assert control.evaluate(
-            """el => {
+            }""")
+        assert control.evaluate("""el => {
                 const r = el.getBoundingClientRect();
                 if (r.width < 40 || r.height < 40 || r.left < -1 ||
                     r.right > innerWidth + 1 || r.top < -1 ||
@@ -69,5 +71,6 @@ def assert_order_controls(page):
                     const hit = document.elementFromPoint(x,y);
                     return hit === el || el.contains(hit);
                 });
-            }"""
-        ), ("Order control %d is clipped, covered, or outside the viewport" % index)
+            }"""), (
+            "Order control %d is clipped, covered, or outside the viewport" % index
+        )

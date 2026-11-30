@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 142. Este registro distingue implementación local,
+Actualizado con la entrega 143. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -420,3 +420,17 @@ reales de ambos roles sin escrituras. No fija snapshot entre páginas ni cambia
 aún la pantalla/CSV141; sigue pendiente migrar la interfaz y definir exportación
 completa coherente para consultas mayores. Sin migraciones ni índices nuevos.
 Capacidad y demás condiciones externas/operativas permanecen. Ver ENTREGA_142.md.
+
+
+## Entrega 143: catálogo conectado al servidor
+
+La pantalla de órdenes utiliza páginas del servidor y búsqueda explícita en
+todo el conjunto filtrado, con recuperación de offsets fuera de rango. Puede
+navegar más allá de 1.000 órdenes. La exportación diferencia página visible y
+consulta completa, esta última limitada a 1.000 resultados y obtenida mediante
+una lectura SQL coherente; el exceso se rechaza sin archivo parcial. CSV con
+alcance, total y filtros. No se conserva una instantánea entre peticiones.
+
+Se mantienen pendientes capacidad con carga representativa, aceptación manual
+y condiciones externas de producción. Sin migraciones, índices o despliegue
+de aplicación en esta entrega. Ver ENTREGA_143.md.

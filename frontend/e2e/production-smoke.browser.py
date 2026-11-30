@@ -37,7 +37,7 @@ def main():
             <style>body{margin:0}main{overflow:hidden;width:390px}
             button,input,select{height:44px;width:110px;box-sizing:border-box}</style>
             <main><div role="group" aria-label="Acciones de órdenes">
-            <button>Actualizar</button><button>Exportar</button><button>Nueva Orden</button>
+            <button>Actualizar</button><button>Exportar consulta</button><button>Exportar página</button><button>Nueva Orden</button>
             </div><input aria-label="Buscar órdenes">
             <select aria-label="Estado de la orden"><option>Todos</option></select>
             <select aria-label="Repartidor asignado"><option>Todos</option></select></main>
@@ -155,14 +155,35 @@ def main():
                     }
                 elif path.endswith("/notifications/unread-count"):
                     data = {"unread_count": 1}
-                elif path.endswith("/orders") and feedback_order[0]:
-                    data = json.loads(
-                        (
-                            Path(__file__).resolve().parents[1]
-                            / "src/__tests__/fixtures/order-assignment-response.json"
-                        ).read_text()
+                elif path.endswith(("/orders/page", "/orders/export-snapshot")):
+                    items = []
+                    if feedback_order[0]:
+                        items = [
+                            json.loads(
+                                (
+                                    Path(__file__).resolve().parents[1]
+                                    / "src/__tests__/fixtures/order-assignment-response.json"
+                                ).read_text()
+                            )
+                        ]
+                    q = parse_qs(urlparse(route.request.url).query)
+                    complete = path.endswith("/export-snapshot")
+                    limit, offset = (
+                        (1000, 0)
+                        if complete
+                        else (
+                            int(q.get("limit", [20])[0]),
+                            int(q.get("offset", [0])[0]),
+                        )
                     )
-                    data = [data]
+                    data = {
+                        "items": items[offset : offset + limit],
+                        "total": len(items),
+                        "limit": limit,
+                        "offset": offset,
+                    }
+                    if complete:
+                        data["scope"] = "complete_filtered_query"
                 elif path.endswith(("/riders", "/orders", "/vehicles/available")):
                     data = []
                 else:
@@ -363,7 +384,7 @@ def main():
                     }
                 ]
             )
-            before_orders = reads.count("/api/v1/orders")
+            before_orders = reads.count("/api/v1/orders/page")
             page.goto(
                 base + "/manager/operations/orders", wait_until="domcontentloaded"
             )
@@ -373,7 +394,7 @@ def main():
                     "heading", name="Portal pendiente de habilitación", exact=True
                 )
             ).to_be_visible()
-            assert reads.count("/api/v1/orders") == before_orders
+            assert reads.count("/api/v1/orders/page") == before_orders
             expect(
                 page.get_by_role("heading", name="Gestión de Órdenes", exact=True)
             ).to_have_count(0)
@@ -413,7 +434,7 @@ def main():
         checks.append("centered_confirmation_cancel_preserves_order_without_mutation")
         page.set_viewport_size({"width": 1440, "height": 1000})
         with page.expect_download() as exported:
-            page.get_by_role("button", name="Exportar", exact=True).click()
+            page.get_by_role("button", name="Exportar consulta", exact=True).click()
         exported.value.save_as(str(artifacts / "feedback-export.csv"))
         info = page.get_by_text("Archivo CSV preparado", exact=True)
         expect(info).to_be_visible()

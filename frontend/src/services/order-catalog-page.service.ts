@@ -1,89 +1,102 @@
 import { api } from "@/lib/api";
 import { capturePrivateTask } from "@/lib/private-task";
 import {
-  ORDER_STATUSES,
   validateOperationalHttpOrder,
   type OperationalHttpOrder,
 } from "@/lib/operational-catalog";
-
-export interface OrderPageQuery {
-  limit?: number;
-  offset?: number;
-  status?: string;
-  rider?: string;
-  assignment?: "ALL" | "assigned" | "unassigned";
-}
+import {
+  prepareOrderQuery,
+  orderQueryParams,
+  pageInteger,
+  invalidOrderPage,
+  ORDER_EXPORT_LIMIT,
+  type PreparedOrderQuery,
+  type OrderPageQuery,
+  type OrderExportQuery,
+} from "@/lib/order-page-query";
+export type { OrderPageQuery } from "@/lib/order-page-query";
 export interface OrderCatalogPage {
   items: OperationalHttpOrder[];
   total: number;
   limit: number;
   offset: number;
 }
-const invalid = () => Error("No se pudo comprobar la página de órdenes.");
-const integer = (value: unknown): value is number =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-
-/** One authorized server page, never a claim of a complete catalog or cross-page snapshot. */
+export interface OrderExportSnapshot extends OrderCatalogPage {
+  scope: "complete_filtered_query";
+}
+export class OrderExportTooLarge extends Error {
+  constructor() {
+    super(
+      "La consulta supera 1.000 órdenes. Acota los filtros para exportarla completa o utiliza Exportar página.",
+    );
+  }
+}
+function checkedPage(
+  raw: unknown,
+  q: PreparedOrderQuery,
+  complete: boolean,
+): OrderCatalogPage {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    throw invalidOrderPage();
+  const b = raw as Record<string, unknown>;
+  if (
+    !pageInteger(b.total) ||
+    b.limit !== q.limit ||
+    b.offset !== q.offset ||
+    !Array.isArray(b.items) ||
+    b.items.length !== Math.min(q.limit, Math.max(0, b.total - q.offset)) ||
+    (complete &&
+      (b.scope !== "complete_filtered_query" ||
+        b.total > ORDER_EXPORT_LIMIT ||
+        b.items.length !== b.total))
+  )
+    throw invalidOrderPage();
+  const items = b.items.map(validateOperationalHttpOrder);
+  if (
+    new Set(items.map((r) => r.id)).size !== items.length ||
+    items.some(
+      (r) =>
+        (q.status !== "ALL" && r.status !== q.status) ||
+        (q.rider && r.assigned_rider_id !== q.rider) ||
+        (q.assignment === "assigned" && r.assigned_rider_id == null) ||
+        (q.assignment === "unassigned" && r.assigned_rider_id !== null),
+    )
+  )
+    throw invalidOrderPage();
+  return { items, total: b.total, limit: q.limit, offset: q.offset };
+}
+/** One server page; no claim of completeness or snapshot across requests. */
 export async function readOrderCatalogPage(
   input: OrderPageQuery = {},
 ): Promise<OrderCatalogPage> {
-  const task = capturePrivateTask();
-  const limit = input.limit ?? 20,
-    offset = input.offset ?? 0;
-  const status = input.status ?? "ALL",
-    rider = input.rider?.trim() ?? "";
-  const assignment = input.assignment ?? "ALL";
-  if (
-    !integer(limit) ||
-    limit < 1 ||
-    limit > 200 ||
-    !integer(offset) ||
-    offset > 2147483647 ||
-    !["ALL", ...ORDER_STATUSES].includes(status) ||
-    !["ALL", "assigned", "unassigned"].includes(assignment) ||
-    (rider &&
-      (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        rider,
-      ) ||
-        assignment === "unassigned"))
-  )
-    throw invalid();
-  const query = new URLSearchParams({
-    limit: String(limit),
-    offset: String(offset),
-  });
-  if (status !== "ALL") query.set("status", status);
-  if (rider) query.set("rider_id", rider.toLowerCase());
-  if (assignment !== "ALL")
-    query.set("unassigned", String(assignment === "unassigned"));
+  const task = capturePrivateTask(),
+    q = prepareOrderQuery(input);
   try {
-    const raw = await api.get<unknown>(`/orders/page?${query}`);
+    const raw = await api.get<unknown>(`/orders/page?${orderQueryParams(q)}`);
     task.assertCurrent();
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw invalid();
-    const body = raw as Record<string, unknown>;
-    if (
-      !integer(body.total) ||
-      body.limit !== limit ||
-      body.offset !== offset ||
-      !Array.isArray(body.items) ||
-      body.items.length !== Math.min(limit, Math.max(0, body.total - offset))
-    )
-      throw invalid();
-    const items = body.items.map(validateOperationalHttpOrder);
-    if (
-      new Set(items.map((row) => row.id)).size !== items.length ||
-      items.some(
-        (row) =>
-          (status !== "ALL" && row.status !== status) ||
-          (rider && row.assigned_rider_id !== rider.toLowerCase()) ||
-          (assignment === "assigned" && row.assigned_rider_id == null) ||
-          (assignment === "unassigned" && row.assigned_rider_id !== null),
-      )
-    )
-      throw invalid();
-    return { items, total: body.total, limit, offset };
-  } catch (error) {
+    return checkedPage(raw, q, false);
+  } catch (e) {
     task.assertCurrent();
-    throw error;
+    throw e;
+  }
+}
+/** One complete filtered read from the server, never stitched from offset pages. */
+export async function readOrderExport(
+  input: OrderExportQuery = {},
+): Promise<OrderExportSnapshot> {
+  const task = capturePrivateTask(),
+    q = prepareOrderQuery(input, true);
+  try {
+    const params = orderQueryParams(q, true).toString();
+    const raw = await api.get<unknown>(
+      `/orders/export-snapshot${params ? `?${params}` : ""}`,
+    );
+    task.assertCurrent();
+    return { ...checkedPage(raw, q, true), scope: "complete_filtered_query" };
+  } catch (e) {
+    task.assertCurrent();
+    const error = e as { response?: { status?: number } };
+    if (error?.response?.status === 409) throw new OrderExportTooLarge();
+    throw e;
   }
 }

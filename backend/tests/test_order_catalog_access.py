@@ -133,3 +133,71 @@ async def test_auditor_retains_legacy_reader_without_new_managed_page_access():
         managed = await client.get("/orders/page")
     assert legacy.status_code == 200 and legacy.json() == []
     assert managed.status_code == 403 and db.execute.await_count == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "role,status",
+    [
+        (UserRole.GERENTE, 200),
+        (UserRole.SUPERADMIN, 200),
+        (UserRole.OPERADOR, 200),
+        (UserRole.REPARTIDOR, 403),
+        (UserRole.AUDITOR, 403),
+        (UserRole.CLIENTE, 403),
+    ],
+)
+async def test_complete_export_authorizes_before_one_business_statement(role, status):
+    app, db = application(role)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get("/orders/export-snapshot")
+    assert response.status_code == status
+    assert db.execute.await_count == (1 if status == 200 else 0)
+    if status == 200:
+        assert response.json() == dict(
+            items=[], total=0, limit=1000, offset=0, scope="complete_filtered_query"
+        )
+    db.commit.assert_not_awaited()
+    db.flush.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/orders/page?search=" + "x" * 201,
+        "/orders/page?customer_id=unknown",
+        "/orders/export-snapshot?limit=20",
+        "/orders/export-snapshot?offset=0",
+        "/orders/export-snapshot?customer_id=unknown",
+        "/orders/export-snapshot?search=" + "x" * 201,
+    ],
+)
+async def test_export_and_search_never_ignore_unsupported_scope(path):
+    app, db = application()
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(path)
+    assert response.status_code == 422
+    db.execute.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_search_is_bound_literal_substring_and_export_overflow_never_serializes_rows():
+    app, db = application()
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get("/orders/page", params={"search": " %_! ' "})
+        assert response.status_code == 200
+        statement = db.execute.await_args.args[0]
+        compiled = statement.compile(dialect=postgresql.dialect())
+        assert "%!%!_!! '%" in compiled.params.values() and "ILIKE" in str(compiled)
+        result = MagicMock()
+        result.all.return_value = [(1001, None)]
+        db.execute.return_value = result
+        response = await client.get("/orders/export-snapshot")
+        assert response.status_code == 409 and "items" not in response.json()

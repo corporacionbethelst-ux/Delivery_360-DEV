@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, true
+from sqlalchemy import select, func, true, or_, cast, String
 from sqlalchemy.orm import joinedload, aliased
+from sqlalchemy.sql.elements import ColumnElement
 from pydantic import BaseModel, Field
 from typing import Optional, List, Literal
 from datetime import datetime, timezone, timedelta
@@ -517,24 +518,25 @@ async def list_orders(
     return [_order_to_dict(o) for o in orders]
 
 
-@router.get("/page")
-async def order_catalog_page(
-    status: Optional[OrderStatus] = Query(None),
-    rider_id: Optional[uuid.UUID] = Query(None),
-    unassigned: Optional[bool] = Query(None),
-    limit: int = Query(20, ge=1, le=200),
-    offset: int = Query(0, ge=0, le=2147483647),
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(
-        require_role(UserRole.SUPERADMIN, UserRole.GERENTE, UserRole.OPERADOR)
-    ),
+ORDER_EXPORT_LIMIT = 1000
+
+
+async def _read_order_catalog(
+    db: AsyncSession,
+    *,
+    status: Optional[OrderStatus],
+    rider_id: Optional[uuid.UUID],
+    unassigned: Optional[bool],
+    search: Optional[str],
+    limit: int,
+    offset: int,
+    complete: bool = False,
 ):
-    """Bounded order rows and count from one statement; no cross-page snapshot."""
     if unassigned is True and rider_id is not None:
         raise HTTPException(
             status_code=400, detail="Filtros de asignación incompatibles"
         )
-    conditions = []
+    conditions: list[ColumnElement[bool]] = []
     if status is not None:
         conditions.append(Order.status == status)
     if rider_id is not None:
@@ -545,16 +547,41 @@ async def order_catalog_page(
             if unassigned
             else Order.assigned_rider_id.isnot(None)
         )
+    term = (search or "").strip()
+    if term:
+        # Parameterized literal substring, never SQL wildcard syntax from input.
+        pattern = (
+            "%" + term.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%"
+        )
+        conditions.append(
+            or_(
+                cast(Order.id, String).ilike(pattern, escape="!"),
+                Order.external_id.ilike(pattern, escape="!"),
+                Order.customer_name.ilike(pattern, escape="!"),
+                Order.delivery_address.ilike(pattern, escape="!"),
+                Order.assigned_rider.has(
+                    Rider.user.has(
+                        func.concat_ws(" ", User.first_name, User.last_name).ilike(
+                            pattern, escape="!"
+                        )
+                    )
+                ),
+            )
+        )
     count = (
         select(func.count().label("total"))
         .select_from(Order)
         .where(*conditions)
         .cte("order_catalog_count")
     )
+    page_statement = select(Order).where(*conditions)
+    if complete:
+        # Overflow returns only the count; do not hydrate a misleading partial export.
+        page_statement = page_statement.join(count, true()).where(
+            count.c.total <= limit
+        )
     page = (
-        select(Order)
-        .where(*conditions)
-        .order_by(Order.created_at.desc().nulls_last(), Order.id.desc())
+        page_statement.order_by(Order.created_at.desc().nulls_last(), Order.id.desc())
         .offset(offset)
         .limit(limit)
         .cte("order_catalog_rows")
@@ -572,12 +599,86 @@ async def order_catalog_page(
     )
     result = await db.execute(statement)
     rows = result.all()
-    return {
+    total = int(rows[0][0])
+    if complete and total > limit:
+        raise HTTPException(
+            status_code=409,
+            detail="La consulta supera 1000 órdenes. Acota los filtros antes de exportar.",
+        )
+    response = {
         "items": [_order_to_dict(order) for _, order in rows if order is not None],
-        "total": int(rows[0][0]),
+        "total": total,
         "limit": limit,
         "offset": offset,
     }
+    if complete:
+        response["scope"] = "complete_filtered_query"
+    return response
+
+
+@router.get("/page")
+async def order_catalog_page(
+    request: Request,
+    status: Optional[OrderStatus] = Query(None),
+    rider_id: Optional[uuid.UUID] = Query(None),
+    unassigned: Optional[bool] = Query(None),
+    search: Optional[str] = Query(None, max_length=200),
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0, le=2147483647),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(
+        require_role(UserRole.SUPERADMIN, UserRole.GERENTE, UserRole.OPERADOR)
+    ),
+):
+    """Bounded order rows and count from one statement; no cross-page snapshot."""
+    if set(request.query_params) - {
+        "status",
+        "rider_id",
+        "unassigned",
+        "search",
+        "limit",
+        "offset",
+    }:
+        raise HTTPException(status_code=422, detail="Filtros de consulta no soportados")
+    return await _read_order_catalog(
+        db,
+        status=status,
+        rider_id=rider_id,
+        unassigned=unassigned,
+        search=search,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get("/export-snapshot")
+async def order_catalog_export(
+    request: Request,
+    status: Optional[OrderStatus] = Query(None),
+    rider_id: Optional[uuid.UUID] = Query(None),
+    unassigned: Optional[bool] = Query(None),
+    search: Optional[str] = Query(None, max_length=200),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(
+        require_role(UserRole.SUPERADMIN, UserRole.GERENTE, UserRole.OPERADOR)
+    ),
+):
+    """Complete filtered order read, at most 1000 rows in one SQL snapshot; no writes."""
+    if set(request.query_params) - {"status", "rider_id", "unassigned", "search"}:
+        raise HTTPException(
+            status_code=422,
+            detail="La exportación completa no admite paginación ni filtros desconocidos",
+        )
+    return await _read_order_catalog(
+        db,
+        status=status,
+        rider_id=rider_id,
+        unassigned=unassigned,
+        search=search,
+        limit=ORDER_EXPORT_LIMIT,
+        offset=0,
+        complete=True,
+    )
 
 
 @router.post("", status_code=201)
