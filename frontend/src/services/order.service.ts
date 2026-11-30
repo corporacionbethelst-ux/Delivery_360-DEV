@@ -272,44 +272,37 @@ export const orderService = {
    * Crear nueva orden
    */
   create: async (data: OrderCreateInput): Promise<Order> => {
-    try {
-      // Validación básica
-      if (!data.delivery_address || !data.items || data.items.length === 0) {
-        throw new Error("[OrderService] Datos incompletos para crear orden");
-      }
-
-      if (data.currency !== undefined && data.currency !== "USD")
-        throw new Error("La moneda de la orden debe ser USD.");
-      const payload = {
-        ...preparePricePayload(data),
-        currency: "USD" as const,
-      };
-      const task = capturePrivateTask();
-      const response = await api.post<unknown>("/orders", payload);
-      task.assertCurrent();
-      const result = validateHttpOrder(extractData<unknown>(response));
-      if (!result.pricing || result.pricing.revision !== 1)
-        throw new Error(
-          "El servidor no confirmó el precio exacto de la orden.",
-        );
-      for (const field of [
-        "subtotal",
-        "delivery_fee",
-        "total",
-        "declared_value",
-      ] as const)
-        if (
-          payload[field] !== undefined &&
-          String(payload[field]) !==
-            result.pricing[field === "declared_value" ? "total" : field]
-        )
-          throw new Error("El precio confirmado no corresponde a lo enviado.");
-      confirmItems(payload.items, result.pricing);
-      return result;
-    } catch (error) {
-      console.error("[OrderService] Error creating order:", error);
-      throw error;
+    // Validación básica
+    if (!data.delivery_address || !data.items || data.items.length === 0) {
+      throw new Error("[OrderService] Datos incompletos para crear orden");
     }
+
+    if (data.currency !== undefined && data.currency !== "USD")
+      throw new Error("La moneda de la orden debe ser USD.");
+    const payload = {
+      ...preparePricePayload(data),
+      currency: "USD" as const,
+    };
+    const task = capturePrivateTask();
+    const response = await api.post<unknown>("/orders", payload);
+    task.assertCurrent();
+    const result = validateHttpOrder(extractData<unknown>(response));
+    if (!result.pricing || result.pricing.revision !== 1)
+      throw new Error("El servidor no confirmó el precio exacto de la orden.");
+    for (const field of [
+      "subtotal",
+      "delivery_fee",
+      "total",
+      "declared_value",
+    ] as const)
+      if (
+        payload[field] !== undefined &&
+        String(payload[field]) !==
+          result.pricing[field === "declared_value" ? "total" : field]
+      )
+        throw new Error("El precio confirmado no corresponde a lo enviado.");
+    confirmItems(payload.items, result.pricing);
+    return result;
   },
 
   /**
@@ -438,7 +431,11 @@ export const orderService = {
   /**
    * Actualizar estado de la orden
    */
-  updateStatus: async (id: string, status: OrderStatus, otpCode?: string): Promise<Order> => {
+  updateStatus: async (
+    id: string,
+    status: OrderStatus,
+    otpCode?: string,
+  ): Promise<Order> => {
     if (!id || !status) {
       throw new Error("[OrderService] ID y Status son requeridos");
     }
@@ -477,10 +474,22 @@ export const orderService = {
    */
   sendDeliveryOtpEmail: async (id: string): Promise<string> => {
     if (!id) throw new Error("ID de orden requerido");
-    const response = await api.post(`/orders/${encodeURIComponent(id)}/delivery-otp/email`);
-    const data = extractData<{ status: string; channel: string; message: string }>(response);
-    if (data?.status !== "accepted" || data.channel !== "EMAIL" || typeof data.message !== "string") {
-      throw new Error("No se pudo confirmar la aceptación del correo de entrega");
+    const response = await api.post(
+      `/orders/${encodeURIComponent(id)}/delivery-otp/email`,
+    );
+    const data = extractData<{
+      status: string;
+      channel: string;
+      message: string;
+    }>(response);
+    if (
+      data?.status !== "accepted" ||
+      data.channel !== "EMAIL" ||
+      typeof data.message !== "string"
+    ) {
+      throw new Error(
+        "No se pudo confirmar la aceptación del correo de entrega",
+      );
     }
     return data.message;
   },

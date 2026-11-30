@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 143. Este registro distingue implementación local,
+Actualizado con la entrega 144. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -434,3 +434,19 @@ alcance, total y filtros. No se conserva una instantánea entre peticiones.
 Se mantienen pendientes capacidad con carga representativa, aceptación manual
 y condiciones externas de producción. Sin migraciones, índices o despliegue
 de aplicación en esta entrega. Ver ENTREGA_143.md.
+
+
+## Entrega 144: revisión de creación y resultados inciertos
+
+El formulario de creación incorpora confirmación con precios exactos, bloqueo
+inmediato de doble envío y retirada de respuestas tardías tras cambiar sesión
+o abandonar la pantalla. Conserva un recordatorio mínimo por cuenta y pestaña
+antes de enviar; ante resultado incierto exige revisión sin reenvío automático.
+El éxito confirmado muestra ID y precio, con navegación explícita. Los errores
+se muestran en modal sin detalles internos. Se mantienen Gerente/Superadmin/
+Operador y el formulario colorido. Sin cambios del backend ni migraciones.
+
+El recordatorio local no es un comprobante del servidor ni idempotencia entre
+pestañas o clientes. Sigue pendiente diseñar y probar un comprobante de creación
+por actor/clave/huella, recuperación autorizada y concurrencia, conservando la
+compatibilidad de clientes anteriores. Ver ENTREGA_144.md.
