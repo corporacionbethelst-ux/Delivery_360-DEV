@@ -55,7 +55,9 @@ consulta permanecen bloqueados mientras se confirma una operación de negocio.
 Las pruebas cubren paginación posterior a 1.000 filas, búsqueda literal,
 combinación de filtros, límite exacto de exportación y rechazo del exceso en
 PostgreSQL desechable; contratos HTTP, sesión, errores, CSV y recorridos Chromium
-con controles móviles de 320/390 px. CI ejecuta primero los contratos y consultas
+con controles móviles de 320/390 px. La geometría verifica también texto e
+iconos dentro del botón, incluidos los controles deshabilitados, para detectar
+rótulos que sobresalen aunque su caja permanezca dentro de la pantalla. CI ejecuta primero los contratos y consultas
 PostgreSQL de este bloque, además de la suite completa y los recorridos existentes.
 La publicación exige revisar el resultado y los artefactos de la fuente exacta.
 

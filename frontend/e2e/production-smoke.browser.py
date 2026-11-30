@@ -43,6 +43,18 @@ def main():
             <select aria-label="Repartidor asignado"><option>Todos</option></select></main>
         """)
         assert_order_controls(geometry)
+        label = geometry.get_by_role("button", name="Exportar consulta", exact=True)
+        label.evaluate("el => {el.style.whiteSpace='nowrap';el.style.fontSize='24px'}")
+        try:
+            assert_order_controls(geometry)
+        except AssertionError:
+            checks.append(
+                "control_guard_rejects_text_overflow_inside_valid_button_bounds"
+            )
+        else:
+            raise AssertionError("Overflowing button text was incorrectly accepted")
+        label.evaluate("el => {el.style.whiteSpace='';el.style.fontSize=''}")
+        assert_order_controls(geometry)
         geometry.get_by_role("group").evaluate(
             "el => {el.style.display='flex';el.style.width='900px';el.querySelectorAll('button').forEach(b=>b.style.flexShrink='0');el.lastElementChild.style.marginLeft='100px'}"
         )

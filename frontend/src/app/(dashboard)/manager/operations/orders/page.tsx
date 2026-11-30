@@ -673,36 +673,38 @@ function SessionOrdersPage() {
               variant="outline"
               onClick={handleRefresh}
               disabled={loading || read.exporting || read.dirty || mutationBusy}
-              className="h-11 gap-2"
+              className="min-h-11 h-auto min-w-0 gap-2 whitespace-normal px-2 py-2"
             >
               <RefreshCw
-                className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
+                className={`w-4 h-4 shrink-0 ${loading ? "animate-spin" : ""}`}
               />
-              Actualizar
+              <span className="min-w-0 break-words">Actualizar</span>
             </Button>
 
             <Button
               variant="outline"
               onClick={() => void read.exportRows("complete")}
               disabled={read.blocked || total === 0}
-              className="h-11"
+              className="min-h-11 h-auto min-w-0 gap-2 whitespace-normal px-2 py-2"
             >
-              <Download className="w-4 h-4 mr-2" /> Exportar consulta
+              <Download className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 break-words">Exportar consulta</span>
             </Button>
             <Button
               variant="outline"
-              className="h-11"
+              className="min-h-11 h-auto min-w-0 gap-2 whitespace-normal px-2 py-2"
               disabled={read.blocked || orders.length === 0}
               onClick={() => void read.exportRows("page")}
             >
-              <Download className="w-4 h-4 mr-2" />
-              Exportar página
+              <Download className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 break-words">Exportar página</span>
             </Button>
             <Button
               onClick={() => router.push("/manager/operations/orders/new")}
-              className="h-11 bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200"
+              className="min-h-11 h-auto min-w-0 gap-2 whitespace-normal px-2 py-2 bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-200"
             >
-              <Plus className="w-4 h-4 mr-2" /> Nueva Orden
+              <Plus className="w-4 h-4 shrink-0" />
+              <span className="min-w-0 break-words">Nueva Orden</span>
             </Button>
           </div>
         </div>
