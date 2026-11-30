@@ -312,8 +312,10 @@ def main():
                     "document.querySelector('aside').getBoundingClientRect().right<=1"
                 )
                 nav = page.get_by_role(
-                    "navigation", name="Páginas de órdenes en la consulta", exact=True
+                    "navigation", name="Páginas de órdenes", exact=True
                 )
+                expect(nav).to_be_visible()
+                expect(nav.locator("button,select")).to_have_count(5)
                 for control in nav.locator("button,select").all():
                     control.evaluate(
                         "e=>e.scrollIntoView({block:'center',behavior:'instant'})"
