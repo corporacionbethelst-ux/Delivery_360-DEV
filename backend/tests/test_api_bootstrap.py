@@ -84,8 +84,21 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    order_page_delta = json.loads(
+        (Path(__file__).parent / "fixtures/order_catalog_page_delta.json").read_text()
+    )
+    assert schema["paths"].pop(order_page_delta["path"]) == order_page_delta["openapi"]
+    for name, expected in order_page_delta["schemas"].items():
+        assert schema["components"]["schemas"].pop(name) == expected
+    parameters = schema["paths"]["/api/v1/orders"]["get"]["parameters"]
+    assert parameters == order_page_delta["legacy_parameters"]["after"]
+    schema["paths"]["/api/v1/orders"]["get"]["parameters"] = deepcopy(
+        order_page_delta["legacy_parameters"]["before"]
+    )
     shift_delta = json.loads(
-        (Path(__file__).parent / "fixtures/shift_creation_recovery_delta.json").read_text()
+        (
+            Path(__file__).parent / "fixtures/shift_creation_recovery_delta.json"
+        ).read_text()
     )
     for path, expected in shift_delta["paths"].items():
         assert schema["paths"].pop(path) == expected
@@ -282,6 +295,19 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    # Pin the complete additive contract before comparing historical surfaces.
+    order_page_delta = json.loads(
+        (Path(__file__).parent / "fixtures/order_catalog_page_delta.json").read_text()
+    )
+    added = [r for r in current["routes"] if r["path"] == order_page_delta["path"]]
+    assert added == [order_page_delta["route"]]
+    paths = [r["path"] for r in current["routes"]]
+    assert paths.index(order_page_delta["path"]) < paths.index(
+        "/api/v1/orders/{order_id}"
+    )
+    for key, expected in order_page_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    current["routes"] = [r for r in current["routes"] if r not in added]
     # Delivery 138 aligns this read with the existing staff delivery readers.
     # Review exactly one role addition; preserve every historical schema/hash.
     historical = json.loads(EXPECTED.read_text())
@@ -314,10 +340,15 @@ def surface_before_currency(application):
     actual["dependency_contract"] = previous["dependency_contract"]
     for key in restored:
         expected = historical["dependencies"][key]
-        assert key not in current["dependencies"] or current["dependencies"][key] == expected
+        assert (
+            key not in current["dependencies"]
+            or current["dependencies"][key] == expected
+        )
         current["dependencies"][key] = expected
     shift_delta = json.loads(
-        (Path(__file__).parent / "fixtures/shift_creation_recovery_delta.json").read_text()
+        (
+            Path(__file__).parent / "fixtures/shift_creation_recovery_delta.json"
+        ).read_text()
     )
     added = [row for row in current["routes"] if row["path"] in shift_delta["paths"]]
     assert added == shift_delta["routes"]

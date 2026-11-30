@@ -1,0 +1,213 @@
+"""Actual PostgreSQL: stable order ties, coherent count/rows, prices and scope."""
+
+from datetime import datetime
+from uuid import UUID, uuid4
+import pytest
+from sqlalchemy import select, update, func, insert
+from tests.test_delivery_financial_postgresql import payment_db  # noqa: F401
+from app.core.security import create_access_token
+from app.models.order import Order, OrderStatus
+from app.models.delivery import Delivery
+from app.models.financial import Financial
+from app.models.rider import Rider, RiderStatus
+from app.models.user import User, UserRole
+from app.services import order_pricing
+
+
+@pytest.fixture
+async def catalog(payment_db):
+    client, sessions, ids = payment_db
+    async with sessions() as db:
+        for i in range(1, 26):
+            order = Order(
+                id=UUID(int=i),
+                customer_name="Catalog " + str(i),
+                customer_phone="123",
+                pickup_address="A",
+                delivery_address="B",
+                status=OrderStatus.PENDIENTE if i % 2 else OrderStatus.ASIGNADO,
+                assigned_rider_id=None if i % 2 else ids["rider"],
+                created_at=datetime(2026, 11, 1),
+            )
+            if i == 1:
+                order_pricing.apply(
+                    order,
+                    order_pricing.calculate(
+                        [{"quantity": "3", "unit_price": "0.10"}], None, "0.01", None
+                    ),
+                )
+            db.add(order)
+        await db.flush()
+        # Keep the existing linked row last regardless of its UUID.
+        await db.execute(
+            update(Order).where(Order.id == ids["order"]).values(created_at=None)
+        )
+        await db.commit()
+    return client, sessions, ids
+
+
+def get(client, ids, params=None, actor="staff", legacy=False):
+    return client.get(
+        "/api/v1/orders" + ("" if legacy else "/page"),
+        params=params or {},
+        headers={"Authorization": "Bearer " + create_access_token(ids[actor])},
+    )
+
+
+async def test_tied_pages_null_dates_and_out_of_range_preserve_count(catalog):
+    client, _, ids = catalog
+    a = get(client, ids, {"limit": 20}).json()
+    b = get(client, ids, {"limit": 20, "offset": 20}).json()
+    assert (
+        a["total"] == b["total"] == 26
+        and len(a["items"]) == 20
+        and len(b["items"]) == 6
+    )
+    sequence = [r["id"] for r in a["items"] + b["items"]]
+    assert sequence == [str(UUID(int=i)) for i in range(25, 0, -1)] + [
+        str(ids["order"])
+    ]
+    assert get(client, ids, {"limit": 20}).json() == a
+    assert get(client, ids, {"offset": 100}).json() == dict(
+        items=[], total=26, limit=20, offset=100
+    )
+    empty = get(client, ids, {"status": "CANCELADO"}).json()
+    assert empty == dict(items=[], total=0, limit=20, offset=0)
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"unassigned": "true"},
+        {"unassigned": "false"},
+        {"status": "ASIGNADO"},
+        {"status": "PENDIENTE", "unassigned": "true"},
+        {"status": "EN_RUTA"},
+        {"status": "CANCELADO"},
+    ],
+)
+async def test_count_and_rows_share_all_filters(catalog, params):
+    client, _, ids = catalog
+    response = get(client, ids, {**params, "limit": 200})
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == len(data["items"])
+    for row in data["items"]:
+        if "status" in params:
+            assert row["status"] == params["status"]
+        if "unassigned" in params:
+            assert (row["assigned_rider_id"] is None) == (
+                params["unassigned"] == "true"
+            )
+    if params.get("unassigned") == "true":
+        assert data["total"] == 13
+    if params.get("unassigned") == "false":
+        assert data["total"] == 13
+
+
+async def test_price_and_linked_delivery_are_not_reconstructed(catalog):
+    client, sessions, ids = catalog
+    data = get(client, ids, {"limit": 200}).json()
+    rows = {r["id"]: r for r in data["items"]}
+    price = rows[str(UUID(int=1))]["pricing"]
+    assert (
+        price["total"] == "0.31"
+        and price["subtotal"] == "0.30"
+        and price["delivery_fee"] == "0.01"
+        and price["revision"] == 1
+    )
+    assert rows[str(UUID(int=2))]["pricing"] is None
+    linked = rows[str(ids["order"])]
+    assert (
+        linked["delivery"]["id"] == str(ids["delivery"])
+        and linked["delivery"]["order_id"] == linked["id"]
+    )
+    assert linked["assigned_rider"]["id"] == str(ids["rider"])
+    async with sessions() as db:
+        assert await db.scalar(select(func.count()).select_from(Financial)) == 1
+        assert await db.scalar(select(func.count()).select_from(Delivery)) == 1
+
+
+async def test_rider_filter_keeps_contradictory_delivery_evidence(catalog):
+    client, sessions, ids = catalog
+    async with sessions() as db:
+        other_user = User(
+            email="other@order-page.test",
+            hashed_password="unused",
+            first_name="Other",
+            last_name="Rider",
+            role=UserRole.REPARTIDOR,
+            is_active=True,
+        )
+        db.add(other_user)
+        await db.flush()
+        other_rider = Rider(user_id=other_user.id, status=RiderStatus.ACTIVO)
+        db.add(other_rider)
+        await db.flush()
+        other_id = other_rider.id
+        await db.execute(
+            update(Delivery)
+            .where(Delivery.id == ids["delivery"])
+            .values(rider_id=other_id)
+        )
+        await db.commit()
+    data = get(client, ids, {"rider_id": str(ids["rider"]), "limit": 200}).json()
+    assert data["total"] == 13 and all(
+        r["assigned_rider_id"] == str(ids["rider"]) for r in data["items"]
+    )
+    linked = next(r for r in data["items"] if r["id"] == str(ids["order"]))
+    assert linked["delivery"]["rider_id"] == str(other_id) and linked[
+        "assigned_rider_id"
+    ] == str(ids["rider"])
+    assert get(client, ids, {"rider_id": str(other_id)}).json()["total"] == 0
+    assert get(client, ids, {"rider_id": str(uuid4())}).json()["total"] == 0
+
+
+async def test_legacy_list_has_same_stable_order_and_owner_scope(catalog):
+    client, _, ids = catalog
+    page = get(client, ids, {"limit": 200}).json()["items"]
+    legacy = get(client, ids, {"limit": 200}, legacy=True)
+    assert legacy.status_code == 200 and legacy.json() == page
+    own = get(client, ids, {"limit": 200}, actor="owner", legacy=True)
+    assert (
+        own.status_code == 200
+        and len(own.json()) == 13
+        and all(r["assigned_rider_id"] == str(ids["rider"]) for r in own.json())
+    )
+    assert get(client, ids, actor="owner").status_code == 403
+
+
+async def test_server_page_can_reach_beyond_the_legacy_client_cap(catalog):
+    client, sessions, ids = catalog
+    async with sessions() as db:
+        await db.execute(
+            insert(Order),
+            [
+                dict(
+                    id=UUID(int=i),
+                    customer_name="Large catalog",
+                    customer_phone="123",
+                    pickup_address="A",
+                    delivery_address="B",
+                    status=OrderStatus.PENDIENTE,
+                    created_at=datetime(2026, 11, 2),
+                )
+                for i in range(1000, 2001)
+            ],
+        )
+        await db.commit()
+    response = get(client, ids, {"limit": 200, "offset": 1000})
+    assert response.status_code == 200
+    data = response.json()
+    assert (
+        data["total"] == 1027
+        and len(data["items"]) == 27
+        and data["offset"] == 1000
+        and data["limit"] == 200
+    )
+    assert data["items"][0]["id"] == str(UUID(int=1000)) and data["items"][-1][
+        "id"
+    ] == str(ids["order"])
+    assert get(client, ids, {"offset": 1027}).json() == dict(
+        items=[], total=1027, limit=20, offset=1027
+    )

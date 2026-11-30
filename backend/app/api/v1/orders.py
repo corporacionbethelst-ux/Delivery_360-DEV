@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func
-from sqlalchemy.orm import joinedload
+from sqlalchemy import select, func, true
+from sqlalchemy.orm import joinedload, aliased
 from pydantic import BaseModel, Field
 from typing import Optional, List, Literal
 from datetime import datetime, timezone, timedelta
@@ -472,8 +472,8 @@ async def _ensure_rider_order_access(
 async def list_orders(
     status: Optional[str] = Query(None),
     rider_id: Optional[str] = Query(None),
-    limit: int = Query(50, le=200),
-    offset: int = Query(0),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0, le=2147483647),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -507,10 +507,77 @@ async def list_orders(
                 )
         q = q.where(Order.assigned_rider_id == rider_uuid)
 
-    q = q.order_by(Order.created_at.desc()).limit(limit).offset(offset)
+    q = (
+        q.order_by(Order.created_at.desc().nulls_last(), Order.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
     orders_result = await db.execute(q)
     orders: List[Order] = list(orders_result.scalars().all())
     return [_order_to_dict(o) for o in orders]
+
+
+@router.get("/page")
+async def order_catalog_page(
+    status: Optional[OrderStatus] = Query(None),
+    rider_id: Optional[uuid.UUID] = Query(None),
+    unassigned: Optional[bool] = Query(None),
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0, le=2147483647),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(
+        require_role(UserRole.SUPERADMIN, UserRole.GERENTE, UserRole.OPERADOR)
+    ),
+):
+    """Bounded order rows and count from one statement; no cross-page snapshot."""
+    if unassigned is True and rider_id is not None:
+        raise HTTPException(
+            status_code=400, detail="Filtros de asignación incompatibles"
+        )
+    conditions = []
+    if status is not None:
+        conditions.append(Order.status == status)
+    if rider_id is not None:
+        conditions.append(Order.assigned_rider_id == rider_id)
+    if unassigned is not None:
+        conditions.append(
+            Order.assigned_rider_id.is_(None)
+            if unassigned
+            else Order.assigned_rider_id.isnot(None)
+        )
+    count = (
+        select(func.count().label("total"))
+        .select_from(Order)
+        .where(*conditions)
+        .cte("order_catalog_count")
+    )
+    page = (
+        select(Order)
+        .where(*conditions)
+        .order_by(Order.created_at.desc().nulls_last(), Order.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .cte("order_catalog_rows")
+    )
+    row = aliased(Order, page)
+    statement = (
+        select(count.c.total, row)
+        .select_from(count)
+        .outerjoin(row, true())
+        .options(
+            joinedload(row.assigned_rider).joinedload(Rider.user),
+            joinedload(row.delivery),
+        )
+        .order_by(row.created_at.desc().nulls_last(), row.id.desc())
+    )
+    result = await db.execute(statement)
+    rows = result.all()
+    return {
+        "items": [_order_to_dict(order) for _, order in rows if order is not None],
+        "total": int(rows[0][0]),
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 @router.post("", status_code=201)

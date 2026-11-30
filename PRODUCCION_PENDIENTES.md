@@ -1,6 +1,6 @@
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 141. Este registro distingue implementación local,
+Actualizado con la entrega 142. Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo
@@ -410,3 +410,13 @@ Conserva revisión de asignaciones contradictorias y mutaciones, backend sin cam
 y sin migración. El esquema CSV cambia y sus consumidores deben revisarlo.
 Amplía pruebas sintéticas y el recorrido real de lectura con 25 tablas protegidas;
 continúan requisitos externos y operativos. Ver ENTREGA_141.md.
+
+La entrega 142 incorpora GET /orders/page para GER/SUP/OP con total y filas de
+una sola sentencia, filtros y orden determinista con nulos al final, conservando
+precios y referencias. La lectura anterior también estabiliza empates y rechaza
+parámetros fuera de rango; no cambia ámbitos de acceso existentes. Añade cliente
+validado, pruebas PostgreSQL (incluido offset1000 sobre1027órdenes) y lecturas
+reales de ambos roles sin escrituras. No fija snapshot entre páginas ni cambia
+aún la pantalla/CSV141; sigue pendiente migrar la interfaz y definir exportación
+completa coherente para consultas mayores. Sin migraciones ni índices nuevos.
+Capacidad y demás condiciones externas/operativas permanecen. Ver ENTREGA_142.md.
