@@ -277,7 +277,10 @@ async def test_failed_initial_assignment_does_not_consume_key_or_leave_order(
     response = client.post(
         path, headers=headers, json=payload(rider_id=str(ids["rider"]))
     )
-    assert response.status_code == 409, response.text
+    assert response.status_code == 400, response.text
+    assert response.json() == {
+        "detail": "Repartidor no disponible o documentación pendiente"
+    }
     async with sessions() as db:
         assert await db.scalar(select(func.count()).select_from(Order)) == 1
         assert await db.scalar(select(func.count()).select_from(OrderCreation)) == 0
