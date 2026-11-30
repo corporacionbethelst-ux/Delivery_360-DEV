@@ -14,6 +14,7 @@ from app.api.v1.orders import OrderCreate, _insert_order
 from app.core.security import create_access_token
 from app.models.order import Order, OrderStatus
 from app.models.order_creation import OrderCreation
+from app.models.rider_document import RiderDocument
 from app.models.user import User, UserRole
 from app.services import order_creation, order_pricing
 from tests.test_delivery_financial_postgresql import payment_db  # noqa: F401
@@ -48,6 +49,9 @@ async def pg_creation(payment_db):
             with Operations.context(MigrationContext.configure(sync)):
                 migration().upgrade()
 
+        await connection.run_sync(
+            lambda c: RiderDocument.__table__.create(c, checkfirst=True)
+        )
         await connection.run_sync(apply)
         other = User(
             email="other-order-receipt@example.test",
