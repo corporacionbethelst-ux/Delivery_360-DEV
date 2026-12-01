@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, true, or_, cast, String
 from sqlalchemy.orm import joinedload, aliased
@@ -29,7 +29,8 @@ from app.core.operation_permissions import (
     ensure_rider_resource_access,
 )
 from app.models.order import Order, OrderStatus, OrderPriority
-from app.services import order_pricing
+from app.schemas.order_creation import OrderCreationReceipt
+from app.services import order_pricing, order_creation
 from app.services.order_pricing import MoneyInput
 from app.models.rider import Rider, RiderStatus, utc_now_naive
 from app.models.user import User, UserRole
@@ -689,6 +690,72 @@ async def create_order(
         require_role(UserRole.SUPERADMIN, UserRole.GERENTE, UserRole.OPERADOR)
     ),
 ):
+    order = await _insert_order(body, db, current_user)
+    await db.commit()
+    return await _created_order_response(db, order.id)
+
+
+@router.post(
+    "/creation-requests/{request_key}",
+    status_code=201,
+    response_model=OrderCreationReceipt,
+)
+async def create_order_with_receipt(
+    request_key: uuid.UUID,
+    body: OrderCreate,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(
+        require_role(UserRole.SUPERADMIN, UserRole.GERENTE, UserRole.OPERADOR)
+    ),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    price = order_pricing.calculate(
+        body.items or [],
+        body.subtotal,
+        body.delivery_fee,
+        body.total,
+        body.declared_value if "declared_value" in body.model_fields_set else None,
+    )
+    digest = order_creation.creation_digest(body.model_dump(mode="json"), price)
+    actor_id, version = current_user.id, current_user.token_version
+    try:
+        result = await order_creation.create_receipted_order(
+            db,
+            actor_id,
+            version,
+            request_key,
+            digest,
+            lambda: _insert_order(body, db, current_user),
+        )
+        validated = OrderCreationReceipt.model_validate(result)
+        await db.commit()
+        return validated
+    except BaseException as exc:
+        await db.rollback()
+        if isinstance(exc, HTTPException):
+            exc.headers = {**(exc.headers or {}), "Cache-Control": "private, no-store"}
+        raise
+
+
+@router.get("/creation-requests/{request_key}", response_model=OrderCreationReceipt)
+async def get_order_creation_receipt(
+    request_key: uuid.UUID,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(
+        require_role(UserRole.SUPERADMIN, UserRole.GERENTE, UserRole.OPERADOR)
+    ),
+):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await order_creation.read_receipt(
+        db, current_user.id, current_user.token_version, request_key
+    )
+
+
+async def _insert_order(
+    body: OrderCreate, db: AsyncSession, current_user: User
+) -> Order:
     now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
     order_items = body.items or []
     price = order_pricing.calculate(
@@ -755,14 +822,17 @@ async def create_order(
             source="create_order",
         )
 
-    await db.commit()
+    return order
+
+
+async def _created_order_response(db: AsyncSession, order_id: uuid.UUID) -> dict:
     refreshed = await db.execute(
         select(Order)
         .options(
             joinedload(Order.assigned_rider).joinedload(Rider.user),
             joinedload(Order.delivery),
         )
-        .where(Order.id == order.id)
+        .where(Order.id == order_id)
     )
     return _order_to_dict(refreshed.scalar_one())
 

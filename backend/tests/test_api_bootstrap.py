@@ -84,6 +84,15 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    creation_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/order_creation_receipt_delta.json"
+        ).read_text()
+    )
+    for path, expected in creation_delta["paths"].items():
+        assert schema["paths"].pop(path) == expected
+    for name, expected in creation_delta["schemas"].items():
+        assert schema["components"]["schemas"].pop(name) == expected
     export_delta = json.loads(
         (Path(__file__).parent / "fixtures/order_catalog_export_delta.json").read_text()
     )
@@ -303,6 +312,18 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    creation_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/order_creation_receipt_delta.json"
+        ).read_text()
+    )
+    added_creation = [
+        r for r in current["routes"] if r["path"] in creation_delta["paths"]
+    ]
+    assert added_creation == creation_delta["routes"]
+    for key, expected in creation_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    current["routes"] = [r for r in current["routes"] if r not in added_creation]
     export_delta = json.loads(
         (Path(__file__).parent / "fixtures/order_catalog_export_delta.json").read_text()
     )

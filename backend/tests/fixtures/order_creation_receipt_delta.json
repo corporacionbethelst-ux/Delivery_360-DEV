@@ -1,0 +1,300 @@
+{
+  "paths": {
+    "/api/v1/orders/creation-requests/{request_key}": {
+      "post": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Create Order With Receipt",
+        "operationId": "create_order_with_receipt_api_v1_orders_creation_requests__request_key__post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrderCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderCreationReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Orders"
+        ],
+        "summary": "Get Order Creation Receipt",
+        "operationId": "get_order_creation_receipt_api_v1_orders_creation_requests__request_key__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderCreationReceipt"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "OrderCreationPrice": {
+      "properties": {
+        "version": {
+          "type": "integer",
+          "enum": [
+            1
+          ],
+          "const": 1,
+          "title": "Version"
+        },
+        "revision": {
+          "type": "integer",
+          "enum": [
+            1
+          ],
+          "const": 1,
+          "title": "Revision"
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "USD"
+          ],
+          "const": "USD",
+          "title": "Currency"
+        },
+        "subtotal": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,7})\\.[0-9]{2}$",
+          "title": "Subtotal"
+        },
+        "delivery_fee": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,7})\\.[0-9]{2}$",
+          "title": "Delivery Fee"
+        },
+        "total": {
+          "type": "string",
+          "pattern": "^(?:0|[1-9][0-9]{0,7})\\.[0-9]{2}$",
+          "title": "Total"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "revision",
+        "currency",
+        "subtotal",
+        "delivery_fee",
+        "total"
+      ],
+      "title": "OrderCreationPrice"
+    },
+    "OrderCreationReceipt": {
+      "properties": {
+        "version": {
+          "type": "integer",
+          "enum": [
+            1
+          ],
+          "const": 1,
+          "title": "Version"
+        },
+        "request_key": {
+          "type": "string",
+          "format": "uuid",
+          "title": "Request Key"
+        },
+        "actor_id": {
+          "type": "string",
+          "format": "uuid",
+          "title": "Actor Id"
+        },
+        "order_id": {
+          "type": "string",
+          "format": "uuid",
+          "title": "Order Id"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Created At"
+        },
+        "pricing": {
+          "$ref": "#/components/schemas/OrderCreationPrice"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "version",
+        "request_key",
+        "actor_id",
+        "order_id",
+        "created_at",
+        "pricing"
+      ],
+      "title": "OrderCreationReceipt"
+    }
+  },
+  "routes": [
+    {
+      "path": "/api/v1/orders/creation-requests/{request_key}",
+      "name": "create_order_with_receipt",
+      "route_class": "APIRoute",
+      "methods": [
+        "POST"
+      ],
+      "dependency_contract": "a4bef190c22343b7c230d7f1c4405525beef22df3e92390a3e87e608c7e2b408",
+      "status_code": 201,
+      "tags": [
+        "Orders"
+      ],
+      "include_in_schema": true
+    },
+    {
+      "path": "/api/v1/orders/creation-requests/{request_key}",
+      "name": "get_order_creation_receipt",
+      "route_class": "APIRoute",
+      "methods": [
+        "GET"
+      ],
+      "dependency_contract": "77eed4b0e39fe78d2433db0df134a22de70fe8f7ba7b258365c18dcbfcfbd017",
+      "status_code": null,
+      "tags": [
+        "Orders"
+      ],
+      "include_in_schema": true
+    }
+  ],
+  "dependencies": {
+    "117721aeae3503d7d79aa0fba62d9a78a00fe5ada27199b64b8a5cfbdce4a2be": {
+      "call": "app.api.v1.auth.require_role.<locals>.checker",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "roles": [
+        "SUPERADMIN",
+        "GERENTE",
+        "OPERADOR"
+      ],
+      "dependencies": [
+        "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66"
+      ]
+    },
+    "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66": {
+      "call": "app.api.v1.auth.get_current_user",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e",
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9"
+      ]
+    },
+    "77eed4b0e39fe78d2433db0df134a22de70fe8f7ba7b258365c18dcbfcfbd017": {
+      "call": "app.api.v1.orders.get_order_creation_receipt",
+      "name": null,
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "117721aeae3503d7d79aa0fba62d9a78a00fe5ada27199b64b8a5cfbdce4a2be"
+      ]
+    },
+    "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e": {
+      "call": "fastapi.security.oauth2.OAuth2PasswordBearer",
+      "name": "token",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    },
+    "a4bef190c22343b7c230d7f1c4405525beef22df3e92390a3e87e608c7e2b408": {
+      "call": "app.api.v1.orders.create_order_with_receipt",
+      "name": null,
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "117721aeae3503d7d79aa0fba62d9a78a00fe5ada27199b64b8a5cfbdce4a2be"
+      ]
+    },
+    "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9": {
+      "call": "app.core.database.get_db",
+      "name": "db",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    }
+  }
+}
