@@ -46,7 +46,7 @@ class BenchmarkTests(unittest.TestCase):
         tool.source_sql.return_value = marker
         tool.source_tables.return_value = {
             name: {"rows": 1, "sha256": "digest"}
-            for name in bench.recovery.FINANCIAL_TABLES
+            for name in bench.OPERATIONAL_TABLES
         }
         return tool
 
@@ -211,11 +211,12 @@ class BenchmarkTests(unittest.TestCase):
         )
         self.assertIsNone(bench.summarize(samples[-1:], 2)["successful_latency_ms"])
 
-    def exercise(self, *, mutation=False, errors=False):
+    def exercise(self, *, mutation=False, errors=False, profile="baseline", max_p95_ms=None,
+                 mutation_table="orders"):
         tool = self.tool()
         before = tool.source_tables.return_value
         if mutation:
-            after = {**before, "orders": {"rows": 2, "sha256": "changed"}}
+            after = {**before, mutation_table: {"rows": 2, "sha256": "changed"}}
             tool.source_tables.side_effect = [before, after]
         active = peak = 0
         lock = threading.Lock()
@@ -257,7 +258,7 @@ class BenchmarkTests(unittest.TestCase):
             with patch.object(bench.local_test, "ACCOUNTS", account), patch.object(
                 bench, "Client", return_value=client
             ):
-                result = bench.run(tool)
+                result = bench.run(tool, profile=profile, max_p95_ms=max_p95_ms)
         return result, client, peak
 
     def test_real_thread_pool_is_bounded_and_report_has_no_credentials(self):
@@ -282,6 +283,98 @@ class BenchmarkTests(unittest.TestCase):
         self.assertTrue(result["protected_data_unchanged"])
         self.assertEqual(client.sample.call_count, 24)
         self.assertEqual(sum(stage["failed"] for stage in result["stages"]), 24)
+
+    def test_operational_profile_uses_current_pages_and_protects_receipts(self):
+        result, client, _ = self.exercise(profile="operational-pages")
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["version"], 2)
+        self.assertEqual(set(c.args[0] for c in client.sample.call_args_list),
+                         {"order_page", "delivery_page", "zones"})
+        self.assertEqual(len(result["protected_tables"]), 26)
+        self.assertIn("order_creation_receipts", result["protected_tables"])
+        self.assertFalse(result["workload"]["representative_production_data"])
+        self.assertIsNone(result["latency_objective"]["max_p95_ms"])
+
+    def test_unknown_profile_and_unbounded_latency_objectives_fail_before_docker(self):
+        for options in ({"profile": "https://other"}, {"profile": []},
+                        *({"max_p95_ms": value} for value in [True, 0, 60001, 1.5, "5"])):
+            tool = self.tool()
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                bench.run(tool, **options)
+            tool.run.assert_not_called()
+
+    def test_missing_operational_table_is_rejected(self):
+        for table in ["shifts", "order_creation_receipts", "notification_preferences"]:
+            tool = self.tool()
+            del tool.source_tables.return_value[table]
+            with self.subTest(table=table), self.assertRaises(ValueError):
+                bench.snapshot(tool, "operational-pages")
+
+    def test_invalid_cli_options_fail_before_docker_and_request_window(self):
+        for option in [["--samples", "25"], ["--workers", "5"], ["--max-p95-ms", "0"]]:
+            with patch("sys.argv", ["benchmark", "--output", "/tmp/unused.json",
+                                    "--wait-request-window", *option]), patch.object(
+                bench.recovery, "Recovery"
+            ) as tool, patch.object(bench.time, "sleep") as sleep:
+                with self.assertRaises(ValueError):
+                    bench.main()
+                tool.assert_not_called()
+                sleep.assert_not_called()
+
+    def test_operational_receipt_mutation_fails_despite_successful_reads(self):
+        result, _, _ = self.exercise(mutation=True, profile="operational-pages",
+                                     mutation_table="order_creation_receipts")
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["protected_data_unchanged"])
+        self.assertEqual(sum(s["failed"] for s in result["stages"]), 0)
+
+    def test_p95_objective_is_per_endpoint_and_stage_and_boundary_is_inclusive(self):
+        result, _, _ = self.exercise(profile="operational-pages", max_p95_ms=4)
+        self.assertFalse(result["passed"])
+        self.assertTrue(result["protected_data_unchanged"])
+        self.assertEqual(len(result["latency_objective"]["violations"]), 6)
+        result, _, _ = self.exercise(profile="operational-pages", max_p95_ms=5)
+        self.assertTrue(result["passed"])
+        self.assertEqual(result["latency_objective"]["violations"], [])
+
+    def test_all_failed_samples_do_not_pass_an_optional_latency_objective(self):
+        result, _, _ = self.exercise(errors=True, max_p95_ms=60000)
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["latency_objective"]["violations"], [])
+
+    def test_page_metadata_identities_and_empty_pages_are_checked(self):
+        oid, did = "a" * 8 + "-aaaa-aaaa-aaaa-" + "a" * 12, "b" * 8 + "-bbbb-bbbb-bbbb-" + "b" * 12
+        page = {"total": 1, "limit": 20, "offset": 0, "items": [{"id": oid}]}
+        self.assertTrue(bench.valid_page("order_page", page))
+        self.assertTrue(bench.valid_page("order_page", {**page, "total": 0, "items": []}))
+        self.assertTrue(bench.valid_page("delivery_page", {**page, "items": [{"id": did, "order_id": oid}]}))
+        for change in [{"total": True}, {"total": -1}, {"limit": True}, {"offset": 20},
+                       {"items": []}, {"items": [{"id": "private-client-name"}]},
+                       {"total": 2, "items": [{"id": oid}, {"id": oid.upper()}]}]:
+            with self.subTest(change=change):
+                self.assertFalse(bench.valid_page("order_page", {**page, **change}))
+        self.assertFalse(bench.valid_page("delivery_page", page))
+        # Delivery count and rows are separate SQL statements: no snapshot claim.
+        self.assertTrue(bench.valid_page("delivery_page", {**page, "items": []}))
+
+    def test_http_200_malformed_page_is_failure_without_persisting_business_data(self):
+        client = bench.Client(8088)
+        with patch.object(client, "request", return_value=(200, {"customer": "private-name"}, None)):
+            result = client.sample("order_page")
+        self.assertEqual(result["error"], "invalid_page")
+        self.assertEqual(result["status"], 200)
+        self.assertNotIn("private-name", json.dumps(result))
+
+    def test_operational_pages_use_only_allowlisted_get_without_request_body(self):
+        client, opener = bench.Client(8088), Mock()
+        opener.open.return_value = self.response(b'{"items":[],"total":0,"limit":20,"offset":0}')
+        with patch.object(bench, "build_opener", return_value=opener):
+            for name in ("order_page", "delivery_page"):
+                self.assertIsNone(client.sample(name)["error"])
+                request = opener.open.call_args.args[0]
+                self.assertEqual(request.get_method(), "GET")
+                self.assertIsNone(request.data)
+                self.assertEqual(request.full_url, "http://127.0.0.1:8088" + bench.PAGE_PATHS[name])
 
 
 if __name__ == "__main__":
