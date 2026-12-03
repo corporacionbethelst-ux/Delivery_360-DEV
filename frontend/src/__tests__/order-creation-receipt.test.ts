@@ -1,3 +1,6 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { useOrderCreation } from "@/hooks/useOrderCreation";
+import type { OrderCreateInput } from "@/services/order.service";
 import { api } from "@/lib/api";
 import { storeTokens, clearStoredTokens } from "@/lib/auth-session";
 import {
@@ -127,4 +130,51 @@ it("rejects a late receipt after credentials change", async () => {
   storeTokens({ access_token: "other146", refresh_token: "otherrefresh" });
   resolve(receipt());
   await expect(task).rejects.toThrow();
+});
+
+const body = {
+  customer_name: "private customer",
+  customer_phone: "123",
+  pickup_address: "A",
+  delivery_address: "B",
+  delivery_contact: "C",
+  items: [{ quantity: 3, unit_price: "0.10" }],
+  delivery_fee: "0.20",
+} as OrderCreateInput;
+it("does not send a creation invoked after its workspace unmounted", async () => {
+  const view = renderHook(() => useOrderCreation(owner));
+  await waitFor(() => expect(view.result.current.checking).toBe(false));
+  const retired = view.result.current.create;
+  view.unmount();
+  await act(async () => retired(body));
+  expect(api.post).not.toHaveBeenCalled();
+  expect(creationRaw(owner)).toBeNull();
+});
+it("does not submit an old proposal using newly changed credentials", async () => {
+  const view = renderHook(() => useOrderCreation(owner));
+  await waitFor(() => expect(view.result.current.checking).toBe(false));
+  const retired = view.result.current.create;
+  storeTokens({ access_token: "new-account", refresh_token: "new-refresh" });
+  await act(async () => retired(body));
+  expect(api.post).not.toHaveBeenCalled();
+  expect(creationRaw(owner)).toBeNull();
+});
+it("does not query an old account key after credentials changed", async () => {
+  const saved = saveReceiptedCreationIntent(owner);
+  const view = renderHook(() => useOrderCreation(owner));
+  await waitFor(() => expect(view.result.current.checking).toBe(false));
+  const retired = view.result.current.recover;
+  storeTokens({ access_token: "new-account", refresh_token: "new-refresh" });
+  await act(async () => retired());
+  expect(api.get).not.toHaveBeenCalled();
+  expect(creationRaw(owner)).toBe(saved.raw);
+});
+it("does not remove the previous account reminder from a retired session action", async () => {
+  const saved = saveReceiptedCreationIntent(owner);
+  const view = renderHook(() => useOrderCreation(owner));
+  await waitFor(() => expect(view.result.current.checking).toBe(false));
+  const retired = view.result.current.forget;
+  storeTokens({ access_token: "new-account", refresh_token: "new-refresh" });
+  expect(retired()).toBe(false);
+  expect(creationRaw(owner)).toBe(saved.raw);
 });

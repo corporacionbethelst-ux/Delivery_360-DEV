@@ -7,6 +7,7 @@ import {
   type OrderCreationReceipt,
 } from "@/services/order-creation.service";
 import { capturePrivateTask } from "@/lib/private-task";
+import { getCredentialGeneration } from "@/lib/auth-session";
 import {
   creationRaw,
   readCreationReview,
@@ -29,8 +30,13 @@ export function useOrderCreation(owner: string) {
   const alive = useRef(false),
     lock = useRef(false),
     pendingRef = useRef(pending),
-    ownerRef = useRef(owner);
+    ownerRef = useRef(owner),
+    mountedGeneration = useRef(getCredentialGeneration());
   ownerRef.current = owner;
+  const active = () =>
+    alive.current &&
+    ownerRef.current === owner &&
+    mountedGeneration.current === getCredentialGeneration();
   const update = useCallback((value: Pending) => {
     pendingRef.current = value;
     setPending(value);
@@ -66,6 +72,7 @@ export function useOrderCreation(owner: string) {
     checking || busy || !!created || pending.invalid || pending.raw !== null;
   async function perform(payload?: OrderCreateInput) {
     if (
+      !active() ||
       lock.current ||
       (payload
         ? blocked
@@ -79,10 +86,10 @@ export function useOrderCreation(owner: string) {
     lock.current = true;
     let task: ReturnType<typeof capturePrivateTask> | undefined;
     let attempted = false;
-    const current = () =>
-      alive.current && ownerRef.current === owner && !!task?.isCurrent();
+    const current = () => active() && !!task?.isCurrent();
     try {
       task = capturePrivateTask();
+      if (!active()) return;
       setBusy(true);
       setReading(!payload);
       setMessage(null);
@@ -113,12 +120,7 @@ export function useOrderCreation(owner: string) {
           : "Comprobante de creación recuperado sin reenviar.",
       );
     } catch {
-      if (
-        !alive.current ||
-        ownerRef.current !== owner ||
-        (task && !task.isCurrent())
-      )
-        return;
+      if (!active() || (task && !task.isCurrent())) return;
       inspect();
       setMessage(
         payload && !attempted
@@ -129,24 +131,22 @@ export function useOrderCreation(owner: string) {
       );
     } finally {
       lock.current = false;
-      if (
-        alive.current &&
-        ownerRef.current === owner &&
-        (!task || task.isCurrent())
-      ) {
+      if (active() && (!task || task.isCurrent())) {
         setBusy(false);
         setReading(false);
       }
     }
   }
   function forget() {
-    if (lock.current || busy || checking) return false;
+    if (!active() || lock.current || busy || checking) return false;
     try {
       capturePrivateTask().assertCurrent();
+      if (!active()) return false;
       clearCreationIntent(owner, pendingRef.current.raw);
       update(empty);
       return true;
     } catch {
+      if (!active()) return false;
       inspect();
       setMessage(
         "No se pudo cerrar el recordatorio. Revisa almacenamiento y sesión; no se enviará otra orden.",

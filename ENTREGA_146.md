@@ -17,7 +17,9 @@ creación. También se conserva ante GET404/401/403/409/5xx o fallo de red: una
 lectura sin comprobante no demuestra que la transacción haya fallado. La consulta
 es una acción explícita. No existen reenvíos automáticos ni navegación con timer.
 El bloqueo inmediato evita dobles eventos de submit; una respuesta tardía no
-puede confirmar otra cuenta, sesión o un recordatorio local reemplazado.
+puede confirmar otra cuenta, sesión o un recordatorio local reemplazado. También
+se bloquean acciones conservadas de una pantalla retirada: no pueden enviar,
+consultar ni cerrar el recordatorio usando credenciales posteriores.
 
 El éxito muestra ID e importes originales y permite abrir el detalle vigente.
 Los campos anteriores se ocultan para no presentarlos como datos actuales.
