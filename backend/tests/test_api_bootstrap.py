@@ -84,6 +84,13 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    owned_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/rider_order_catalog_page_delta.json"
+        ).read_text()
+    )
+    assert schema["paths"].pop(owned_delta["path"]) == owned_delta["openapi"]
+    assert owned_delta["schemas"] == {}
     creation_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/order_creation_receipt_delta.json"
@@ -312,6 +319,19 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    owned_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/rider_order_catalog_page_delta.json"
+        ).read_text()
+    )
+    owned = [row for row in current["routes"] if row["path"] == owned_delta["path"]]
+    assert owned == [owned_delta["route"]]
+    paths = [row["path"] for row in current["routes"]]
+    assert paths.index(owned_delta["path"]) < paths.index("/api/v1/orders/page")
+    assert paths.index(owned_delta["path"]) < paths.index("/api/v1/orders/{order_id}")
+    for key, expected in owned_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    current["routes"] = [row for row in current["routes"] if row not in owned]
     creation_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/order_creation_receipt_delta.json"
@@ -629,6 +649,29 @@ def historical_surface():
     )
     current["openapi_sha256"] = hashlib.sha256(canonical.encode()).hexdigest()
     return current
+
+
+def test_owned_order_catalog_addition_is_exact_and_owner_role_only():
+    delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/rider_order_catalog_page_delta.json"
+        ).read_text()
+    )
+    assert delta["path"] == "/api/v1/orders/my/page"
+    assert delta["route"]["methods"] == ["GET"]
+    assert set(delta["openapi"]) == {"get"}
+    assert [p["name"] for p in delta["openapi"]["get"]["parameters"]] == [
+        "status",
+        "search",
+        "limit",
+        "offset",
+    ]
+    assert [v["roles"] for v in delta["dependencies"].values() if "roles" in v] == [
+        ["REPARTIDOR"]
+    ]
+    # The additive route is checked exactly; the complete historical inventory
+    # and OpenAPI hash remain pinned, rather than accepting a new global snapshot.
+    assert surface_before_settings() == json.loads(EXPECTED.read_text())
 
 
 def test_delivery_catalog_preserves_every_previous_route_dependency_and_schema():

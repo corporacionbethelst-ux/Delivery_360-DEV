@@ -83,6 +83,13 @@ jobs:
           cd backend
           mypy app --ignore-missing-imports
 
+      - name: Verify exact additive API contracts before the full suite
+        id: api-surface-preflight
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' }}
+        run: |
+          cd backend
+          pytest tests/test_api_bootstrap.py -q -k 'not missing_required_api and not initialization_failure and not invalid_required_router'
+
       - name: Verify PostgreSQL order reads and complete exports
         id: order-read-preflight
         if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' }}
@@ -112,7 +119,7 @@ jobs:
           ENVIRONMENT: testing
 
       - name: Run tests
-        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' }}
         run: |
           cd backend
           pytest tests/ -v --cov=app --cov-report=xml --cov-report=html
