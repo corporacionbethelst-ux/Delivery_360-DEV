@@ -65,6 +65,7 @@ def main():
     out = Path(args.artifacts_dir)
     out.mkdir(parents=True, exist_ok=True)
     checks, errors, writes, readonly_posts, reads = [], [], [], [], []
+    catalog_price_proofs = []
 
     def passed(message):
         checks.append(message)
@@ -177,14 +178,24 @@ def main():
                 and isinstance(price["total"], str)
             )
             total = label(price["total"])
+            page_reads_before = reads.count("orders/page")
             page.goto(base + "/operator/orders", wait_until="domcontentloaded")
-            search = page.get_by_placeholder("Buscar por ID o cliente...")
+            search = page.get_by_label("Búsqueda en el servidor", exact=True)
             expect(search).to_be_visible(timeout=30000)
-            search.fill(source["external_id"])
-            row = page.get_by_role("row").filter(has_text=source["external_id"])
+            search.fill(order_id)
+            page.get_by_role("button", name="Consultar filtros", exact=True).click()
+            scope = page.get_by_role("region", name="Consulta confirmada", exact=True)
+            expect(scope).to_contain_text("Búsqueda consultada: " + order_id)
+            reference = source.get("external_id") or order_id[:8]
+            row = page.get_by_role("article", name="Orden " + reference, exact=True)
             expect(row).to_have_count(1, timeout=30000)
             expect(row).to_contain_text(total)
             expect(row).to_contain_text("Revisión " + str(price["revision"]))
+            assert reads.count("orders/page") >= page_reads_before + 2
+            catalog_price_proofs.append(
+                {"role": role, "order_id": order_id, "server_query_verified": True,
+                 "price_total": price["total"], "pricing_revision": price["revision"]}
+            )
             passed(
                 role
                 + ": operational order catalog shows the versioned decimal total and revision"
@@ -393,6 +404,7 @@ def main():
                 "instance": state["instance"],
                 "bank_transfer_performed": False,
                 "external_messages_sent": False,
+                "catalog_price_proofs": catalog_price_proofs,
             },
             indent=2,
         )

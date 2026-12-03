@@ -1,4 +1,14 @@
-<!-- Entrega147: ensayo local de páginas operativas; no certifica capacidad. -->
+<!-- Entrega148: catálogo del Operador conectado a páginas verificadas del servidor. -->
+
+## Avance de la entrega 148
+
+El catálogo del Operador consulta páginas, búsqueda y estado en el servidor,
+con total verificado y consulta confirmada separada de los borradores. Retira
+la necesidad de descargar el catálogo compatible acotado, conserva precios exactos
+y muestra referencias de asignación para revisión. Añade recuperación acotada
+de offsets, aislamiento de sesión y presentación adaptable. El resumen de Nueva
+Orden conserva posición fija solo en escritorio y refuerza su captura móvil.
+Sin cambios de permisos, backend, esquema o dependencias. Ver ENTREGA_148.md.
 
 ## Avance de la entrega 147
 
@@ -23,7 +33,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 147. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 148. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.

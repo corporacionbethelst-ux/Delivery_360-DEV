@@ -16,6 +16,10 @@ jest.mock("@/stores/authStore", () => ({
 jest.mock("@/services/order.service", () => ({
   orderService: { getById: jest.fn(), getAll: jest.fn() },
 }));
+jest.mock("@/services/order-catalog-page.service", () => ({
+  readOrderCatalogPage: jest.fn(),
+}));
+import { readOrderCatalogPage } from "@/services/order-catalog-page.service";
 const order = () => ({
   id: "order-a",
   external_id: "REF-139",
@@ -29,14 +33,19 @@ const order = () => ({
   pricing: null,
 });
 const get = jest.mocked(orderService.getById),
-  all = jest.mocked(orderService.getAll);
+  all = jest.mocked(readOrderCatalogPage);
 beforeEach(() => {
   jest.resetAllMocks();
   mockUser = { id: "op-a", role: "OPERADOR" };
   mockId = "order-a";
   storeTokens({ access_token: "a", refresh_token: "ra" });
   get.mockResolvedValue(order() as never);
-  all.mockResolvedValue([order()] as never);
+  all.mockResolvedValue({
+    items: [order()],
+    total: 1,
+    limit: 20,
+    offset: 0,
+  } as never);
 });
 afterEach(() => clearStoredTokens());
 const close = () =>

@@ -43,6 +43,7 @@ def main():
     proofs = []
     order_proofs = []
     order_page_proofs = []
+    operator_catalog_proofs = []
 
     def passed(t):
         checks.append(t)
@@ -121,6 +122,21 @@ def main():
                             )
                             route.fulfill(response=response)
                             return
+                        if q.method == "GET" and role == "OPERADOR" and api_path == "/orders/page":
+                            response = route.fetch(max_redirects=0, max_retries=0)
+                            assert response.status == 200
+                            data = response.json()
+                            query = parse_qs(p.query)
+                            assert data["limit"] == int(query["limit"][0])
+                            assert data["offset"] == int(query["offset"][0])
+                            assert len(data["items"]) == min(data["limit"], max(0, data["total"] - data["offset"]))
+                            assert len({r["id"] for r in data["items"]}) == len(data["items"])
+                            state["operator_catalog"] = data
+                            state["operator_catalog_query"] = query
+                            reads.append({"role": role, "path": api_path, "status": 200,
+                                          "actual_operator_catalog": True, "offset": data["offset"], "limit": data["limit"]})
+                            route.fulfill(response=response)
+                            return
                         if (
                             q.method == "GET"
                             and role == "OPERADOR"
@@ -189,6 +205,38 @@ def main():
                 api_base = (
                     "http://localhost:" + str(tool.source["api_port"]) + "/api/v1"
                 )
+
+                if role == "OPERADOR":
+                    page.goto(base + "/operator/orders", wait_until="domcontentloaded")
+                    catalog = page.get_by_role("region", name="Consulta confirmada", exact=True)
+                    expect(catalog).to_contain_text("órdenes en la consulta")
+                    catalog_data = state["operator_catalog"]
+                    assert catalog_data["items"] and catalog_data["offset"] == 0
+                    expect(page.get_by_role("article")).to_have_count(len(catalog_data["items"]))
+                    selected_order = catalog_data["items"][0]
+                    oid = selected_order["id"]
+                    reference = selected_order.get("external_id") or oid[:8]
+                    page.get_by_label("Búsqueda en el servidor", exact=True).fill(oid)
+                    expect(catalog).to_contain_text("Búsqueda consultada: Sin búsqueda")
+                    page.get_by_label("Estado en el servidor", exact=True).select_option(selected_order["status"])
+                    page.get_by_role("button", name="Consultar filtros", exact=True).click()
+                    expect(catalog).to_contain_text("1 orden en la consulta")
+                    expect(page.get_by_role("article")).to_have_count(1)
+                    assert state["operator_catalog_query"]["search"] == [oid]
+                    assert state["operator_catalog_query"]["status"] == [selected_order["status"]]
+                    assert state["operator_catalog"]["items"][0]["id"] == oid
+                    passed("OPERADOR: actual orders catalog uses server pages and explicit search/status with identity-bound results")
+                    mobile(page, page.get_by_role("button", name="Actualizar", exact=True), "operator-order-catalog")
+                    passed("OPERADOR: actual orders catalog controls fit 320/390px without horizontal overflow")
+                    state["selected"] = {"order_id": oid}
+                    page.get_by_role("button", name="Ver detalle " + reference, exact=True).click()
+                    page.wait_for_url(base + "/operator/orders/" + oid)
+                    expect(page.get_by_role("region", name="Orden consultada", exact=True)).to_contain_text(oid)
+                    assert state["order"]["id"] == oid
+                    operator_catalog_proofs.append({"order_id": oid, "server_search_matches_id": True,
+                                                   "server_status_matches": True, "detail_identity_bound": True,
+                                                   "mobile_widths": [320,390]})
+                    passed("OPERADOR: actual catalog navigation opens the verified server order without business writes")
 
                 def order_page(offset=0, extra=""):
                     response = page.request.get(
@@ -397,7 +445,7 @@ def main():
         assert before == after, "Original protected delivery data changed"
     assert not rejected and not errors and len(proofs) == 1
     passed(
-        "zero business writes or fixtures; all 25 original protected tables remain identical"
+        "zero business writes or fixtures; all 26 original protected tables remain identical"
     )
     (args.artifacts_dir / "results.json").write_text(
         json.dumps(
@@ -410,6 +458,7 @@ def main():
                 "detail_proofs": proofs,
                 "order_proofs": order_proofs,
                 "order_page_proofs": order_page_proofs,
+                "operator_catalog_proofs": operator_catalog_proofs,
                 "rejected_mutations": rejected,
                 "page_errors": errors,
                 "no_business_writes": True,
