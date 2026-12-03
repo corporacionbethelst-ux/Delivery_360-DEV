@@ -1,13 +1,15 @@
-<!-- Entrega 145: protocolo servidor de comprobantes de creación; integración UI pendiente. -->
+<!-- Entrega146: formulario con comprobante y recuperación por GET. -->
 
-## Avance de la entrega 145
+## Avance de la entrega 146
 
-El servidor incorpora creación/recuperación por actor, UUID y huella, con importes
-originales inmutables y transacción única. POST antiguo conserva compatibilidad.
-Migración aditiva sin reescribir históricos; concurrencia y revocación se comprueban
-con PostgreSQL real. La pantalla 144 aún conserva su guard local: el siguiente bloque
-es integrar comprobantes sin reutilizar como prueba los recordatorios v1. No implica
-despliegue ni aceptación productiva. Detalle en ENTREGA_145.md.
+El formulario utiliza los comprobantes del servidor de145. Conserva una clave
+mínima antes del POST, recupera por GET sin reenviar y presenta importes originales
+separados del detalle actual. Un404, conflicto o error conserva el bloqueo; los
+recordatorios1 siguen en revisión manual. La clave persiste hasta una acción
+explícita incluso después del éxito. Nuevos contratos y recorridos verifican la
+pérdida real de la respuesta, recuperación y respaldo con comprobante poblado.
+La presentación móvil mantiene botones completos y modales centrados.
+Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguientes.
 
 # Cierre para producción — orden acordado
 

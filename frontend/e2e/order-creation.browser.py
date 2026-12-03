@@ -18,7 +18,8 @@ def main():
     base = a.base_url.rstrip("/")
     assert urlparse(base).hostname in ("localhost", "127.0.0.1")
     a.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    state = {"status": 503, "role": "GERENTE"}
+    state = {"status": 503, "role": "GERENTE", "key": None, "receipt_status": 404}
+    receipt_reads = []
     writes = []
     rejected = []
     errors = []
@@ -68,7 +69,7 @@ def main():
                 route.continue_()
             elif (
                 req.method == "POST"
-                and path == "/orders"
+                and path.startswith("/orders/creation-requests/")
                 and state["role"] in ("GERENTE", "SUPERADMIN", "OPERADOR")
             ):
                 payload = req.post_data_json
@@ -87,28 +88,47 @@ def main():
                         state["status"],
                     )
                     return
+                state["key"] = path.rsplit("/", 1)[1]
                 reply(
                     {
-                        **payload,
-                        "id": OID,
-                        "external_id": "CREATION-144",
-                        "status": "PENDIENTE",
-                        "subtotal": 0.30,
-                        "delivery_fee": 0.20,
-                        "total": 0.50,
-                        "total_amount": 0.50,
+                        "version": 1,
+                        "actor_id": OWNER,
+                        "request_key": state["key"],
+                        "order_id": OID,
+                        "created_at": "2026-12-01T00:00:00Z",
                         "pricing": {
                             "version": 1,
-                            "currency": "USD",
                             "revision": 1,
+                            "currency": "USD",
                             "subtotal": "0.30",
                             "delivery_fee": "0.20",
                             "total": "0.50",
-                            "items": payload["items"],
                         },
                     },
                     201,
                 )
+            elif req.method == "GET" and path.startswith("/orders/creation-requests/"):
+                receipt_reads.append(path)
+                if state["receipt_status"] != 200:
+                    reply({"detail": "not available"}, state["receipt_status"])
+                else:
+                    reply(
+                        {
+                            "version": 1,
+                            "actor_id": OWNER,
+                            "request_key": path.rsplit("/", 1)[1],
+                            "order_id": OID,
+                            "created_at": "2026-12-01T00:00:00Z",
+                            "pricing": {
+                                "version": 1,
+                                "revision": 1,
+                                "currency": "USD",
+                                "subtotal": "0.30",
+                                "delivery_fee": "0.20",
+                                "total": "0.50",
+                            },
+                        }
+                    )
             elif req.method != "GET":
                 rejected.append({"method": req.method, "path": path})
                 route.abort()
@@ -195,7 +215,10 @@ def main():
         closed_error()
         assert len(writes) == 1 and len(marker()) == 1
         stored = json.loads(marker()[0])
-        assert set(stored) == {"version", "owner", "nonce"} and stored["owner"] == OWNER
+        assert (
+            set(stored) == {"version", "owner", "request_key"}
+            and stored["owner"] == OWNER
+        )
         assert "Cliente" not in marker()[0] and "0.50" not in marker()[0]
         page.screenshot(
             path=str(a.artifacts_dir / "creation-pending-390.png"),
@@ -247,12 +270,24 @@ def main():
             "button", name="Confirmar y crear orden", exact=True
         ).click()
         closed_error()
-        assert not marker() and len(writes) == 2
+        assert len(marker()) == 1 and len(writes) == 2
         expect(page.get_by_placeholder("Ej: Juan Pérez", exact=True)).to_have_value(
             "Cliente 144"
         )
+        page.get_by_role("button", name="Consultar comprobante", exact=True).click()
+        closed_error()
+        assert len(writes) == 2 and len(marker()) == 1 and len(receipt_reads) == 1
+        page.get_by_role(
+            "button", name="Cerrar recordatorio tras revisar", exact=True
+        ).click()
+        d = page.get_by_role("dialog", name="Cerrar recordatorio local", exact=True)
+        d.get_by_role("checkbox").check()
+        d.get_by_role(
+            "button", name="Cerrar recordatorio y vaciar formulario", exact=True
+        ).click()
+        fill()
         passed(
-            "explicit API rejection allows correction while preserving inputs and hiding server details"
+            "rejected POST and unavailable GET retain the key until explicit manual review; GET never resends"
         )
         state["status"] = 201
         proposal().get_by_role(
@@ -267,7 +302,7 @@ def main():
         page.wait_for_timeout(1700)
         assert (
             page.url == base + "/manager/operations/orders/new"
-            and not marker()
+            and len(marker()) == 1
             and len(writes) == 3
         )
         page.screenshot(
@@ -276,9 +311,25 @@ def main():
         )
         expect(
             page.locator("[data-sonner-toast]").filter(
-                has_text="Orden creada y precio confirmado."
+                has_text="Orden creada y precio original confirmado."
             )
         ).to_be_visible()
+        state["receipt_status"] = 200
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_role("button", name="Consultar comprobante", exact=True).click()
+        expect(
+            page.get_by_role("region", name="Creación confirmada de orden", exact=True)
+        ).to_contain_text(OID)
+        assert len(writes) == 3 and len(receipt_reads) == 2 and len(marker()) == 1
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.get_by_role(
+                "region", name="Creación confirmada de orden", exact=True
+            ).scroll_into_view_if_needed()
+            page.screenshot(
+                path=str(a.artifacts_dir / f"creation-recovered-{width}.png"),
+                animations="disabled",
+            )
         page.get_by_role("button", name="Preparar otra orden", exact=True).click()
         expect(page.get_by_placeholder("Ej: Juan Pérez", exact=True)).to_have_value("")
         assert len(writes) == 3
@@ -322,6 +373,7 @@ def main():
                     "actual_production_page": True,
                     "checks": checks,
                     "writes": writes,
+                    "receipt_reads": receipt_reads,
                     "rejected_mutations": rejected,
                     "page_errors": errors,
                     "mobile_widths": [320, 390],

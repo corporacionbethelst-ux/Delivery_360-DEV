@@ -29,9 +29,10 @@ def main():
         "notification_logs",
         "notification_preferences",
         "shift_creation_receipts",
+        "order_creation_receipts",
     }
     before = {k: v for k, v in tool.source_tables().items() if k in protected}
-    assert len(before) == 25
+    assert len(before) == 26
     accounts = json.loads(local_test.ACCOUNTS.read_text())
     base = "http://localhost:" + str(tool.source["web_port"])
     args.artifacts_dir.mkdir(parents=True, exist_ok=True)

@@ -74,6 +74,15 @@ def probe(config):
             raise ValueError("Restored operational read failed: " + name)
         json.loads(raw)
         checks.append(name)
+    for expected in config.get("creation_receipts", []):
+        key = expected["request_key"]
+        if not re.fullmatch(r"[0-9a-f-]{36}", key):
+            raise ValueError("Invalid restored creation key")
+        status, raw = request("/api/v1/orders/creation-requests/" + key, token=token)
+        actual = json.loads(raw)
+        if status != 200 or any(actual.get(k) != v for k, v in expected.items()):
+            raise ValueError("Restored creation receipt differs from the backup")
+        checks.append("restored_order_creation_receipt_matches_backup_without_post")
     document = config.get("document")
     if not document:
         raise ValueError("A restored document is required for the download probe")

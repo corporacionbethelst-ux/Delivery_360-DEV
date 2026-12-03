@@ -15,7 +15,7 @@ import { priceOrder } from "@/lib/order-pricing";
 import { toast } from "sonner";
 const mockRouter = { push: jest.fn(), replace: jest.fn(), back: jest.fn() };
 let mockAuth = {
-  user: { id: "manager144", role: "SUPERADMIN" },
+  user: { id: "00000000-0000-4000-8000-000000000145", role: "SUPERADMIN" },
   isAuthenticated: true,
 };
 jest.mock("next/navigation", () => ({ useRouter: () => mockRouter }));
@@ -24,18 +24,17 @@ jest.mock("@/lib/api", () => ({ api: { post: jest.fn(), get: jest.fn() } }));
 jest.mock("sonner", () => ({ toast: { success: jest.fn(), info: jest.fn() } }));
 const oid = "00000000-0000-4000-8000-000000000144";
 function reply(payload: any) {
+  const { items, ...pricing } = {
+    ...priceOrder(payload.items, payload.delivery_fee),
+    revision: 1,
+  };
   return {
-    ...payload,
-    id: oid,
-    status: "PENDIENTE",
-    currency: "USD",
-    subtotal: Number(payload.subtotal),
-    delivery_fee: Number(payload.delivery_fee),
-    total: Number(payload.total),
-    pricing: {
-      ...priceOrder(payload.items, payload.delivery_fee),
-      revision: 1,
-    },
+    version: 1,
+    actor_id: "00000000-0000-4000-8000-000000000145",
+    request_key: oid,
+    order_id: oid,
+    created_at: "2026-12-01T00:00:00Z",
+    pricing,
   };
 }
 beforeEach(() => {
@@ -44,7 +43,7 @@ beforeEach(() => {
   clearStoredTokens();
   storeTokens({ access_token: "create144", refresh_token: "refresh144" });
   mockAuth = {
-    user: { id: "manager144", role: "SUPERADMIN" },
+    user: { id: "00000000-0000-4000-8000-000000000145", role: "SUPERADMIN" },
     isAuthenticated: true,
   };
   Object.defineProperty(global.crypto, "randomUUID", {
@@ -101,7 +100,7 @@ it("shows the exact immutable proposal and cancel makes no write or reminder", a
   expect(dialog).toHaveTextContent("Destino 144");
   expect(dialog).toHaveTextContent("USD 0,50");
   expect(api.post).not.toHaveBeenCalled();
-  expect(creationRaw("manager144")).toBeNull();
+  expect(creationRaw("00000000-0000-4000-8000-000000000145")).toBeNull();
   fireEvent.click(
     within(dialog).getByRole("button", { name: "Volver al formulario" }),
   );
@@ -114,7 +113,7 @@ it("saves the reminder before one POST, freezes fields, and displays confirmed p
   let resolve!: (value: unknown) => void;
   let payload: any;
   jest.mocked(api.post).mockImplementation((_url, value) => {
-    expect(creationRaw("manager144")).not.toBeNull();
+    expect(creationRaw("00000000-0000-4000-8000-000000000145")).not.toBeNull();
     payload = value;
     return new Promise((yes) => {
       resolve = yes;
@@ -144,9 +143,11 @@ it("saves the reminder before one POST, freezes fields, and displays confirmed p
     await screen.findByRole("region", { name: "Creación confirmada de orden" }),
   ).toHaveTextContent(oid);
   expect(toast.success).toHaveBeenCalledTimes(1);
-  expect(creationRaw("manager144")).toBeNull();
+  expect(creationRaw("00000000-0000-4000-8000-000000000145")).not.toBeNull();
   expect(mockRouter.push).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "Crear Orden" })).toBeDisabled();
+  expect(
+    screen.queryByRole("button", { name: "Crear Orden" }),
+  ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Ver orden creada" }));
   expect(mockRouter.push).toHaveBeenCalledWith(
     `/manager/operations/orders/${oid}`,
@@ -167,7 +168,7 @@ it.each([undefined, 408, 500, 502, 503])(
     expect(dialog).toHaveTextContent("puede haberse creado");
     expect(dialog).not.toHaveTextContent(/password|SELECT|Bearer/);
     expect(api.post).toHaveBeenCalledTimes(1);
-    expect(creationRaw("manager144")).not.toBeNull();
+    expect(creationRaw("00000000-0000-4000-8000-000000000145")).not.toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
     fireEvent.submit(document.querySelector("form")!);
     expect(api.post).toHaveBeenCalledTimes(1);
@@ -177,7 +178,7 @@ it.each([undefined, 408, 500, 502, 503])(
       await screen.findByRole("region", {
         name: "Revisión de creación pendiente",
       }),
-    ).toHaveTextContent("no es un comprobante");
+    ).toHaveTextContent("clave conservada");
     expect(screen.getByRole("button", { name: "Crear Orden" })).toBeDisabled();
     expect(api.post).toHaveBeenCalledTimes(1);
   },
@@ -195,10 +196,10 @@ it("does not accept an invalid success body as a confirmed creation or allow a r
   ).toHaveTextContent("No se pudo confirmar");
   expect(toast.success).not.toHaveBeenCalled();
   expect(mockRouter.push).not.toHaveBeenCalled();
-  expect(creationRaw("manager144")).not.toBeNull();
+  expect(creationRaw("00000000-0000-4000-8000-000000000145")).not.toBeNull();
 });
 it.each([400, 401, 403, 409, 422, 429])(
-  "permits correcting an explicit rejected submission (%s) without exposing raw details",
+  "retains a rejected or conflicting submission (%s) without exposing raw details",
   async (status) => {
     jest.mocked(api.post).mockRejectedValue({
       response: {
@@ -211,15 +212,15 @@ it.each([400, 401, 403, 409, 422, 429])(
     const d = await screen.findByRole("dialog", {
       name: "Revisa la creación de la orden",
     });
-    expect(d).toHaveTextContent(/rechazó|limitó/);
+    expect(d).toHaveTextContent("No se pudo confirmar");
     expect(d).not.toHaveTextContent(/SELECT|private_password/);
-    expect(creationRaw("manager144")).toBeNull();
+    expect(creationRaw("00000000-0000-4000-8000-000000000145")).not.toBeNull();
     fireEvent.click(within(d).getByRole("button", { name: "Cerrar" }));
-    expect(screen.getByRole("button", { name: "Crear Orden" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Crear Orden" })).toBeDisabled();
   },
 );
 it("requires explicit review before clearing the reminder and empties the old payload without another write", async () => {
-  saveCreationIntent("manager144");
+  saveCreationIntent("00000000-0000-4000-8000-000000000145");
   render(<Page />);
   fireEvent.click(
     await screen.findByRole("button", {
@@ -236,7 +237,9 @@ it("requires explicit review before clearing the reminder and empties the old pa
   expect(d).toHaveTextContent("No cancela una orden");
   fireEvent.click(within(d).getByRole("checkbox"));
   fireEvent.click(close);
-  await waitFor(() => expect(creationRaw("manager144")).toBeNull());
+  await waitFor(() =>
+    expect(creationRaw("00000000-0000-4000-8000-000000000145")).toBeNull(),
+  );
   expect(screen.getByPlaceholderText("Ej: Juan Pérez")).toHaveValue("");
   expect(api.post).not.toHaveBeenCalled();
 });
@@ -269,7 +272,7 @@ it("ignores late acknowledgements after unmount while retaining the reminder", a
   await act(async () => resolve(reply(payload)));
   expect(toast.success).not.toHaveBeenCalled();
   expect(mockRouter.push).not.toHaveBeenCalled();
-  expect(creationRaw("manager144")).not.toBeNull();
+  expect(creationRaw("00000000-0000-4000-8000-000000000145")).not.toBeNull();
 });
 it("retires proposal data across account changes and never applies the old acknowledgement", async () => {
   let resolve!: (value: unknown) => void;
@@ -282,7 +285,7 @@ it("retires proposal data across account changes and never applies the old ackno
   await confirm();
   act(() => {
     mockAuth = {
-      user: { id: "other144", role: "SUPERADMIN" },
+      user: { id: "00000000-0000-4000-8000-000000000146", role: "SUPERADMIN" },
       isAuthenticated: true,
     };
     storeTokens({ access_token: "other", refresh_token: "other-refresh" });
@@ -294,8 +297,8 @@ it("retires proposal data across account changes and never applies the old ackno
   ).not.toBeInTheDocument();
   expect(toast.success).not.toHaveBeenCalled();
   expect(mockRouter.push).not.toHaveBeenCalled();
-  expect(creationRaw("manager144")).not.toBeNull();
-  expect(creationRaw("other144")).toBeNull();
+  expect(creationRaw("00000000-0000-4000-8000-000000000145")).not.toBeNull();
+  expect(creationRaw("00000000-0000-4000-8000-000000000146")).toBeNull();
 });
 it.each(["AUDITOR", "CLIENTE", "REPARTIDOR"])(
   "does not mount the manager form for %s",
@@ -324,3 +327,100 @@ it.each(["GERENTE", "OPERADOR"])(
     );
   },
 );
+
+it("recovers after remount with GET only and keeps the key until explicit next order", async () => {
+  jest.mocked(api.post).mockRejectedValue({ response: { status: 503 } });
+  const v = render(<Page />);
+  await confirm();
+  const d = await screen.findByRole("dialog", {
+    name: "Revisa la creación de la orden",
+  });
+  fireEvent.click(within(d).getByRole("button", { name: "Cerrar" }));
+  v.unmount();
+  render(<Page />);
+  jest.mocked(api.get).mockResolvedValue(
+    reply({
+      items: [{ quantity: 3, unit_price: "0.10" }],
+      delivery_fee: "0.20",
+    }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Consultar comprobante" }),
+  );
+  expect(
+    await screen.findByRole("region", { name: "Creación confirmada de orden" }),
+  ).toHaveTextContent("importes originales");
+  expect(api.post).toHaveBeenCalledTimes(1);
+  expect(api.get).toHaveBeenCalledTimes(1);
+  expect(creationRaw("00000000-0000-4000-8000-000000000145")).not.toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Preparar otra orden" }));
+  await waitFor(() =>
+    expect(creationRaw("00000000-0000-4000-8000-000000000145")).toBeNull(),
+  );
+  expect(screen.getByPlaceholderText("Ej: Juan Pérez")).toHaveValue("");
+  expect(api.post).toHaveBeenCalledTimes(1);
+});
+it.each([404, 401, 403, 409, 500])(
+  "retains the reminder after unavailable GET %s",
+  async (status) => {
+    const { saveReceiptedCreationIntent } =
+      await import("@/lib/order-creation-intent");
+    saveReceiptedCreationIntent("00000000-0000-4000-8000-000000000145");
+    jest.mocked(api.get).mockRejectedValue({
+      response: { status, data: { detail: "secretSQL" } },
+    });
+    render(<Page />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Consultar comprobante" }),
+    );
+    expect(
+      await screen.findByRole("dialog", {
+        name: "Revisa la creación de la orden",
+      }),
+    ).not.toHaveTextContent("secretSQL");
+    expect(creationRaw("00000000-0000-4000-8000-000000000145")).not.toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+  },
+);
+it("does not offer server lookup for a legacy reminder", async () => {
+  saveCreationIntent("00000000-0000-4000-8000-000000000145");
+  render(<Page />);
+  await screen.findByRole("region", { name: "Revisión de creación pendiente" });
+  expect(
+    screen.queryByRole("button", { name: "Consultar comprobante" }),
+  ).not.toBeInTheDocument();
+  expect(api.get).not.toHaveBeenCalled();
+});
+
+it("does not confirm a GET result when its local marker was replaced", async () => {
+  const { saveReceiptedCreationIntent } =
+    await import("@/lib/order-creation-intent");
+  const owner = "00000000-0000-4000-8000-000000000145";
+  const saved = saveReceiptedCreationIntent(owner);
+  let resolve!: (v: unknown) => void;
+  jest
+    .mocked(api.get)
+    .mockImplementation(() => new Promise((yes) => (resolve = yes)));
+  render(<Page />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Consultar comprobante" }),
+  );
+  sessionStorage.setItem(
+    `delivery360-order-creation-review-v1:${owner}`,
+    saved.raw + " ",
+  );
+  await act(async () =>
+    resolve(
+      reply({
+        items: [{ quantity: 3, unit_price: "0.10" }],
+        delivery_fee: "0.20",
+      }),
+    ),
+  );
+  expect(
+    screen.queryByRole("region", { name: "Creación confirmada de orden" }),
+  ).not.toBeInTheDocument();
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(creationRaw(owner)).toBe(saved.raw + " ");
+  expect(api.post).not.toHaveBeenCalled();
+});

@@ -330,6 +330,57 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(command[-1], source.read_text())
         self.assertNotIn(str(source), command)
 
+    def receipt_probe_fixture(self, changed=False):
+        document = b"%PDF restored"
+        opener = self.probe_responses(document)
+        responses = list(opener.open.side_effect)
+        expected = {
+            "version": 1,
+            "request_key": "00000000-0000-4000-8000-000000000146",
+            "actor_id": "owner",
+            "order_id": "order",
+            "pricing": {"total": "0.50"},
+        }
+        response = MagicMock()
+        response.code = 200
+        response.read.return_value = json.dumps(
+            {**expected, "order_id": "another"} if changed else expected
+        ).encode()
+        response.__enter__.return_value = response
+        responses.insert(7, response)
+        opener.open.side_effect = responses
+        config = {
+            "base": "http://127.0.0.1:8000",
+            "account": {"email": "synthetic", "password": "private"},
+            "document": {
+                "id": "document",
+                "sha256": hashlib.sha256(document).hexdigest(),
+            },
+            "creation_receipts": [expected],
+        }
+        return opener, config
+
+    def test_populated_creation_receipt_is_verified_without_a_creation_post(self):
+        opener, config = self.receipt_probe_fixture()
+        with patch.object(recovery_probe, "build_opener", return_value=opener):
+            checks = recovery_probe.probe(config)
+        self.assertIn(
+            "restored_order_creation_receipt_matches_backup_without_post", checks
+        )
+        posts = [
+            c.args[0].full_url
+            for c in opener.open.call_args_list
+            if c.args[0].get_method() == "POST"
+        ]
+        self.assertEqual(posts, ["http://127.0.0.1:8000/api/v1/auth/login"])
+
+    def test_changed_restored_receipt_identity_is_refused(self):
+        opener, config = self.receipt_probe_fixture(changed=True)
+        with patch.object(
+            recovery_probe, "build_opener", return_value=opener
+        ), self.assertRaisesRegex(ValueError, "differs"):
+            recovery_probe.probe(config)
+
 
 if __name__ == "__main__":
     unittest.main()
