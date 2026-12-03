@@ -13,8 +13,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--chromium',default='/usr/bin/chromium');parser.add_argument('--artifacts-dir',required=True,type=Path);parser.add_argument('--wait-request-window',action='store_true');args=parser.parse_args();tool=Recovery();verify_target(tool)
     if args.wait_request_window:
         for _ in range(61):time.sleep(1)
-    protected=FINANCIAL_TABLES|{'riders','shifts','check_in_out','notification_logs','notification_preferences','shift_creation_receipts'}
-    before={k:v for k,v in tool.source_tables().items() if k in protected};assert len(before)==25
+    protected=FINANCIAL_TABLES|{'riders','shifts','check_in_out','notification_logs','notification_preferences','shift_creation_receipts','order_creation_receipts'}
+    before={k:v for k,v in tool.source_tables().items() if k in protected};assert len(before)==26
     owner,rider,cancel_id=str(uuid4()),str(uuid4()),str(uuid4());tag='shift137_'+uuid4().hex[:14];email=tag+'@example.test'
     base='http://localhost:'+str(tool.source['web_port']);api='http://localhost:'+str(tool.source['api_port'])+'/api/v1';account=json.loads(local_test.ACCOUNTS.read_text())['OPERADOR'];args.artifacts_dir.mkdir(parents=True,exist_ok=True)
     state={'created':None};replays=[];receipt_reads=[];writes=[];rejected=[];errors=[];checks=[];seeded=False

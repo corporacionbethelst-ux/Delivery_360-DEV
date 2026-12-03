@@ -697,6 +697,16 @@ class Recovery:
                 if metadata and metadata["kind"] == "file":
                     document = {"id": doc["id"], "sha256": metadata["sha256"]}
                     break
+            receipt_rows = []
+            if m["tables"].get("order_creation_receipts", {}).get("rows", 0):
+                receipt_rows = json.loads(
+                    self.sql(
+                        "SELECT coalesce(json_agg(r),'[]'::json) FROM (SELECT json_build_object('version',1,'actor_id',actor_id,'request_key',request_key,'order_id',order_id,'pricing',pricing_snapshot) AS receipt FROM order_creation_receipts WHERE actor_id=(SELECT id FROM users WHERE email='"
+                        + account["email"].replace("'", "''")
+                        + "') ORDER BY request_key LIMIT 10) r"
+                    )
+                )
+            api_config.update(creation_receipts=[r["receipt"] for r in receipt_rows])
             api_config.update(account=account, document=document)
             probe_command = self.probe_command(names, python)
             for _ in range(60):
@@ -742,6 +752,10 @@ class Recovery:
                     run_dir, web_image, guards, accounts, chromium, browser_artifacts
                 )
             after = self.restored_tables()
+            if after.get("order_creation_receipts") != m["tables"].get(
+                "order_creation_receipts"
+            ):
+                raise ValueError("Restored creation receipts changed during API reads")
             if set(after) != set(m["tables"]):
                 raise ValueError("El arranque cambió el inventario de tablas")
             if any(after.get(t) != m["tables"].get(t) for t in FINANCIAL_TABLES):

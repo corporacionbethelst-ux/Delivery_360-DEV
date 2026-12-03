@@ -9,6 +9,44 @@ const key = (owner: string) => {
     throw Error("Cuenta no verificable.");
   return `delivery360-order-creation-review-v1:${encodeURIComponent(owner)}`;
 };
+export interface ReceiptedCreationIntent {
+  version: 2;
+  owner: string;
+  request_key: string;
+}
+/** One shared slot prevents a new protocol from overwriting a legacy reminder. */
+export function readCreationReview(owner: string) {
+  const raw = creationRaw(owner);
+  if (raw === null) return { raw, intent: null };
+  if (raw.length > 1024) throw Error("Recordatorio no verificable.");
+  const value = JSON.parse(raw);
+  if (value?.version === 1) return readCreationIntent(owner);
+  if (
+    !value ||
+    Object.keys(value).sort().join(",") !== "owner,request_key,version" ||
+    value.version !== 2 ||
+    value.owner !== owner ||
+    typeof value.request_key !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      value.request_key,
+    )
+  )
+    throw Error("Recordatorio no verificable.");
+  return { raw, intent: value as ReceiptedCreationIntent };
+}
+export function saveReceiptedCreationIntent(owner: string) {
+  if (creationRaw(owner) !== null) throw Error("Revisa el envío anterior.");
+  const intent: ReceiptedCreationIntent = {
+    version: 2,
+    owner,
+    request_key: crypto.randomUUID(),
+  };
+  const raw = JSON.stringify(intent);
+  sessionStorage.setItem(key(owner), raw);
+  if (readCreationReview(owner).raw !== raw)
+    throw Error("No se conservó el recordatorio.");
+  return { raw, intent };
+}
 export const creationRaw = (owner: string) =>
   sessionStorage.getItem(key(owner));
 export function readCreationIntent(owner: string) {

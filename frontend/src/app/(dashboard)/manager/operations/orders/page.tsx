@@ -667,7 +667,7 @@ function SessionOrdersPage() {
           <div
             role="group"
             aria-label="Acciones de órdenes"
-            className="grid w-full min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-wrap xl:w-auto"
+            className="grid w-full min-w-0 grid-cols-1 min-[360px]:grid-cols-2 gap-2 sm:flex sm:flex-wrap xl:w-auto"
           >
             <Button
               variant="outline"

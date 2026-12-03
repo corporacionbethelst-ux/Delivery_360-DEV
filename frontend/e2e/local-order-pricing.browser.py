@@ -146,25 +146,57 @@ def main():
             "dialog", name="Confirmar nueva orden", exact=True
         )
         expect(confirmation).to_contain_text("USD 0,50")
-        with page.expect_response(
-            lambda r: r.request.method == "POST" and r.url.endswith("/api/v1/orders")
-        ) as posted:
-            confirmation.get_by_role(
-                "button", name="Confirmar y crear orden", exact=True
-            ).click()
-        result = posted.value
-        assert result.status == 201, result.text()
-        sent = result.request.post_data_json
+        transport = {"posts": 0}
+
+        def lose_ack(route):
+            if route.request.method != "POST":
+                route.continue_()
+                return
+            transport["posts"] += 1
+            assert transport["posts"] == 1, "Creation must not be resent"
+            result = route.fetch()
+            assert result.status == 201, result.text()
+            transport["receipt"] = result.json()
+            transport["sent"] = route.request.post_data_json
+            route.abort("failed")  # Real commit, deliberately lost browser response.
+
+        page.route("**/api/v1/orders/creation-requests/*", lose_ack)
+        confirmation.get_by_role(
+            "button", name="Confirmar y crear orden", exact=True
+        ).click()
+        error = page.get_by_role(
+            "dialog", name="Revisa la creación de la orden", exact=True
+        )
+        expect(error).to_be_visible()
+        error.get_by_role("button", name="Cerrar", exact=True).click()
+        sent = transport["sent"]
         assert (sent["subtotal"], sent["delivery_fee"], sent["total"]) == (
             "0.30",
             "0.20",
             "0.50",
         )
-        order = result.json()
-        oid = order["id"]
-        expect(
-            page.get_by_role("region", name="Creación confirmada de orden", exact=True)
-        ).to_contain_text(oid)
+        order = transport["receipt"]
+        oid = order["order_id"]
+        receipt_key = order["request_key"]
+        page.reload(wait_until="domcontentloaded")
+        with page.expect_response(
+            lambda r: r.request.method == "GET"
+            and r.url.endswith("/orders/creation-requests/" + receipt_key)
+        ) as recovered:
+            page.get_by_role("button", name="Consultar comprobante", exact=True).click()
+        assert recovered.value.status == 200 and recovered.value.json() == order
+        assert transport["posts"] == 1
+        assert (
+            sql(
+                "SELECT count(*) FROM order_creation_receipts WHERE order_id='"
+                + oid
+                + "'::uuid"
+            )
+            == "1"
+        )
+        passed(
+            "lost UI acknowledgement recovers the original receipt with GET after reload without another POST"
+        )
         page.get_by_role("button", name="Ver orden creada", exact=True).click()
         assert re.fullmatch(r"[0-9a-f-]{36}", oid)
         assert order["pricing"]["total"] == "0.50" and order["pricing"]["revision"] == 1
@@ -255,6 +287,10 @@ def main():
                 "checks": checks,
                 "errors": errors,
                 "order_id": oid,
+                "request_key": receipt_key,
+                "creation_receipt": order,
+                "creation_posts": transport["posts"],
+                "lost_response_after_real_commit": True,
                 "instance": state["instance"],
                 "bank_transfer_performed": False,
             },

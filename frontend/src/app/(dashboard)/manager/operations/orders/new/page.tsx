@@ -277,6 +277,16 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
         {creation.checking && (
           <p role="status">Verificando envíos anteriores en esta pestaña…</p>
         )}
+        {creation.busy && (
+          <p
+            role="status"
+            className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900"
+          >
+            {creation.reading
+              ? "Consultando comprobante, sin reenviar la orden…"
+              : "Enviando solicitud de creación; espera el resultado…"}
+          </p>
+        )}
         {!creation.busy &&
           !creation.created &&
           (creation.pending.raw !== null || creation.pending.invalid) && (
@@ -292,12 +302,21 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
                 puede haberse creado. No se reenviará automáticamente.
               </p>
               <p className="text-sm text-slate-600">
-                El recordatorio pertenece a tu cuenta y esta pestaña; no es un
-                comprobante del servidor. Consultar el catálogo ayuda a la
-                revisión, pero no demuestra quién creó una orden ni confirma
-                este envío.
+                {creation.pending.requestKey
+                  ? "Esta solicitud tiene una clave conservada. Consulta el comprobante de tu cuenta sin reenviar. Una ausencia no demuestra que la creación haya fallado."
+                  : "Este recordatorio antiguo o no verificable no es un comprobante del servidor. Su código nunca se registró para recuperar este envío. Revisa con un responsable; una búsqueda no demuestra quién creó una orden."}
               </p>
               <div className="flex flex-wrap gap-2">
+                {creation.pending.requestKey && !creation.pending.invalid && (
+                  <Button
+                    type="button"
+                    className={actionClass}
+                    disabled={creation.busy}
+                    onClick={() => void creation.recover()}
+                  >
+                    Consultar comprobante
+                  </Button>
+                )}
                 <Button
                   className={actionClass}
                   type="button"
@@ -325,12 +344,18 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
             className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-emerald-50 via-white to-blue-50 p-5 space-y-3 shadow-sm"
           >
             <h2 className="font-semibold text-emerald-900">
-              Orden creada y precio confirmado
+              Creación comprobada · importes originales
             </h2>
-            <p className="break-all text-sm">ID: {creation.created.id}</p>
+            <p className="break-all text-sm">ID: {creation.created.order_id}</p>
             <p className="font-semibold">
-              Precio registrado:{" "}
+              Precio original:{" "}
               {exactMoneyLabel(creation.created.pricing?.total)}
+            </p>
+            <p className="text-sm text-slate-600">
+              El comprobante acredita la creación original, no un cobro ni el
+              estado actual. La orden puede haber cambiado después; abre su
+              detalle para consultar el estado vigente. Conservamos la clave en
+              esta pestaña hasta que prepares otra orden.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button
@@ -338,33 +363,27 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
                 type="button"
                 onClick={() =>
                   router.push(
-                    `/manager/operations/orders/${encodeURIComponent(creation.created!.id)}`,
+                    `/manager/operations/orders/${encodeURIComponent(creation.created!.order_id)}`,
                   )
                 }
               >
                 Ver orden creada
               </Button>
-              {creation.pending.raw === null && !creation.pending.invalid ? (
-                <Button type="button" variant="outline" onClick={onReset}>
-                  Preparar otra orden
-                </Button>
-              ) : (
-                <Button
-                  className={actionClass}
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    setReviewed(false);
-                    setClosing(true);
-                  }}
-                >
-                  Revisar recordatorio local
-                </Button>
-              )}
+              <Button
+                type="button"
+                variant="outline"
+                className={actionClass}
+                onClick={() => {
+                  if (creation.forget()) onReset();
+                }}
+              >
+                Preparar otra orden
+              </Button>
             </div>
           </section>
         )}
         <form
+          hidden={!!creation.created}
           onSubmit={handleSubmit}
           className="space-y-6"
           noValidate
