@@ -78,6 +78,12 @@ def main():
         expect(page.get_by_role('article',name='Orden OP-3',exact=True)).to_contain_text('USD 0,00')
         expect(page.get_by_role('article',name='Orden OP-4',exact=True)).to_contain_text('28/11/2026, 22:15')
         passed('original exact prices, legacy exclusions, assignment review and Caracas dates remain distinct')
+        headers=page.get_by_text('Orden',exact=True).first.locator('..').locator(':scope > span').all()
+        first=page.get_by_role('article',name='Orden OP-1',exact=True)
+        fields=first.locator(':scope > div').all()+[first.get_by_role('button',name='Ver detalle OP-1',exact=True)]
+        assert len(headers)==len(fields)==6
+        for label,field in zip(headers,fields):
+            assert abs(label.bounding_box()['x']-field.bounding_box()['x'])<=2, 'Desktop column header is not aligned with its field'
         page.screenshot(path=str(args.artifacts_dir/'operator-desktop.png'),animations='disabled')
         page.get_by_role('button',name='Última',exact=True).click();expect(scope).to_contain_text('Mostrando 2041–2047 de 2047')
         assert reads[-1]['offset']==2040 and len(reads)==2
@@ -134,7 +140,7 @@ def main():
         assert not writes and not errors
         (args.artifacts_dir/'results.json').write_text(json.dumps(dict(synthetic_api=True,actual_production_page=True,
             checks=checks,reads=reads,business_writes=writes,page_errors=errors,mobile_widths=[320,390],
-            server_total=2047,last_page_offset=2040,real_api=False),indent=2))
+            server_total=2047,last_page_offset=2040,desktop_columns_aligned=True,real_api=False),indent=2))
         ctx.close();browser.close()
 
 if __name__=='__main__':main()

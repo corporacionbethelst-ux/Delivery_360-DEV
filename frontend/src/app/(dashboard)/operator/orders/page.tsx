@@ -252,7 +252,7 @@ function SessionOrdersPage() {
             </p>
           </div>
           <div
-            className="hidden grid-cols-[1fr_1fr_1.2fr_1fr_1fr_auto] gap-4 px-5 text-xs font-bold uppercase tracking-wide text-slate-500 lg:grid"
+            className="hidden grid-cols-[1fr_1fr_1.2fr_1fr_1fr_9rem] gap-4 px-5 text-xs font-bold uppercase tracking-wide text-slate-500 lg:grid"
             aria-hidden="true"
           >
             <span>Orden</span>
@@ -268,7 +268,7 @@ function SessionOrdersPage() {
               <article
                 key={order.id}
                 aria-label={`Orden ${reference}`}
-                className="grid min-w-0 gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md lg:grid-cols-[1fr_1fr_1.2fr_1fr_1fr_auto] lg:items-center"
+                className="grid min-w-0 gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md lg:grid-cols-[1fr_1fr_1.2fr_1fr_1fr_9rem] lg:items-center"
               >
                 <div className="min-w-0">
                   <p className="text-xs font-medium uppercase text-blue-600 lg:hidden">
