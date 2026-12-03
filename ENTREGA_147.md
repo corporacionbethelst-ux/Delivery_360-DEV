@@ -70,5 +70,8 @@ trabajo. Siguen pendientes volumen representativo, hardware y objetivos acordado
 aceptación del usuario, infraestructura y proveedores externos.
 
 No cambia código de aplicación, frontend, esquema, dependencias ni reglas de negocio.
+Las guías de pruebas y rendimiento se actualizan: las entregas publicadas se
+prueban desde `main` actualizado, sin remitir a la rama histórica de devoluciones
+ni sobrescribir cambios locales para resolver una divergencia.
 Las pruebas añaden casos de páginas incorrectas, límites, fallos y conservación de
 datos. Se mantienen las regresiones completas de API, interfaz y restauración.
