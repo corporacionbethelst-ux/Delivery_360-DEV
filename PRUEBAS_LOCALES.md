@@ -11,17 +11,21 @@ Docker Desktop con contenedores Linux. No necesitas instalar Node o PostgreSQL
 en tu equipo para esta opción. Reserva espacio para imágenes y compilación;
 se recomiendan al menos 10 GB libres en el disco de Docker.
 
-Utiliza la rama de esta entrega mientras el PR no esté integrado a main:
+Utiliza `main` actualizado para probar las entregas ya integradas. Conserva tus
+cambios locales antes de cambiar de rama; no uses reset ni sobrescribas trabajo
+pendiente para seguir estos pasos:
 
 ```bash
 git fetch origin
-git switch feat/customer-refunds-v1
+git switch main
+git pull --ff-only
 ```
 
-Si solo existe la rama remota, utiliza
-`git switch --track origin/feat/customer-refunds-v1`.
-Conserva tus cambios locales antes de cambiar de rama. Después de integrar el
-PR, puedes usar main actualizado con `git pull --ff-only`.
+Si solo existe la rama remota, utiliza `git switch --track origin/main` antes de
+actualizarla. Si el avance directo falla, revisa las diferencias y conserva los
+cambios antes de resolver la divergencia. No regreses a ramas históricas para
+probar las mejoras actuales. Un PR todavía abierto debe probarse en una copia
+separada siguiendo las instrucciones específicas de esa entrega.
 
 Desde la raíz del repositorio:
 

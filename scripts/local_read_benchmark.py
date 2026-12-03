@@ -25,7 +25,57 @@ PATHS = {
     "zones": "/api/v1/zones",
     "exact_settings": "/api/v1/settings/exact/v2",
 }
+PAGE_PATHS = {
+    "order_page": "/api/v1/orders/page?limit=20&offset=0",
+    "delivery_page": "/api/v1/deliveries/page?limit=20&offset=0",
+    "zones": PATHS["zones"],
+}
+PROFILES = {"baseline": PATHS, "operational-pages": PAGE_PATHS}
+OPERATIONAL_TABLES = recovery.FINANCIAL_TABLES | {
+    "riders",
+    "shifts",
+    "check_in_out",
+    "notification_logs",
+    "notification_preferences",
+    "shift_creation_receipts",
+    "order_creation_receipts",
+}
 MAX_BODY = 2 * 1024 * 1024
+
+
+def valid_page(name, body):
+    """Validate bounded metadata and identities; never persist business rows.
+
+    Orders use one SQL statement; deliveries count and rows are separate reads,
+    so do not claim snapshot consistency for that endpoint.
+    """
+    if not isinstance(body, dict):
+        return False
+    total, limit, offset, items = (
+        body.get(k) for k in ("total", "limit", "offset", "items")
+    )
+    if (
+        type(total) is not int or not 0 <= total <= 2147483647
+        or type(limit) is not int or limit != 20
+        or type(offset) is not int or offset != 0
+        or not isinstance(items, list) or len(items) > min(limit, total)
+    ):
+        return False
+    if name == "order_page" and len(items) != min(limit, total):
+        return False
+    ids = []
+    for row in items:
+        if not isinstance(row, dict):
+            return False
+        fields = ("id", "order_id") if name == "delivery_page" else ("id",)
+        for field in fields:
+            value = row.get(field)
+            if not isinstance(value, str) or not re.fullmatch(
+                r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}", value
+            ):
+                return False
+        ids.append(row["id"].lower())
+    return len(ids) == len(set(ids))
 
 
 def percentile(values, fraction):
@@ -62,7 +112,7 @@ class Client:
         self.token = None
 
     def request(self, path, form=None):
-        allowed = set(PATHS.values()) | {
+        allowed = set(PATHS.values()) | set(PAGE_PATHS.values()) | {
             "/api/v1/auth/login",
             "/api/v1/auth/me",
             "/health/ready",
@@ -98,7 +148,12 @@ class Client:
     def sample(self, name):
         start = time.perf_counter()
         try:
-            status, _, error = self.request(PATHS[name])
+            status, body, error = self.request({**PATHS, **PAGE_PATHS}[name])
+            if (
+                error is None and name in {"order_page", "delivery_page"}
+                and not valid_page(name, body)
+            ):
+                error = "invalid_page"
         except Exception:
             # Never echo URLs, credentials, response bodies or provider exceptions.
             status, error = None, "transport"
@@ -146,7 +201,7 @@ def verify_target(tool):
     return image
 
 
-def snapshot(tool):
+def snapshot(tool, profile="baseline"):
     tables = tool.source_tables()
     required = {
         "orders",
@@ -158,16 +213,30 @@ def snapshot(tool):
     }
     if not required <= tables.keys():
         raise ValueError("Faltan tablas operativas del laboratorio")
-    return {
-        name: tables[name] for name in sorted(recovery.FINANCIAL_TABLES & tables.keys())
-    }
+    protected = (
+        OPERATIONAL_TABLES if profile == "operational-pages"
+        else recovery.FINANCIAL_TABLES
+    )
+    if profile == "operational-pages" and not protected <= tables.keys():
+        raise ValueError("Faltan tablas protegidas del ensayo operativo")
+    return {name: tables[name] for name in sorted(protected & tables.keys())}
 
 
-def run(tool, samples=12, workers=4):
+def validate_options(samples, workers, profile, max_p95_ms):
     if type(samples) is not int or not 3 <= samples <= 24 or samples % 3:
         raise ValueError("Usa entre 3 y 24 muestras por etapa, múltiplo de 3")
     if type(workers) is not int or not 2 <= workers <= 4:
         raise ValueError("Usa entre 2 y 4 lectores concurrentes")
+    if not isinstance(profile, str) or profile not in PROFILES:
+        raise ValueError("Perfil local no soportado")
+    if max_p95_ms is not None and (
+        type(max_p95_ms) is not int or not 1 <= max_p95_ms <= 60000
+    ):
+        raise ValueError("El objetivo p95 debe ser un entero entre 1 y 60000 ms")
+
+
+def run(tool, samples=12, workers=4, profile="baseline", max_p95_ms=None):
+    validate_options(samples, workers, profile, max_p95_ms)
     image = verify_target(tool)
     client = Client(tool.source["api_port"])
     status, ready, error = client.request("/health/ready")
@@ -192,17 +261,17 @@ def run(tool, samples=12, workers=4):
     ):
         raise ValueError("No se pudo autenticar el ensayo")
     client.token = pair["access_token"]
-    status, profile, error = client.request("/api/v1/auth/me")
+    status, identity, error = client.request("/api/v1/auth/me")
     if (
         error
         or status != 200
-        or not isinstance(profile, dict)
-        or profile.get("role") != "SUPERADMIN"
+        or not isinstance(identity, dict)
+        or identity.get("role") != "SUPERADMIN"
     ):
         raise ValueError("Identidad inesperada en el laboratorio")
-    before = snapshot(tool)
+    before = snapshot(tool, profile)
     stages = []
-    names = list(PATHS)
+    names = list(PROFILES[profile])
     for concurrency in (1, workers):
         start = time.perf_counter()
         with ThreadPoolExecutor(max_workers=concurrency) as executor:
@@ -225,11 +294,32 @@ def run(tool, samples=12, workers=4):
                 "samples": results,
             }
         )
-    after = snapshot(tool)
+    after = snapshot(tool, profile)
+    latency_violations = [
+        {"concurrency": stage["concurrency"], "endpoint": name}
+        for stage in stages
+        for name, stats in stage["endpoints"].items()
+        if max_p95_ms is not None and stats["successful_latency_ms"] is not None
+        and stats["successful_latency_ms"]["p95"] > max_p95_ms
+    ]
     return {
-        "version": 1,
+        "version": 2,
         "measured_at_utc": datetime.now(timezone.utc).isoformat(),
         "scope": "local_read_baseline",
+        "profile": profile,
+        "workload": {
+            "samples_per_stage": samples,
+            "concurrency": [1, workers],
+            "paths": PROFILES[profile],
+            "page_limit": 20,
+            "rate_denominator": "whole_stage_elapsed_seconds",
+            "representative_production_data": False,
+        },
+        "latency_objective": {
+            "max_p95_ms": max_p95_ms,
+            "basis": "successful_samples_per_endpoint_per_stage",
+            "violations": latency_violations,
+        },
         "production_capacity_verified": False,
         "external_delivery_verified": False,
         "api_image_id": image,
@@ -239,7 +329,10 @@ def run(tool, samples=12, workers=4):
         "protected_snapshots": {"before": before, "after": after},
         "protected_data_unchanged": before == after,
         "stages": stages,
-        "passed": before == after and all(s["failed"] == 0 for s in stages),
+        "passed": (
+            before == after and all(s["failed"] == 0 for s in stages)
+            and not latency_violations
+        ),
     }
 
 
@@ -248,8 +341,11 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--samples", type=int, default=12)
     parser.add_argument("--workers", type=int, default=4)
+    parser.add_argument("--profile", choices=PROFILES, default="baseline")
+    parser.add_argument("--max-p95-ms", type=int)
     parser.add_argument("--wait-request-window", action="store_true")
     args = parser.parse_args()
+    validate_options(args.samples, args.workers, args.profile, args.max_p95_ms)
     if args.output.exists():
         raise ValueError("No se sobrescriben informes existentes")
     tool = recovery.Recovery()
@@ -257,7 +353,7 @@ def main():
     if args.wait_request_window:
         for _ in range(61):
             time.sleep(1)
-    result = run(tool, args.samples, args.workers)
+    result = run(tool, args.samples, args.workers, args.profile, args.max_p95_ms)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     local_test.write_private(args.output, json.dumps(result, indent=2) + "\n")
     print(

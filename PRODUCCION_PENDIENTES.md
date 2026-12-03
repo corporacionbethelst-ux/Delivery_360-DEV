@@ -1,4 +1,14 @@
-<!-- Entrega146: formulario con comprobante y recuperación por GET. -->
+<!-- Entrega147: ensayo local de páginas operativas; no certifica capacidad. -->
+
+## Avance de la entrega 147
+
+El ensayo local incorpora un perfil de páginas actuales de órdenes y entregas,
+validación de metadatos e identidades y protección de 26 tablas, incluidos los
+comprobantes de creación. Permite objetivos p95 explícitos por endpoint y etapa,
+con fallos registrados sin exponer datos. CI conserva el perfil anterior y ejecuta
+también el nuevo antes de restaurar el respaldo. Son muestras pequeñas de un
+laboratorio: siguen pendientes volumen, hardware y objetivos representativos.
+Sin cambios de aplicación, esquema o dependencias. Ver ENTREGA_147.md.
 
 ## Avance de la entrega 146
 
@@ -13,7 +23,9 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 144. Este registro distingue implementación local,
+Actualizado con la entrega 147. Las notas de entregas anteriores son históricas;
+los avances posteriores resuelven algunos de los pendientes que describían.
+Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
 
 ## 1. Ciclo operativo completo

@@ -17,6 +17,21 @@ se crea con permisos privados y nunca incluye respuestas, contraseñas, tokens,
 correos o textos de excepción. Se usa la cuenta SUPERADMIN del laboratorio desde
 su archivo privado existente; no se piden ni se guardan credenciales nuevas.
 
+Desde la entrega 147 también puedes medir las páginas actuales de órdenes y
+entregas, junto con zonas, con un archivo nuevo:
+
+```bash
+python scripts/local_read_benchmark.py --profile operational-pages --wait-request-window --output .delivery360-testing/operational-pages-147.json
+```
+
+El perfil predeterminado `baseline` conserva las rutas anteriores y sus 19 tablas
+protegidas. `operational-pages` usa GET `/orders/page` y `/deliveries/page` de la
+API, ambos con límite 20 y offset 0; valida metadatos, UUID e IDs duplicados y
+protege 26 tablas, incluidos los comprobantes de órdenes y turnos. Un HTTP 200
+con página inválida cuenta como fallo. No se guardan las filas recibidas.
+Órdenes utiliza una lectura SQL coherente; el conteo y las filas de entregas son
+consultas separadas, sin garantía de instantánea.
+
 ## Alcance y límites
 
 Antes de cualquier HTTP comprueba el proyecto y servicio del contenedor API,
@@ -49,17 +64,31 @@ fecha UTC de la medición.
 Un cambio en ellas o cualquier fallo HTTP/transporte/formato hace fallar el ensayo.
 Se conserva el informe de las etapas aunque falle esa aceptación final.
 
+El informe es versión 2: añade perfil, parámetros y rutas del ensayo, denominador
+del ritmo y objetivo de latencia. Conserva las métricas anteriores. La latencia
+incluye transporte, lectura JSON y validación; excluye preparación y snapshots.
+El máximo configurable sigue siendo de 48 lecturas por ejecución.
+
+`--max-p95-ms` permite exigir un objetivo explícito entero entre 1 y 60000 ms,
+aplicado a los éxitos de cada endpoint en cada etapa. La igualdad cumple. Cualquier
+fallo o cambio de datos sigue haciendo fallar el ensayo, aunque el p95 cumpla.
+Las infracciones se conservan en el informe y el proceso termina con error.
+Sin esta opción no se aplica ningún objetivo. Un valor de ejemplo no es un SLA.
+Los parámetros inválidos se rechazan antes de acceder a Docker o esperar.
+
 ## Interpretación
 
 Es una referencia breve de lectura, con pocas muestras, cachés sin normalizar y
 la etapa secuencial primero. p95/p99 con muestras pequeñas pueden coincidir con
-el máximo. No aplica objetivos arbitrarios de latencia ni calcula un número de
+el máximo. No aplica objetivos de latencia por defecto ni calcula un número de
 usuarios soportados. Tampoco mide frontend, escrituras, workers, proveedores,
 duración prolongada, aislamiento entre clientes o carga de producción.
 
-CI lo ejecuta después del recorrido funcional y antes del respaldo/restauración,
-con un límite de cinco minutos. El informe se conserva en el artefacto
-`local-functional-browser-checks`, ruta `performance/read-baseline.json`.
+CI ejecuta ambos perfiles después del recorrido funcional y antes del
+respaldo/restauración, separados por la espera de ventana de peticiones, con un
+límite conjunto de cinco minutos. Los informes se conservan en el artefacto
+`local-functional-browser-checks`, rutas `performance/read-baseline.json` y
+`performance/operational-pages.json`. No establece un objetivo de latencia.
 Antes de afirmar capacidad productiva hay que acordar concurrencia, volumen,
 mezcla de operaciones, duración, infraestructura y objetivos de latencia/errores,
 y repetir con datos representativos en un entorno autorizado.
