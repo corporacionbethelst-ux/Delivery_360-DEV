@@ -167,6 +167,14 @@ def main():
                     }
                 elif path.endswith("/notifications/unread-count"):
                     data = {"unread_count": 1}
+                elif path.endswith("/orders/my/page"):
+                    query = parse_qs(target.query)
+                    data = {
+                        "items": [], "total": 0,
+                        "limit": int(query.get("limit", ["20"])[0]),
+                        "offset": int(query.get("offset", ["0"])[0]),
+                        "owner_rider_id": "00000000-0000-4000-a000-000000000149",
+                    }
                 elif path.endswith(("/orders/page", "/orders/export-snapshot")):
                     items = []
                     if feedback_order[0]:
