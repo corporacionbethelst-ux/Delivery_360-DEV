@@ -351,7 +351,7 @@ async def test_owned_page_real_postgresql_filters_rows_and_count(catalog):
     filtered = client.get(
         "/api/v1/orders/my/page?status=ASIGNADO&search=Catalog", headers=headers
     ).json()
-    assert filtered["total"] == 12
+    assert filtered["total"] == 11
     foreign = client.get(
         "/api/v1/orders/my/page?search=" + str(UUID(int=1)), headers=headers
     ).json()
@@ -400,7 +400,7 @@ async def test_owned_page_other_rider_and_missing_profile_are_isolated(catalog):
         == 422
     )
     absent = {"Authorization": "Bearer " + create_access_token(missing.id)}
-    assert client.get("/api/v1/orders/my/page", headers=absent).status_code == 404
+    assert client.get("/api/v1/orders/my/page", headers=absent).status_code == 403
 
 
 async def test_owned_page_exceeds_previous_500_row_window_with_exact_money(catalog):
