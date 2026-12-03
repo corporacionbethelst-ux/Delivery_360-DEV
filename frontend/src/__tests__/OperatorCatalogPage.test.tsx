@@ -45,7 +45,7 @@ const order = (i: number) => ({
   },
 });
 const result = (
-  items = [order(1)],
+  items: unknown[] = [order(1)],
   total = items.length,
   offset = 0,
   limit = 20,
