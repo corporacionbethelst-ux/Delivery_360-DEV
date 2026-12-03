@@ -77,7 +77,8 @@ def main():
         expect(page.get_by_role('article',name='Orden OP-2',exact=True)).to_contain_text('Los vínculos de repartidor no coinciden')
         expect(page.get_by_role('article',name='Orden OP-3',exact=True)).to_contain_text('USD 0,00')
         expect(page.get_by_role('article',name='Orden OP-4',exact=True)).to_contain_text('28/11/2026, 22:15')
-        passed('original exact prices, legacy exclusions, assignment review and Caracas dates remain distinct')
+        expect(page.get_by_role('article',name='Orden OP-4',exact=True)).to_contain_text('Destination 4')
+        passed('destination address, original exact prices, legacy exclusions, assignment review and Caracas dates remain distinct')
         headers=page.get_by_text('Orden',exact=True).first.locator('..').locator(':scope > span').all()
         first=page.get_by_role('article',name='Orden OP-1',exact=True)
         fields=first.locator(':scope > div').all()+[first.get_by_role('button',name='Ver detalle OP-1',exact=True)]
@@ -148,7 +149,7 @@ def main():
         assert not writes and not errors
         (args.artifacts_dir/'results.json').write_text(json.dumps(dict(synthetic_api=True,actual_production_page=True,
             checks=checks,reads=reads,business_writes=writes,page_errors=errors,mobile_widths=[320,390],
-            server_total=2047,last_page_offset=2040,desktop_columns_aligned=True,real_api=False),indent=2))
+            server_total=2047,last_page_offset=2040,desktop_columns_aligned=True,destination_address_preserved=True,real_api=False),indent=2))
         ctx.close();browser.close()
 
 if __name__=='__main__':main()

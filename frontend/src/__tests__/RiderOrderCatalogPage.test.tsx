@@ -74,6 +74,8 @@ it("uses the server page, original exact USD and Caracas dates rather than legac
   expect(get).toHaveBeenCalledWith("/orders/my/page?limit=20&offset=0");
   expect(card).toHaveTextContent("0,31");
   expect(card).toHaveTextContent("Revisión 3");
+  expect(card).toHaveTextContent("Destino");
+  expect(card).toHaveTextContent("Destination");
   expect(card).toHaveTextContent("28/11/2026, 22:00");
   expect(card).not.toHaveTextContent("99999");
   fireEvent.click(

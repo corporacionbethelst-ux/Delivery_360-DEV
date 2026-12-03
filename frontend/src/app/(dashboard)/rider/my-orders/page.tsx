@@ -259,7 +259,7 @@ function SessionOrdersPage() {
           >
             <span>Orden</span>
             <span>Estado</span>
-            <span>Cliente</span>
+            <span>Cliente y destino</span>
             <span>Precio registrado</span>
             <span>Fecha en Venezuela</span>
             <span>Detalle</span>
@@ -293,6 +293,12 @@ function SessionOrdersPage() {
                   </p>
                   <p className="break-words text-sm font-medium text-slate-900">
                     {order.customer_name || "Sin nombre registrado"}
+                  </p>
+                  <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-blue-700">
+                    Destino
+                  </p>
+                  <p className="mt-1 break-words text-sm leading-relaxed text-slate-600">
+                    {order.delivery_address || "Dirección no informada"}
                   </p>
                 </div>
                 <div className="min-w-0">

@@ -352,6 +352,7 @@ def main():
         expect(card).to_have_count(1)
         expect(card).to_contain_text(total)
         expect(card).to_contain_text("Precio registrado")
+        expect(card).to_contain_text(owned["delivery_address"])
         expect(page.get_by_text("A cobrar", exact=True)).to_have_count(0)
         passed(
             "rider: real owned order catalog shows its versioned price without claiming outstanding debt or earnings"
@@ -381,6 +382,10 @@ def main():
         expect(card).to_contain_text(total)
         context.unroute("**/api/v1/orders/my/page?*")
         page.get_by_role("button", name="Actualizar", exact=True).click()
+        expect(card.get_by_role("button", name="Ver detalle " + owned["external_id"], exact=True)).to_be_enabled(timeout=30000)
+        assert rider_catalog_proof is not None
+        rider_catalog_proof["recovered_read_verified"] = True
+        rider_catalog_proof["destination_address_preserved"] = True
         expect(
             page.get_by_role("alert").filter(
                 has_text="No se pudo comprobar la consulta"
