@@ -66,6 +66,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     checks, errors, writes, readonly_posts, reads = [], [], [], [], []
     catalog_price_proofs = []
+    rider_catalog_proof = None
 
     def passed(message):
         checks.append(message)
@@ -335,16 +336,22 @@ def main():
         owned = get(page, headers, "/orders/" + selected["id"])
         assert owned["assigned_rider_id"] == life["rider_id"]
         total = label(owned["pricing"]["total"])
+        owned_page = get(page, headers, "/orders/my/page?limit=20&offset=0&search=" + owned["id"] + "&status=" + owned["status"])
+        assert owned_page["owner_rider_id"] == life["rider_id"]
+        assert owned_page["total"] == 1 and owned_page["items"][0]["id"] == owned["id"]
+        assert all(row["assigned_rider_id"] == life["rider_id"] for row in owned_page["items"])
+        rider_reads_before = reads.count("orders/my/page")
         page.goto(base + "/rider/my-orders", wait_until="domcontentloaded")
-        expect(page.get_by_text("#" + owned["external_id"], exact=True)).to_be_visible(
-            timeout=30000
-        )
-        card = page.locator("div.cursor-pointer").filter(
-            has=page.get_by_text("#" + owned["external_id"], exact=True)
-        )
+        page.get_by_label("Búsqueda en el servidor", exact=True).fill(owned["id"])
+        page.get_by_label("Estado en el servidor", exact=True).select_option(owned["status"])
+        page.get_by_role("button", name="Consultar filtros", exact=True).click()
+        expect(page.get_by_role("region", name="Consulta confirmada", exact=True)).to_contain_text(owned["id"])
+        assert reads.count("orders/my/page") >= rider_reads_before + 2
+        rider_catalog_proof = dict(owner_rider_id=life["rider_id"], order_id=owned["id"], server_query_verified=True, owner_count_and_rows_verified=True, status=owned["status"])
+        card = page.get_by_role("article", name="Orden " + owned["external_id"], exact=True)
         expect(card).to_have_count(1)
         expect(card).to_contain_text(total)
-        expect(card).to_contain_text("Precio de la orden")
+        expect(card).to_contain_text("Precio registrado")
         expect(page.get_by_text("A cobrar", exact=True)).to_have_count(0)
         passed(
             "rider: real owned order catalog shows its versioned price without claiming outstanding debt or earnings"
@@ -357,7 +364,7 @@ def main():
         )
         passed("rider: exact price and revision remain readable on a narrow screen")
         context.route(
-            "**/api/v1/orders?*",
+            "**/api/v1/orders/my/page?*",
             lambda route: route.fulfill(
                 status=503,
                 content_type="application/json",
@@ -367,15 +374,16 @@ def main():
         page.get_by_role("button", name="Actualizar", exact=True).click()
         expect(
             page.get_by_role("alert").filter(
-                has_text="No se pudieron consultar las órdenes"
+                has_text="No se pudo comprobar la consulta"
             )
-        ).to_contain_text("última lectura confirmada", timeout=30000)
+        ).to_contain_text("última página confirmada", timeout=30000)
+        page.get_by_role("button", name="Cerrar", exact=True).click()
         expect(card).to_contain_text(total)
-        context.unroute("**/api/v1/orders?*")
+        context.unroute("**/api/v1/orders/my/page?*")
         page.get_by_role("button", name="Actualizar", exact=True).click()
         expect(
             page.get_by_role("alert").filter(
-                has_text="No se pudieron consultar las órdenes"
+                has_text="No se pudo comprobar la consulta"
             )
         ).to_have_count(0, timeout=30000)
         expect(card).to_contain_text(total)
@@ -405,6 +413,7 @@ def main():
                 "bank_transfer_performed": False,
                 "external_messages_sent": False,
                 "catalog_price_proofs": catalog_price_proofs,
+                "rider_catalog_proof": rider_catalog_proof,
             },
             indent=2,
         )

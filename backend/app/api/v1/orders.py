@@ -617,6 +617,36 @@ async def _read_order_catalog(
     return response
 
 
+@router.get("/my/page")
+async def my_order_catalog_page(
+    request: Request,
+    status: Optional[OrderStatus] = Query(None),
+    search: Optional[str] = Query(None, max_length=200),
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0, le=2147483647),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.REPARTIDOR)),
+):
+    """Owner is derived from the authenticated profile, for both count and rows."""
+    if set(request.query_params) - {"status", "search", "limit", "offset"}:
+        raise HTTPException(status_code=422, detail="Filtros de consulta no soportados")
+    rider = await _get_rider_for_user(db, current_user.id)
+    if not rider:
+        raise HTTPException(
+            status_code=404, detail="Perfil de repartidor no encontrado"
+        )
+    page = await _read_order_catalog(
+        db,
+        status=status,
+        rider_id=rider.id,
+        unassigned=None,
+        search=search,
+        limit=limit,
+        offset=offset,
+    )
+    return {**page, "owner_rider_id": str(rider.id)}
+
+
 @router.get("/page")
 async def order_catalog_page(
     request: Request,

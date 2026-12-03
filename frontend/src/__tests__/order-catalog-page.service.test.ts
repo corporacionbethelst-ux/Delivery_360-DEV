@@ -171,3 +171,55 @@ it("requires credentials before a read and propagates HTTP failures without inve
   jest.mocked(api.get).mockRejectedValue(error);
   await expect(readOrderCatalogPage()).rejects.toBe(error);
 });
+
+it("reads only session-owned pages and verifies each canonical assignment", async () => {
+  const { readMyOrderCatalogPage } =
+    await import("@/services/order-catalog-page.service");
+  jest
+    .mocked(api.get)
+    .mockResolvedValue({
+      items: [row({ assigned_rider_id: RID, rider_id: RID })],
+      total: 1,
+      limit: 20,
+      offset: 0,
+      owner_rider_id: RID,
+    });
+  const own = await readMyOrderCatalogPage();
+  expect(own.items[0].assigned_rider_id).toBe(RID);
+  expect(api.get).toHaveBeenCalledWith("/orders/my/page?limit=20&offset=0");
+});
+it.each([{}, { owner_rider_id: "bad" }, { owner_rider_id: RID }])(
+  "rejects a missing or foreign owner boundary %o",
+  async (extra) => {
+    const { readMyOrderCatalogPage } =
+      await import("@/services/order-catalog-page.service");
+    jest
+      .mocked(api.get)
+      .mockResolvedValue({
+        items: [row()],
+        total: 1,
+        limit: 20,
+        offset: 0,
+        ...extra,
+      });
+    await expect(readMyOrderCatalogPage()).rejects.toThrow();
+  },
+);
+it.each([
+  { rider: RID },
+  { assignment: "assigned" as const },
+  { assignment: "unassigned" as const },
+])("rejects client-selected owner scope before HTTP %o", async (query) => {
+  const { readMyOrderCatalogPage } =
+    await import("@/services/order-catalog-page.service");
+  await expect(readMyOrderCatalogPage(query)).rejects.toThrow();
+  expect(api.get).not.toHaveBeenCalled();
+});
+it("treats a lost rider profile as a private access failure", async () => {
+  const { readMyOrderCatalogPage } =
+    await import("@/services/order-catalog-page.service");
+  jest.mocked(api.get).mockRejectedValue({ response: { status: 404 } });
+  await expect(readMyOrderCatalogPage()).rejects.toMatchObject({
+    response: { status: 403 },
+  });
+});

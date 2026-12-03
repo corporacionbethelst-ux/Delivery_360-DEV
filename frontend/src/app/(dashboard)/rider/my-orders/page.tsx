@@ -1,209 +1,388 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import { orderService, Order } from "@/services/order.service";
+import { toast } from "sonner";
 import {
   Package,
-  Clock,
-  MapPin,
-  DollarSign,
-  Loader2,
+  Search,
   RefreshCw,
+  AlertCircle,
+  ArrowRight,
 } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  getCredentialGeneration,
+  onCredentialsChanged,
+} from "@/lib/auth-session";
+import { ORDER_STATUSES } from "@/lib/operational-catalog";
+import { deliveryDate } from "@/lib/delivery-detail";
+import { orderInstant } from "@/lib/operator-order-detail";
+import { readMyOrderCatalogPage } from "@/services/order-catalog-page.service";
+import { useOperatorOrderPage } from "@/hooks/useOperatorOrderPage";
+import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
+import { OrderPriceAmount } from "@/components/orders/OperationalOrderPrice";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { OrderSkeleton } from "@/components/loaders/OrderSkeleton";
-import { OrderPriceAmount } from "@/components/orders/OperationalOrderPrice";
-import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
-import { capturePrivateTask } from "@/lib/private-task";
+import { Input } from "@/components/ui/input";
+
+const ALLOWED_ROLES = ["REPARTIDOR"];
+const PAGE_SIZES = [20, 40, 50, 100];
+const statusColor = (status: string) => {
+  switch (status) {
+    case "ENTREGADO":
+      return "border-emerald-200 bg-emerald-50 text-emerald-800";
+    case "ASIGNADO":
+      return "border-indigo-200 bg-indigo-50 text-indigo-800";
+    case "EN_RECOLECCION":
+    case "RECOLECTADO":
+      return "border-violet-200 bg-violet-50 text-violet-800";
+    case "EN_RUTA":
+      return "border-blue-200 bg-blue-50 text-blue-800";
+    case "PENDIENTE":
+      return "border-amber-200 bg-amber-50 text-amber-900";
+    case "FALLIDO":
+      return "border-rose-200 bg-rose-50 text-rose-800";
+    default:
+      return "border-slate-200 bg-slate-100 text-slate-700";
+  }
+};
 
 export default function MyOrdersPage() {
+  const generation = useSyncExternalStore(
+    onCredentialsChanged,
+    getCredentialGeneration,
+    () => 0,
+  );
   return (
-    <ManagerPageBoundary scope="rider-orders-prices" roles={["REPARTIDOR"]}>
-      <MyOrdersContent />
+    <ManagerPageBoundary scope="rider-order-catalog" roles={ALLOWED_ROLES}>
+      <SessionOrdersPage key={generation} />
     </ManagerPageBoundary>
   );
 }
-function MyOrdersContent() {
+
+function SessionOrdersPage() {
   const router = useRouter();
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const sequence = useRef(0);
-  const loadOrders = useCallback(async () => {
-    const ticket = ++sequence.current;
-    setIsRefreshing(true);
-    let current = () => ticket === sequence.current;
-    try {
-      const task = capturePrivateTask();
-      current = () => ticket === sequence.current && task.isCurrent();
-      const data = await orderService.getAll({ limit: 50 });
-      if (!current()) return;
-      if (!Array.isArray(data)) throw new Error("Catálogo de órdenes inválido");
-      setOrders(data);
-      setLoadError(null);
-    } catch {
-      if (current())
-        setLoadError(
-          "No se pudieron consultar las órdenes. Se conserva la última lectura confirmada; vuelve a actualizar antes de usar sus precios.",
-        );
-    } finally {
-      if (current()) {
-        setLoading(false);
-        setIsRefreshing(false);
-      }
-    }
-  }, []);
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("ALL");
+  const [limit, setLimit] = useState(20);
+  const read = useOperatorOrderPage(
+    { search, status, limit },
+    readMyOrderCatalogPage,
+  );
+  const data = read.snapshot;
+  const total = data?.total ?? 0;
+  const size = data?.limit ?? 20;
+  const offset = data?.offset ?? 0;
+  const rows = data?.items ?? [];
+  const page = Math.floor(offset / size) + 1;
+  const pages = Math.max(1, Math.ceil(total / size));
+  const lastOffset = total ? Math.floor((total - 1) / size) * size : 0;
   useEffect(() => {
-    void loadOrders();
-    return () => {
-      sequence.current++;
-    };
-  }, [loadOrders]);
-  const handleRefresh = () => {
-    void loadOrders();
+    if (read.notice) toast.info(read.notice, { position: "bottom-right" });
+  }, [read.notice]);
+  const go = (next: number) => {
+    if (!read.blocked && data) void read.load({ ...data.query, offset: next });
   };
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case "ENTREGADO":
-        return "bg-green-100 text-green-800 border-green-200";
-      case "ASIGNADO":
-        return "bg-blue-100 text-blue-800 border-blue-200";
-      case "EN_RUTA":
-      case "EN_RECOLECCION":
-      case "RECOLECTADO":
-        return "bg-purple-100 text-purple-800 border-purple-200";
-      case "CANCELADO":
-        return "bg-red-100 text-red-800 border-red-200";
-      default:
-        return "bg-gray-100 text-gray-800 border-gray-200";
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-50">
-        <div className="text-center">
-          <Loader2 className="animate-spin h-12 w-12 text-blue-600 mx-auto mb-4" />
-          <p className="text-gray-600">Cargando tus entregas...</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="p-6 bg-gray-50 min-h-screen">
-      <div className="max-w-5xl mx-auto space-y-6">
-        {loadError && (
-          <p
-            role="alert"
-            className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
-          >
-            {loadError}
-          </p>
-        )}
-        {/* Header con Título y Botón Actualizar */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-gradient-to-br from-blue-50 via-white to-cyan-50 p-5 rounded-2xl border border-blue-200 shadow-sm">
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900">Mis Entregas</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Estado de tus asignaciones y precio registrado de cada orden
+    <div className="min-h-screen bg-slate-50 p-4 sm:p-6">
+      <DeliveryReadDialog
+        title="Revisa la consulta de órdenes"
+        message={read.message}
+        close={read.closeMessage}
+      />
+      <div className="mx-auto max-w-7xl space-y-5">
+        <header className="flex flex-col gap-4 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-cyan-50 p-5 shadow-sm md:flex-row md:items-center md:justify-between">
+          <div className="min-w-0 space-y-2">
+            <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700">
+              <Package aria-hidden="true" className="h-4 w-4 shrink-0" />{" "}
+              Repartidor · Asignaciones
+            </p>
+            <h1 className="text-2xl font-bold text-slate-950">Mis Entregas</h1>
+            <p className="max-w-2xl text-sm leading-relaxed text-slate-600">
+              Consulta tus órdenes asignadas. Precios registrados en USD y
+              fechas de Venezuela; estos precios no representan tus ganancias.
             </p>
           </div>
           <Button
             variant="outline"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="gap-2 bg-white min-w-[120px]"
+            className="w-full shrink-0 gap-2 bg-white sm:w-auto"
+            disabled={read.loading}
+            onClick={() => void read.refresh()}
           >
             <RefreshCw
-              className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+              className={`h-4 w-4 shrink-0 ${read.loading ? "animate-spin" : ""}`}
             />
-            {isRefreshing ? "Actualizando..." : "Actualizar"}
+            {read.loading ? "Consultando…" : "Actualizar"}
           </Button>
-        </div>
-
-        {/* Grid de Tarjetas */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {loading && orders.length === 0
-            ? Array.from({ length: 4 }).map((_, i) => <OrderSkeleton key={i} />)
-            : orders.map((order) => (
-                <Card
-                  key={order.id}
-                  className="group hover:shadow-lg transition-all duration-200 cursor-pointer border-l-4 border-l-blue-500 hover:border-l-blue-600 bg-white"
-                  onClick={() => router.push(`/rider/my-orders/${order.id}`)}
-                >
-                  <CardHeader className="pb-3">
-                    <div className="flex justify-between items-start">
-                      <Badge
-                        className={`${getStatusColor(order.status)} border font-semibold text-xs uppercase tracking-wide`}
-                      >
-                        {order.status.replace("_", " ")}
-                      </Badge>
-                      <span className="text-xs text-gray-400 font-mono bg-gray-50 px-2 py-1 rounded">
-                        #{order.external_id}
-                      </span>
-                    </div>
-                    <CardTitle className="text-lg mt-3 text-gray-800 group-hover:text-blue-700 transition-colors">
-                      Orden de Entrega
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <div className="flex items-start gap-2 text-sm text-gray-600">
-                      <MapPin className="w-4 h-4 mt-0.5 text-gray-400 shrink-0" />
-                      <span className="line-clamp-2 font-medium">
-                        {order.delivery_address}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-2">
-                      <div className="flex items-center gap-2 text-sm text-gray-500">
-                        <Clock className="w-4 h-4" />
-                        <span>
-                          {new Date(order.created_at).toLocaleDateString()}
-                        </span>
-                      </div>
-                      <div className="text-right">
-                        <p className="text-[10px] text-gray-500 uppercase font-semibold">
-                          Precio de la orden
-                        </p>
-                        <div className="text-lg">
-                          <OrderPriceAmount order={order} />
-                        </div>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-        </div>
-
-        {/* Estado Vacío */}
-        {!loading && !loadError && orders.length === 0 && (
-          <div className="text-center py-16 bg-white rounded-lg border border-dashed border-gray-300 shadow-sm">
-            <div className="bg-gray-50 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Package className="w-10 h-10 text-gray-400" />
-            </div>
-            <h3 className="text-lg font-bold text-gray-900">
-              No tienes entregas aún
-            </h3>
-            <p className="text-gray-500 mt-2 max-w-md mx-auto">
-              Las asignaciones aparecerán aquí automáticamente cuando estés en
-              línea y haya disponibilidad en tu zona.
-            </p>
-            <Button
-              variant="outline"
-              className="mt-6"
-              onClick={handleRefresh}
-              disabled={isRefreshing}
-            >
-              {isRefreshing ? "Buscando..." : "Buscar nuevamente"}
-            </Button>
+        </header>
+        <form
+          aria-label="Filtros de órdenes"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!read.loading) void read.apply();
+          }}
+          className="space-y-4 rounded-2xl border border-blue-100 border-l-4 border-l-blue-500 bg-white p-5 shadow-sm"
+        >
+          <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_12rem_10rem]">
+            <label className="min-w-0 space-y-2 text-sm font-medium text-slate-700">
+              <span>Búsqueda en el servidor</span>
+              <div className="relative">
+                <Search
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-400"
+                />
+                <Input
+                  value={search}
+                  maxLength={200}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="ID, referencia, cliente o dirección"
+                  className="min-w-0 bg-white pl-9"
+                  disabled={read.loading}
+                />
+              </div>
+            </label>
+            <label className="space-y-2 text-sm font-medium text-slate-700">
+              <span>Estado en el servidor</span>
+              <select
+                aria-label="Estado en el servidor"
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3"
+                value={status}
+                onChange={(e) => setStatus(e.target.value)}
+                disabled={read.loading}
+              >
+                <option value="ALL">Todos los estados</option>
+                {ORDER_STATUSES.map((value) => (
+                  <option key={value} value={value}>
+                    {value.replaceAll("_", " ")}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="space-y-2 text-sm font-medium text-slate-700">
+              <span>Filas por página</span>
+              <select
+                aria-label="Filas por página"
+                className="h-10 w-full rounded-md border border-slate-200 bg-white px-3"
+                value={limit}
+                onChange={(e) => setLimit(Number(e.target.value))}
+                disabled={read.loading}
+              >
+                {PAGE_SIZES.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-        )}
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <Button
+              type="submit"
+              className="bg-blue-600 hover:bg-blue-700"
+              disabled={read.loading}
+            >
+              Consultar filtros
+            </Button>
+            <p className="text-sm text-slate-600">
+              Los cambios se consultan al pulsar el botón. No se filtra solo la
+              página visible.
+            </p>
+          </div>
+        </form>
+        <section
+          aria-label="Consulta confirmada"
+          aria-busy={read.loading}
+          className="space-y-4"
+        >
+          <div className="space-y-2 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50 to-emerald-50 p-5 text-sm text-blue-950">
+            {data ? (
+              <>
+                <p className="font-bold">
+                  {total} {total === 1 ? "orden" : "órdenes"} en la consulta ·{" "}
+                  {rows.length} en esta página
+                </p>
+                <p>
+                  Estado consultado:{" "}
+                  {data.query.status === "ALL" ? "Todos" : data.query.status} ·
+                  Búsqueda consultada: {data.query.search || "Sin búsqueda"} ·{" "}
+                  {size} filas por página
+                </p>
+                <p>
+                  {rows.length
+                    ? `Mostrando ${offset + 1}–${offset + rows.length} de ${total}`
+                    : "Sin filas en esta página"}{" "}
+                  ·{" "}
+                  {offset > lastOffset
+                    ? "Página fuera de rango"
+                    : `Página ${page} de ${pages}`}
+                </p>
+              </>
+            ) : (
+              <p className="font-semibold">
+                {read.loading
+                  ? "Consultando órdenes…"
+                  : "Sin consulta confirmada"}
+              </p>
+            )}
+            {read.dirty && (
+              <p className="font-medium text-amber-900">
+                Hay filtros sin consultar. La página visible corresponde a la
+                consulta anterior.
+              </p>
+            )}
+            {read.error && (
+              <div className="space-y-2">
+                <p className="font-medium text-amber-900">
+                  {data
+                    ? "La página visible es la última confirmada; no se pudo actualizar la consulta."
+                    : "Consulta no disponible"}
+                </p>
+                <Button
+                  variant="outline"
+                  disabled={read.loading}
+                  onClick={() => void read.retry()}
+                >
+                  Reintentar
+                </Button>
+              </div>
+            )}
+            <p className="text-xs text-slate-600">
+              Cada página es una lectura independiente; las órdenes pueden
+              cambiar entre consultas.
+            </p>
+          </div>
+          <div
+            className="hidden grid-cols-[1fr_1fr_1.2fr_1fr_1fr_9rem] gap-4 px-5 text-xs font-bold uppercase tracking-wide text-slate-500 lg:grid"
+            aria-hidden="true"
+          >
+            <span>Orden</span>
+            <span>Estado</span>
+            <span>Cliente</span>
+            <span>Precio registrado</span>
+            <span>Fecha en Venezuela</span>
+            <span>Detalle</span>
+          </div>
+          {rows.map((order) => {
+            const reference = order.external_id || order.id.slice(0, 8);
+            return (
+              <article
+                key={order.id}
+                aria-label={`Orden ${reference}`}
+                className="grid min-w-0 gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md lg:grid-cols-[1fr_1fr_1.2fr_1fr_1fr_9rem] lg:items-center"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-medium uppercase text-blue-600 lg:hidden">
+                    Orden
+                  </p>
+                  <p className="break-words font-mono text-sm font-bold text-slate-950">
+                    #{reference}
+                  </p>
+                </div>
+                <div className="min-w-0">
+                  <Badge
+                    className={`${statusColor(order.status)} whitespace-normal border text-xs`}
+                  >
+                    {order.status.replaceAll("_", " ")}
+                  </Badge>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-slate-500 lg:hidden">
+                    Cliente
+                  </p>
+                  <p className="break-words text-sm font-medium text-slate-900">
+                    {order.customer_name || "Sin nombre registrado"}
+                  </p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-slate-500 lg:hidden">
+                    Precio registrado · USD
+                  </p>
+                  <OrderPriceAmount order={order} />
+                </div>
+                <div className="min-w-0 text-sm text-slate-600">
+                  <p className="text-xs font-medium text-slate-500 lg:hidden">
+                    Fecha en Venezuela
+                  </p>
+                  {deliveryDate(orderInstant(order.created_at))}
+                </div>
+                <Button
+                  variant="outline"
+                  className="w-full gap-2 border-blue-200 text-blue-700 hover:bg-blue-50 lg:w-auto"
+                  disabled={read.blocked}
+                  aria-label={`Ver detalle ${reference}`}
+                  onClick={() =>
+                    router.push(
+                      `/rider/my-orders/${encodeURIComponent(order.id)}`,
+                    )
+                  }
+                >
+                  Ver detalle{" "}
+                  <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                </Button>
+                {order.assignment_review && (
+                  <p className="flex min-w-0 items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 lg:col-span-6">
+                    <AlertCircle
+                      aria-hidden="true"
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                    />
+                    {order.assignment_review}
+                  </p>
+                )}
+              </article>
+            );
+          })}
+          {!read.loading && data && !rows.length && (
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-slate-600">
+              <Package
+                aria-hidden="true"
+                className="mx-auto mb-3 h-10 w-10 text-blue-300"
+              />
+              <p className="font-semibold">
+                {total === 0
+                  ? "No se encontraron órdenes"
+                  : "No hay filas en esta página"}
+              </p>
+              <p className="mt-2 text-sm">
+                Puedes consultar otros filtros o volver a la primera página.
+              </p>
+            </div>
+          )}
+        </section>
+        <nav
+          aria-label="Páginas de órdenes"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+        >
+          <Button
+            variant="outline"
+            disabled={read.blocked || offset === 0}
+            onClick={() => go(0)}
+          >
+            Primera
+          </Button>
+          <Button
+            variant="outline"
+            disabled={read.blocked || offset === 0}
+            onClick={() => go(Math.max(0, offset - size))}
+          >
+            Anterior
+          </Button>
+          <Button
+            variant="outline"
+            disabled={read.blocked || offset + size >= total}
+            onClick={() => go(offset + size)}
+          >
+            Siguiente
+          </Button>
+          <Button
+            variant="outline"
+            disabled={read.blocked || offset === lastOffset}
+            onClick={() => go(lastOffset)}
+          >
+            Última
+          </Button>
+        </nav>
       </div>
     </div>
   );
