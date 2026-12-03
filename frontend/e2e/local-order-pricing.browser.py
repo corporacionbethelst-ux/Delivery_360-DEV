@@ -130,9 +130,20 @@ def main():
         page.screenshot(path=str(out / "new-mobile.png"), full_page=True)
         save.scroll_into_view_if_needed()
         expect(save).to_be_visible()
+        summary_total = page.get_by_text("USD 0,50", exact=True)
+        expect(summary_total).to_be_visible()
+        assert summary_total.evaluate("""e => {
+            const r = e.getBoundingClientRect();
+            const hit = document.elementFromPoint(r.x+r.width/2, r.y+r.height/2);
+            return r.left >= 0 && r.right <= innerWidth && r.top >= 64 &&
+                r.bottom <= innerHeight && (hit === e || e.contains(hit));
+        }"""), "Mobile original total is clipped or covered"
+        # This is a viewport inside the dashboard's scroll container, not a
+        # stitched full-document image. Let the responsive layout paint first.
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
         page.screenshot(
             path=str(out / "new-mobile-summary.png"),
-            full_page=True,
+            full_page=False,
             animations="disabled",
         )
         passed("colorful USD form fits desktop and mobile without horizontal overflow")
@@ -291,6 +302,8 @@ def main():
                 "creation_receipt": order,
                 "creation_posts": transport["posts"],
                 "lost_response_after_real_commit": True,
+                "mobile_original_total_unobstructed": True,
+                "mobile_summary_viewport_capture": True,
                 "instance": state["instance"],
                 "bank_transfer_performed": False,
             },

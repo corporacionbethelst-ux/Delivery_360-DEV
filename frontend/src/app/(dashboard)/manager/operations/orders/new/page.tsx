@@ -634,7 +634,7 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
 
               {/* Columna Derecha: Resumen */}
               <div className="space-y-6">
-                <Card className="sticky top-6 shadow-lg border-blue-200 bg-white">
+                <Card className="shadow-lg border-blue-200 bg-white lg:sticky lg:top-6">
                   <CardHeader className="bg-blue-50 border-b border-blue-100">
                     <CardTitle className="text-lg text-blue-900">
                       Resumen Financiero · USD
