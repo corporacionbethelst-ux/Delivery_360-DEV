@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import OrderDetail from "@/app/(dashboard)/operator/orders/[id]/page";
 import DeliveryDetail from "@/app/(dashboard)/operator/deliveries/[id]/page";
 import MyOrders from "@/app/(dashboard)/rider/my-orders/page";
+import { readMyOrderCatalogPage } from "@/services/order-catalog-page.service";
 import { orderService } from "@/services/order.service";
 import { deliveryService } from "@/services/delivery.service";
 import { priceOrder } from "@/lib/order-pricing";
@@ -23,6 +24,15 @@ jest.mock("@/services/order.service", () => ({
 jest.mock("@/services/delivery.service", () => ({
   deliveryService: { getById: jest.fn() },
 }));
+jest.mock("@/services/order-catalog-page.service", () => ({
+  readMyOrderCatalogPage: jest.fn(),
+}));
+const ownPage = (items: unknown[]) => ({
+  items,
+  total: items.length,
+  limit: 20,
+  offset: 0,
+});
 const order = () => ({
   id: "order-a",
   external_id: "EXACT-107",
@@ -49,7 +59,9 @@ beforeEach(() => {
   mockUser = { id: "operator-a", role: "OPERADOR" };
   mockParams = { id: "order-a" };
   jest.mocked(orderService.getById).mockResolvedValue(order() as never);
-  jest.mocked(orderService.getAll).mockResolvedValue([order()] as never);
+  jest
+    .mocked(readMyOrderCatalogPage)
+    .mockResolvedValue(ownPage([order()]) as never);
   jest.mocked(deliveryService.getById).mockResolvedValue({
     id: "delivery-a",
     order_id: "order-a",
@@ -130,16 +142,18 @@ it("rider list shows versioned zero and absence separately and never says the pr
     ...order(),
     pricing: { ...priceOrder([], "0.00", "0.00"), revision: 2 },
   };
-  jest.mocked(orderService.getAll).mockResolvedValue([
-    zero,
-    {
-      ...order(),
-      id: "old",
-      external_id: "HISTORIC",
-      pricing: null,
-      currency: null,
-    },
-  ] as never);
+  jest.mocked(readMyOrderCatalogPage).mockResolvedValue(
+    ownPage([
+      zero,
+      {
+        ...order(),
+        id: "old",
+        external_id: "HISTORIC",
+        pricing: null,
+        currency: null,
+      },
+    ]) as never,
+  );
   render(<MyOrders />);
   await screen.findByText("USD 0,00");
   expect(screen.getByText("Precio no disponible")).toBeInTheDocument();
@@ -147,9 +161,10 @@ it("rider list shows versioned zero and absence separately and never says the pr
 });
 it("rider initial read failure is visible and never becomes an empty assignment list", async () => {
   mockUser = { id: "rider-a", role: "REPARTIDOR" };
-  jest.mocked(orderService.getAll).mockRejectedValueOnce(new Error("503"));
+  jest.mocked(readMyOrderCatalogPage).mockRejectedValueOnce(new Error("503"));
   render(<MyOrders />);
   await screen.findByRole("alert");
+  fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
   expect(screen.queryByText("No tienes entregas aún")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
   await screen.findByText("USD 0,31");
@@ -157,14 +172,14 @@ it("rider initial read failure is visible and never becomes an empty assignment 
 it("rider retains the confirmed list explicitly after refresh fails", async () => {
   mockUser = { id: "rider-a", role: "REPARTIDOR" };
   jest
-    .mocked(orderService.getAll)
-    .mockResolvedValueOnce([order()] as never)
+    .mocked(readMyOrderCatalogPage)
+    .mockResolvedValueOnce(ownPage([order()]) as never)
     .mockRejectedValueOnce(new Error("503"));
   render(<MyOrders />);
   await screen.findByText("USD 0,31");
   fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "última lectura confirmada",
+    "última página confirmada",
   );
   expect(screen.getByText("USD 0,31")).toBeInTheDocument();
 });

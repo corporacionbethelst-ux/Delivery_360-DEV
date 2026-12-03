@@ -329,3 +329,110 @@ async def test_complete_export_accepts_exact_cap_and_refuses_overflow_without_pa
     assert response.status_code == 409 and "items" not in response.json()
     filtered = export({"search": "REF-EXPORT-143"})
     assert filtered.status_code == 200 and filtered.json()["total"] == 1
+
+
+async def test_owned_page_real_postgresql_filters_rows_and_count(catalog):
+    client, _, ids = catalog
+    headers = {"Authorization": "Bearer " + create_access_token(ids["owner"])}
+    first = client.get("/api/v1/orders/my/page?limit=5", headers=headers)
+    assert first.status_code == 200
+    data = first.json()
+    assert data["total"] == 13 and len(data["items"]) == 5
+    assert data["owner_rider_id"] == str(ids["rider"])
+    assert all(row["assigned_rider_id"] == str(ids["rider"]) for row in data["items"])
+    last = client.get(
+        "/api/v1/orders/my/page?limit=5&offset=10", headers=headers
+    ).json()
+    assert last["total"] == 13 and len(last["items"]) == 3
+    assert last["items"][-1]["id"] == str(ids["order"])
+    assert not {x["id"] for x in data["items"]} & {x["id"] for x in last["items"]}
+    empty = client.get("/api/v1/orders/my/page?offset=600", headers=headers).json()
+    assert empty["total"] == 13 and empty["items"] == []
+    filtered = client.get(
+        "/api/v1/orders/my/page?status=ASIGNADO&search=Catalog", headers=headers
+    ).json()
+    assert filtered["total"] == 11
+    foreign = client.get(
+        "/api/v1/orders/my/page?search=" + str(UUID(int=1)), headers=headers
+    ).json()
+    assert foreign["total"] == 0 and foreign["items"] == []
+    assert client.get("/api/v1/orders/page", headers=headers).status_code == 403
+
+
+async def test_owned_page_other_rider_and_missing_profile_are_isolated(catalog):
+    client, sessions, ids = catalog
+    async with sessions() as db:
+        other = User(
+            email="other-rider149@test.local",
+            hashed_password="unused",
+            first_name="Other",
+            last_name="Rider",
+            role=UserRole.REPARTIDOR,
+            is_active=True,
+        )
+        missing = User(
+            email="missing-rider149@test.local",
+            hashed_password="unused",
+            first_name="Missing",
+            last_name="Profile",
+            role=UserRole.REPARTIDOR,
+            is_active=True,
+        )
+        db.add_all([other, missing])
+        await db.flush()
+        profile = Rider(user_id=other.id, status=RiderStatus.ACTIVO)
+        db.add(profile)
+        await db.flush()
+        await db.execute(
+            update(Order)
+            .where(Order.id == UUID(int=2))
+            .values(assigned_rider_id=profile.id)
+        )
+        await db.commit()
+    headers = {"Authorization": "Bearer " + create_access_token(other.id)}
+    own = client.get("/api/v1/orders/my/page", headers=headers).json()
+    assert own["total"] == 1 and own["items"][0]["id"] == str(UUID(int=2))
+    assert own["owner_rider_id"] == str(profile.id)
+    assert (
+        client.get(
+            "/api/v1/orders/my/page?rider_id=" + str(ids["rider"]), headers=headers
+        ).status_code
+        == 422
+    )
+    absent = {"Authorization": "Bearer " + create_access_token(missing.id)}
+    assert client.get("/api/v1/orders/my/page", headers=absent).status_code == 403
+
+
+async def test_owned_page_exceeds_previous_500_row_window_with_exact_money(catalog):
+    client, sessions, ids = catalog
+    async with sessions() as db:
+        for i in range(505):
+            order = Order(
+                customer_name="Rider149 " + str(i),
+                customer_phone="123",
+                pickup_address="A",
+                delivery_address="B",
+                status=OrderStatus.ASIGNADO,
+                assigned_rider_id=ids["rider"],
+                created_at=datetime(2026, 11, 2),
+            )
+            order_pricing.apply(
+                order,
+                order_pricing.calculate(
+                    [{"quantity": "3", "unit_price": "0.10"}], None, "0.01", None
+                ),
+            )
+            db.add(order)
+        await db.commit()
+    headers = {"Authorization": "Bearer " + create_access_token(ids["owner"])}
+    response = client.get(
+        "/api/v1/orders/my/page?search=Rider149&limit=20&offset=500", headers=headers
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 505 and len(data["items"]) == 5
+    assert all(
+        row["assigned_rider_id"] == str(ids["rider"])
+        and row["pricing"]["total"] == "0.31"
+        for row in data["items"]
+    )

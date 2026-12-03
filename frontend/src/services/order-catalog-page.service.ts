@@ -100,3 +100,36 @@ export async function readOrderExport(
     throw e;
   }
 }
+
+/** Session-owned page. Never accepts a client-selected rider or assignment scope. */
+export async function readMyOrderCatalogPage(
+  input: OrderPageQuery = {},
+): Promise<OrderCatalogPage> {
+  const task = capturePrivateTask(),
+    q = prepareOrderQuery(input);
+  if (q.rider || q.assignment !== "ALL") throw invalidOrderPage();
+  try {
+    const raw = await api.get<unknown>(
+      `/orders/my/page?${orderQueryParams(q)}`,
+    );
+    task.assertCurrent();
+    if (!raw || typeof raw !== "object" || Array.isArray(raw))
+      throw invalidOrderPage();
+    const owner = (raw as Record<string, unknown>).owner_rider_id;
+    if (
+      typeof owner !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        owner,
+      )
+    )
+      throw invalidOrderPage();
+    return checkedPage(raw, { ...q, rider: owner.toLowerCase() }, false);
+  } catch (e) {
+    task.assertCurrent();
+    if ((e as { response?: { status?: number } })?.response?.status === 404)
+      throw Object.assign(new Error("Perfil de repartidor no confirmado"), {
+        response: { status: 403 },
+      });
+    throw e;
+  }
+}

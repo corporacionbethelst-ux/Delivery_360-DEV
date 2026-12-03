@@ -83,6 +83,13 @@ jobs:
           cd backend
           mypy app --ignore-missing-imports
 
+      - name: Verify exact additive API contracts before the full suite
+        id: api-surface-preflight
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' }}
+        run: |
+          cd backend
+          pytest tests/test_api_bootstrap.py -q -k 'not missing_required_api and not initialization_failure and not invalid_required_router'
+
       - name: Verify PostgreSQL order reads and complete exports
         id: order-read-preflight
         if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' }}
@@ -112,7 +119,7 @@ jobs:
           ENVIRONMENT: testing
 
       - name: Run tests
-        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' }}
         run: |
           cd backend
           pytest tests/ -v --cov=app --cov-report=xml --cov-report=html
@@ -359,6 +366,7 @@ jobs:
           python frontend/e2e/manager-order-detail.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/manager-order-detail
           python frontend/e2e/manager-order-catalog.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/manager-order-catalog
           python frontend/e2e/operator-order-catalog.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/operator-order-catalog
+          python frontend/e2e/rider-order-catalog.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/rider-order-catalog
           python frontend/e2e/order-creation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/order-creation
           python frontend/e2e/fleet.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/fleet
           python frontend/e2e/riders.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/riders

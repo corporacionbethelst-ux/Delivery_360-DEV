@@ -18,7 +18,10 @@ interface Snapshot extends OrderCatalogPage {
   query: PreparedOrderQuery;
 }
 /** Read-only operator catalog. A draft never relabels an older verified page. */
-export function useOperatorOrderPage(draft: OrderPageQuery) {
+export function useOperatorOrderPage(
+  draft: OrderPageQuery,
+  reader: typeof readOrderCatalogPage = readOrderCatalogPage,
+) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +57,7 @@ export function useOperatorOrderPage(draft: OrderPageQuery) {
       setError(null);
       setMessage(null);
       setNotice(null);
-      let page = await readOrderCatalogPage(query);
+      let page = await reader(query);
       if (!current()) return;
       // One bounded corrective read; changes can continue between requests.
       // Neither response is treated as a snapshot spanning multiple pages.
@@ -66,7 +69,7 @@ export function useOperatorOrderPage(draft: OrderPageQuery) {
             : 0,
         };
         wanted.current = query;
-        page = await readOrderCatalogPage(query);
+        page = await reader(query);
         if (!current()) return;
         setNotice(
           "La consulta cambió. Se volvió a consultar una página dentro del rango informado.",
@@ -102,7 +105,7 @@ export function useOperatorOrderPage(draft: OrderPageQuery) {
     } finally {
       if (current()) setLoading(false);
     }
-  }, []);
+  }, [reader]);
   useEffect(() => {
     const requests = sequence;
     alive.current = true;

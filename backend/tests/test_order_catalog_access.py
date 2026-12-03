@@ -201,3 +201,75 @@ async def test_search_is_bound_literal_substring_and_export_overflow_never_seria
         db.execute.return_value = result
         response = await client.get("/orders/export-snapshot")
         assert response.status_code == 409 and "items" not in response.json()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", [r for r in UserRole if r != UserRole.REPARTIDOR])
+async def test_owned_page_denies_other_roles_without_database(role):
+    app, db = application(role)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get("/orders/my/page")
+    assert response.status_code == 403
+    db.execute.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "query",
+    [
+        "rider_id=00000000-0000-0000-0000-000000000001",
+        "unassigned=true",
+        "owner_rider_id=x",
+        "limit=201",
+        "offset=-1",
+        "status=INVALID",
+        "search=" + "x" * 201,
+    ],
+)
+async def test_owned_page_rejects_client_scope_and_invalid_bounds(query):
+    app, db = application(UserRole.REPARTIDOR)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get("/orders/my/page?" + query)
+    assert response.status_code == 422
+    db.execute.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_owned_page_resolves_profile_before_owner_count_and_rows(monkeypatch):
+    from app.api.v1 import orders
+
+    owner = uuid4()
+    lookup = AsyncMock(return_value=SimpleNamespace(id=owner))
+    monkeypatch.setattr(orders, "_get_rider_for_user", lookup)
+    app, db = application(UserRole.REPARTIDOR)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get("/orders/my/page?limit=40&offset=600&search=%25_")
+    assert response.status_code == 200
+    assert response.json() == dict(
+        items=[], total=0, limit=40, offset=600, owner_rider_id=str(owner)
+    )
+    lookup.assert_awaited_once()
+    sql = db.execute.await_args.args[0].compile(dialect=postgresql.dialect())
+    assert str(sql).count("orders.assigned_rider_id =") == 2
+    assert owner in sql.params.values()
+    db.commit.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_owned_page_missing_profile_is_not_unscoped_empty_success(monkeypatch):
+    from app.api.v1 import orders
+
+    monkeypatch.setattr(orders, "_get_rider_for_user", AsyncMock(return_value=None))
+    app, db = application(UserRole.REPARTIDOR)
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get("/orders/my/page")
+    assert response.status_code == 404
+    db.execute.assert_not_called()
