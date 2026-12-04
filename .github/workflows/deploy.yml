@@ -42,11 +42,13 @@ jobs:
       TARGET_ENVIRONMENT: ${{ inputs.environment }}
       PUBLIC_HOST: ${{ inputs.public_host }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
       - run: pip install -r scripts/requirements-release.txt
+      - name: Verify reviewed immutable action references
+        run: python scripts/check_workflow_actions.py
       - name: Require the latest successful publication workflow for this SHA
         run: |
           python scripts/release.py images --repository "$GITHUB_REPOSITORY" --revision "$REVISION"
@@ -55,7 +57,7 @@ jobs:
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name release-images
           python scripts/release.py render --repository "$GITHUB_REPOSITORY" --revision "$REVISION" --environment "$TARGET_ENVIRONMENT" --host "$PUBLIC_HOST" --input release-images.json --output release-plan.json
       - run: python scripts/validate_manifest.py release-plan.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: reviewed-release-plan
           path: release-plan.json
@@ -73,11 +75,11 @@ jobs:
       KUBECONFIG_B64: ${{ secrets.KUBECONFIG }}
       PUBLIC_HOST: ${{ inputs.public_host }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: reviewed-release-plan
-      - uses: azure/setup-kubectl@v4
+      - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
         with:
           version: v1.34.1
       - name: Require explicit migration and recovery preparation

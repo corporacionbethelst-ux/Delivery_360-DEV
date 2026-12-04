@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "minimum_runner": "2.329.0",
+  "actions": {
+    "actions/checkout": {
+      "revision": "d23441a48e516b6c34aea4fa41551a30e30af803",
+      "version": "v6.1.0",
+      "runtime": "node24",
+      "source": "https://github.com/actions/checkout/blob/d23441a48e516b6c34aea4fa41551a30e30af803/action.yml"
+    },
+    "actions/setup-node": {
+      "revision": "249970729cb0ef3589644e2896645e5dc5ba9c38",
+      "version": "v6.5.0",
+      "runtime": "node24",
+      "source": "https://github.com/actions/setup-node/blob/249970729cb0ef3589644e2896645e5dc5ba9c38/action.yml"
+    },
+    "actions/setup-python": {
+      "revision": "ece7cb06caefa5fff74198d8649806c4678c61a1",
+      "version": "v6.3.0",
+      "runtime": "node24",
+      "source": "https://github.com/actions/setup-python/blob/ece7cb06caefa5fff74198d8649806c4678c61a1/action.yml"
+    },
+    "actions/upload-artifact": {
+      "revision": "b7c566a772e6b6bfb58ed0dc250532a479d7789f",
+      "version": "v6",
+      "runtime": "node24",
+      "source": "https://github.com/actions/upload-artifact/blob/b7c566a772e6b6bfb58ed0dc250532a479d7789f/action.yml"
+    },
+    "actions/download-artifact": {
+      "revision": "37930b1c2abaa49bbe596cd826c3c89aef350131",
+      "version": "v7",
+      "runtime": "node24",
+      "source": "https://github.com/actions/download-artifact/blob/37930b1c2abaa49bbe596cd826c3c89aef350131/action.yml"
+    },
+    "github/codeql-action/upload-sarif": {
+      "revision": "915412ff23e8b7659517e607487dbeae018f2934",
+      "version": "v4.39.5",
+      "runtime": "node24",
+      "source": "https://github.com/github/codeql-action/blob/915412ff23e8b7659517e607487dbeae018f2934/upload-sarif/action.yml"
+    },
+    "docker/build-push-action": {
+      "revision": "c3c9e263c25d99ce0380d002d59b67737d91b0dc",
+      "version": "v7.4.0",
+      "runtime": "node24",
+      "source": "https://github.com/docker/build-push-action/blob/c3c9e263c25d99ce0380d002d59b67737d91b0dc/action.yml"
+    },
+    "docker/login-action": {
+      "revision": "8aa5831fb8d48d8f76594c7ddde61ae58019f550",
+      "version": "v4.8.0",
+      "runtime": "node24",
+      "source": "https://github.com/docker/login-action/blob/8aa5831fb8d48d8f76594c7ddde61ae58019f550/action.yml"
+    },
+    "docker/setup-buildx-action": {
+      "revision": "f87e5991a6d7451dcb8d9637bfbc97413f497069",
+      "version": "v4.4.1",
+      "runtime": "node24",
+      "source": "https://github.com/docker/setup-buildx-action/blob/f87e5991a6d7451dcb8d9637bfbc97413f497069/action.yml"
+    },
+    "docker/setup-qemu-action": {
+      "revision": "99012661954931238ded8c8b007157a8430204e1",
+      "version": "v4.4.0",
+      "runtime": "node24",
+      "source": "https://github.com/docker/setup-qemu-action/blob/99012661954931238ded8c8b007157a8430204e1/action.yml"
+    },
+    "azure/setup-kubectl": {
+      "revision": "bda439f5f36b99b262ebdcd3613869bddb064c8e",
+      "version": "v5.2.0",
+      "runtime": "node24",
+      "source": "https://github.com/azure/setup-kubectl/blob/bda439f5f36b99b262ebdcd3613869bddb064c8e/action.yml"
+    },
+    "codecov/codecov-action": {
+      "revision": "303a32d7a59b442fa8d48b6a1cc6825c09c847a5",
+      "version": "v7.1.1",
+      "runtime": "composite",
+      "source": "https://github.com/codecov/codecov-action/blob/303a32d7a59b442fa8d48b6a1cc6825c09c847a5/action.yml"
+    },
+    "aquasecurity/trivy-action": {
+      "revision": "38b337fff0a2f984d5be173c99e3f633438167ec",
+      "version": "38b337fff0a2f984d5be173c99e3f633438167ec",
+      "runtime": "composite",
+      "source": "https://github.com/aquasecurity/trivy-action/blob/38b337fff0a2f984d5be173c99e3f633438167ec/action.yaml"
+    }
+  }
+}
