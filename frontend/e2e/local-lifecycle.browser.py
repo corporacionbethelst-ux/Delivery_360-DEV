@@ -289,7 +289,7 @@ def main():
             delivery_id = assigned(order_id)
             if index == 0:
                 assert str(UUID(delivery_id)) == delivery_id and str(UUID(order_id)) == order_id
-                assert sql("UPDATE deliveries SET proof_type='OTP', proof_otp='000123' WHERE id='" + delivery_id + "' AND order_id='" + order_id + "' AND rider_id='" + rider_id + "' RETURNING id::text") == delivery_id
+                assert sql("WITH updated AS (UPDATE deliveries SET proof_type='OTP', proof_otp='000123' WHERE id='" + delivery_id + "' AND order_id='" + order_id + "' AND rider_id='" + rider_id + "' RETURNING id::text) SELECT id FROM updated") == delivery_id
                 rider_page.goto(
                     base + "/rider/my-orders/" + order_id, wait_until="domcontentloaded"
                 )
