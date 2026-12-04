@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from uuid import uuid4,UUID
 from playwright.sync_api import sync_playwright,expect
+from native_datetime_geometry import assert_native_datetime_visible
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 from scripts import local_test
 from scripts.recovery import Recovery,FINANCIAL_TABLES
@@ -17,7 +18,7 @@ def main():
     before={k:v for k,v in tool.source_tables().items() if k in protected};assert len(before)==26
     owner,rider,cancel_id=str(uuid4()),str(uuid4()),str(uuid4());tag='shift137_'+uuid4().hex[:14];email=tag+'@example.test'
     base='http://localhost:'+str(tool.source['web_port']);api='http://localhost:'+str(tool.source['api_port'])+'/api/v1';account=json.loads(local_test.ACCOUNTS.read_text())['OPERADOR'];args.artifacts_dir.mkdir(parents=True,exist_ok=True)
-    state={'created':None};replays=[];receipt_reads=[];writes=[];rejected=[];errors=[];checks=[];seeded=False
+    state={'created':None};replays=[];receipt_reads=[];writes=[];rejected=[];errors=[];checks=[];seeded=False;native_geometry=[]
     def passed(t):checks.append(t);print('passed:',t,flush=True)
     def sql(t):return tool.source_sql(t)
     try:
@@ -106,6 +107,10 @@ def main():
                 p.set_viewport_size({'width':width,'height':844});p.wait_for_function("document.querySelector('aside').getBoundingClientRect().right<=1")
                 for control in [p.get_by_role('combobox',name='Repartidor del turno'),p.get_by_label('Inicio en Venezuela',exact=True),p.get_by_label('Fin en Venezuela',exact=True),p.get_by_role('button',name='Revisar programación',exact=True)]:
                     control.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})");assert control.evaluate("e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.x>=0&&r.right<=innerWidth+1&&(t===e||e.contains(t));}")
+                for name, sample in (('Inicio en Venezuela','2026-11-28T08:00'),('Fin en Venezuela','2026-11-28T16:00')):
+                    control=p.get_by_label(name,exact=True);original=control.input_value()
+                    for value in (sample,original):
+                        control.fill(value);native_geometry.append(assert_native_datetime_visible(p,control))
                 assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1');p.screenshot(path=str(args.artifacts_dir/('real-shift-new-'+str(width)+'.png')),full_page=True,animations='disabled')
             passed('explicit reminder closure does not write again and actual 320/390px controls remain unobstructed')
             assert [w['operation'] for w in writes]==['create','start','end','cancel'] and not rejected and not errors
@@ -114,5 +119,5 @@ def main():
         if seeded:sql("BEGIN; DELETE FROM shift_creation_receipts WHERE shift_id IN (SELECT id FROM shifts WHERE rider_id='"+rider+"'::uuid); DELETE FROM check_in_out WHERE rider_id='"+rider+"'::uuid; DELETE FROM shifts WHERE rider_id='"+rider+"'::uuid; DELETE FROM riders WHERE id='"+rider+"'::uuid AND user_id='"+owner+"'::uuid; DELETE FROM users WHERE id='"+owner+"'::uuid AND email='"+email+"'; COMMIT")
         after={k:v for k,v in tool.source_tables().items() if k in protected};assert before==after,'Original shifts, attendance or protected data changed'
     passed('all disposable shifts/attendance/rider/user removed; 25 original protected tables and histories remain identical')
-    (args.artifacts_dir/'results.json').write_text(json.dumps({'real_api':True,'verified_role':'OPERADOR','device_timezone':'Asia/Tokyo','checks':checks,'accepted_fixture_writes':writes,'keyed_replay_requests':replays,'receipt_reads':receipt_reads,'fixture_schedule_revised_before_recovery':True,'rejected_mutations':rejected,'page_errors':errors,'fixtures_removed':True,'original_protected_data_unchanged':True,'protected_tables':sorted(before)},indent=2))
+    (args.artifacts_dir/'results.json').write_text(json.dumps({'real_api':True,'verified_role':'OPERADOR','device_timezone':'Asia/Tokyo','native_datetime_geometry':native_geometry,'checks':checks,'accepted_fixture_writes':writes,'keyed_replay_requests':replays,'receipt_reads':receipt_reads,'fixture_schedule_revised_before_recovery':True,'rejected_mutations':rejected,'page_errors':errors,'fixtures_removed':True,'original_protected_data_unchanged':True,'protected_tables':sorted(before)},indent=2))
 if __name__=='__main__':main()

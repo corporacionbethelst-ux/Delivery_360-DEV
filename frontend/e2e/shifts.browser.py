@@ -3,20 +3,21 @@ import argparse,json,re
 from pathlib import Path
 from urllib.parse import urlparse,parse_qs
 from playwright.sync_api import sync_playwright,expect
+from native_datetime_geometry import assert_native_datetime_visible
 
 def hit(control):
     control.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
     assert control.evaluate("e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.x>=0&&r.right<=innerWidth+1&&(t===e||e.contains(t));}")
 
 def main():
-    a=argparse.ArgumentParser(description=__doc__);a.add_argument('--base-url',default='http://127.0.0.1:3091');a.add_argument('--chromium',default='/usr/bin/chromium');a.add_argument('--artifacts-dir',required=True,type=Path);args=a.parse_args();base=args.base_url.rstrip('/');assert urlparse(base).hostname in ('127.0.0.1','localhost');args.artifacts_dir.mkdir(parents=True,exist_ok=True)
-    checks=[];errors=[];rejected=[];reads=[];writes=[]
+    a=argparse.ArgumentParser(description=__doc__);a.add_argument('--base-url',default='http://127.0.0.1:3091');a.add_argument('--chromium',default='/usr/bin/chromium');a.add_argument('--locale',default='en-US');a.add_argument('--artifacts-dir',required=True,type=Path);args=a.parse_args();base=args.base_url.rstrip('/');assert urlparse(base).hostname in ('127.0.0.1','localhost');args.artifacts_dir.mkdir(parents=True,exist_ok=True)
+    checks=[];errors=[];rejected=[];reads=[];writes=[];native_geometry=[]
     state={'failure':200,'created':None,'receipt_status':200,'request_key':None}
     fixture={'id':'existing-135','rider_id':'rider-135','rider_name':'Turno existente','status':'PLANIFICADO','start_time':'2026-12-01T12:00:00','end_time':'2026-12-01T20:00:00','check_in_at':None,'check_out_at':None}
     def passed(t):checks.append(t);print('passed:',t,flush=True)
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=args.chromium,args=['--no-sandbox','--disable-dev-shm-usage'])
-        c=browser.new_context(viewport={'width':1440,'height':1100},timezone_id='Asia/Tokyo',service_workers='block')
+        c=browser.new_context(viewport={'width':1440,'height':1100},timezone_id='Asia/Tokyo',locale=args.locale,service_workers='block')
         c.add_cookies([{'name':'auth-token','value':'synthetic-135','url':base}]);c.add_init_script("localStorage.setItem('app_version','1.2.1');localStorage.setItem('access_token','synthetic-135');localStorage.setItem('refresh_token','synthetic-refresh-135');")
         c.route_web_socket('**/*',lambda socket:None)
         def route(r):
@@ -55,6 +56,7 @@ def main():
             if p.netloc!=urlparse(base).netloc:r.abort();return
             r.continue_()
         c.route('**/*',route);p=c.new_page();p.on('pageerror',lambda e:errors.append(str(e)))
+        assert p.evaluate('navigator.language')==args.locale
         p.goto(base+'/operator/shifts',wait_until='domcontentloaded');expect(p.get_by_role('article',name='Turno existing-135',exact=True)).to_be_visible();expect(p.get_by_text('01/12/2026, 08:00',exact=True)).to_be_visible()
         state['failure']=503;p.get_by_role('button',name='Actualizar',exact=True).click();modal=p.get_by_role('dialog',name='No se pudieron consultar los turnos',exact=True);expect(modal).to_be_visible();expect(modal).not_to_contain_text('PRIVATE_SHIFT_ERROR');assert p.locator('article').count()==1;modal.get_by_role('button',name='Cerrar',exact=True).click()
         state['failure']=403;p.get_by_role('button',name='Actualizar',exact=True).click();expect(modal).to_be_visible();expect(p.locator('article')).to_have_count(0)
@@ -66,6 +68,11 @@ def main():
         for width in (390,320):
             p.set_viewport_size({'width':width,'height':844});p.wait_for_function("document.querySelector('aside').getBoundingClientRect().right<=1")
             for control in [p.get_by_role('combobox',name='Repartidor del turno'),p.get_by_label('Inicio en Venezuela',exact=True),p.get_by_label('Fin en Venezuela',exact=True),p.get_by_label('Notas del turno',exact=True),p.get_by_role('button',name='Revisar programación',exact=True)]:hit(control)
+            for name in ('Inicio en Venezuela','Fin en Venezuela'):
+                control=p.get_by_label(name,exact=True)
+                original=control.input_value()
+                for value in ('',original):
+                    control.fill(value);native_geometry.append(assert_native_datetime_visible(p,control))
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1');p.screenshot(path=str(args.artifacts_dir/('shift-new-'+str(width)+'.png')),full_page=True,animations='disabled')
         p.get_by_role('button',name='Revisar programación',exact=True).click();review=p.get_by_role('dialog',name='Confirmar programación',exact=True);expect(review).to_contain_text('01/12/2026, 08:00');assert not writes
         bounds=review.bounding_box();assert abs(bounds['x']+bounds['width']/2-160)<2;hit(review.get_by_role('button',name='Enviar programación',exact=True));review.get_by_role('button',name='Enviar programación',exact=True).click()
@@ -96,5 +103,5 @@ def main():
         assert len(writes)==3 and not rejected and not errors
         assert not any('/shifts/new?' in r for r in reads)
         c.close();browser.close()
-    (args.artifacts_dir/'results.json').write_text(json.dumps({'synthetic_api':True,'actual_production_pages':True,'device_timezone':'Asia/Tokyo','checks':checks,'accepted_fixture_writes':writes,'rejected_mutations':rejected,'page_errors':errors},indent=2))
+    (args.artifacts_dir/'results.json').write_text(json.dumps({'synthetic_api':True,'actual_production_pages':True,'device_timezone':'Asia/Tokyo','device_locale':args.locale,'native_datetime_geometry':native_geometry,'checks':checks,'accepted_fixture_writes':writes,'rejected_mutations':rejected,'page_errors':errors},indent=2))
 if __name__=='__main__':main()
