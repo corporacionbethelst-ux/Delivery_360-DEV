@@ -373,6 +373,7 @@ jobs:
           python frontend/e2e/riders.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/riders
           python frontend/e2e/rider-profile-documents.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/profile-documents
           python frontend/e2e/shifts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/shifts
+          python frontend/e2e/shifts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/shifts-es-ve --locale es-VE
           python frontend/e2e/operational-map.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/operational-map
           python frontend/e2e/rider-map.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/rider-map
           python frontend/e2e/personal-alerts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/personal-alerts

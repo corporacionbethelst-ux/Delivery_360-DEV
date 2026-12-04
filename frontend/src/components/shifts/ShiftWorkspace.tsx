@@ -909,7 +909,7 @@ function NewShift({ scope }: { scope: Scope }) {
             <label className="block min-w-0 space-y-2 text-sm font-medium">
               Inicio en Venezuela
               <Input
-                className="min-w-0 max-w-full"
+                className="block min-w-0 max-w-full"
                 aria-label="Inicio en Venezuela"
                 type="datetime-local"
                 required
@@ -921,7 +921,7 @@ function NewShift({ scope }: { scope: Scope }) {
             <label className="block min-w-0 space-y-2 text-sm font-medium">
               Fin en Venezuela
               <Input
-                className="min-w-0 max-w-full"
+                className="block min-w-0 max-w-full"
                 aria-label="Fin en Venezuela"
                 type="datetime-local"
                 required

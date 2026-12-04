@@ -465,10 +465,29 @@ def main():
             path=str(artifacts / "feedback-information-bottom-right.png"),
             animations="disabled",
         )
+        for width in (390, 320):
+            page.set_viewport_size({"width": width, "height": 844})
+            with page.expect_download():
+                page.get_by_role("button", name="Exportar consulta", exact=True).click()
+            expect(page.get_by_text("Archivo CSV preparado", exact=True).first).to_be_visible()
+            page.get_by_role("button", name="RECOLECTADO", exact=True).click()
+            confirmation = page.get_by_role("alertdialog")
+            expect(confirmation).to_be_visible()
+            (artifacts / f"feedback-layers-{width}.json").write_text(json.dumps(confirmation.evaluate("el=>({dialog:{z:getComputedStyle(el).zIndex,classes:el.className},notices:[...document.querySelectorAll('[data-sonner-toaster]')].map(n=>({z:getComputedStyle(n).zIndex,style:n.getAttribute('style')}))})"),indent=2))
+            assert confirmation.evaluate("""el => {
+                const notices=[...document.querySelectorAll('[data-sonner-toaster]')];
+                return notices.length>0 && notices.every(n => Number(getComputedStyle(el).zIndex)>Number(getComputedStyle(n).zIndex));
+            }"""), "An informational notice must not cover a central confirmation"
+            page.screenshot(path=str(artifacts / f"feedback-active-notice-{width}.png"), animations="disabled")
+            confirmation.get_by_role("button", name="Cancelar", exact=True).click()
+            expect(confirmation).to_have_count(0)
+            assert not writes
         checks.append("informational_export_notice_appears_bottom_right")
         assert not writes and not errors
         result = {
             "checks_passed": checks,
+            "feedback_modal_above_active_notices": True,
+            "modal_review_widths": [320,390],
             "api_reads": reads,
             "write_requests": writes,
             "page_errors": errors,
