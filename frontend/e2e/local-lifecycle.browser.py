@@ -333,6 +333,7 @@ def main():
                         for width in (320, 390):
                             rider_page.set_viewport_size({"width": width, "height": 844})
                             rider_page.wait_for_function("document.querySelector('aside').getBoundingClientRect().right <= 1")
+                            assert dialog.evaluate("el => {const notices=[...document.querySelectorAll('[data-sonner-toaster]')];return notices.length>0&&notices.every(n=>Number(getComputedStyle(el).zIndex)>Number(getComputedStyle(n).zIndex));}")
                             box = dialog.bounding_box()
                             assert box and abs(box["x"] + box["width"]/2 - width/2) < 2
                             for control in [dialog.get_by_label("Código OTP de entrega (si corresponde)"), dialog.get_by_role("button", name="Confirmar entrega", exact=True), dialog.get_by_role("button", name="Volver sin confirmar", exact=True)]:
@@ -371,7 +372,7 @@ def main():
                         assert committed == [200]
                         rider_page.context.unroute(completion_route, lose_committed_ack)
                         statuses.append(200)
-                        rider_otp_proof = {"order_id":order_id, "delivery_id":delivery_id, "server_statuses":statuses, "body_only_code":True, "leading_zeros_preserved":True, "rejected_money_unchanged":True, "protected_monetary_tables":list(original_money), "mobile_widths":[320,390], "real_commit_with_lost_ack":True, "accepted_completion_requests":1, "recovered_by_get_without_replay":True}
+                        rider_otp_proof = {"order_id":order_id, "delivery_id":delivery_id, "server_statuses":statuses, "confirmation_above_notifications":True, "body_only_code":True, "leading_zeros_preserved":True, "rejected_money_unchanged":True, "protected_monetary_tables":list(original_money), "mobile_widths":[320,390], "real_commit_with_lost_ack":True, "accepted_completion_requests":1, "recovered_by_get_without_replay":True}
                     expect(
                         rider_page.get_by_text("Orden: " + state_value, exact=True)
                     ).to_be_visible(timeout=20000)

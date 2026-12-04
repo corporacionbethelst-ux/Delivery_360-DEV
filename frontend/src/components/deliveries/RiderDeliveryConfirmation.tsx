@@ -45,7 +45,7 @@ export function RiderDeliveryConfirmation(props: Props) {
       }}
     >
       <DialogContent
-        className="min-w-0 [&>button]:hidden w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto rounded-2xl border-blue-100 p-5 sm:max-w-md sm:p-6"
+        className="z-[1000000000] min-w-0 [&>button]:hidden w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto rounded-2xl border-blue-100 p-5 sm:max-w-md sm:p-6"
         onEscapeKeyDown={(event) => {
           if (props.busy) event.preventDefault();
         }}
