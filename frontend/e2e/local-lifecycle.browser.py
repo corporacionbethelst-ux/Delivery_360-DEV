@@ -332,11 +332,17 @@ def main():
                             expect(dialog).to_be_visible()
                         for width in (320, 390):
                             rider_page.set_viewport_size({"width": width, "height": 844})
+                            rider_page.wait_for_function("document.querySelector('aside').getBoundingClientRect().right <= 1")
                             box = dialog.bounding_box()
                             assert box and abs(box["x"] + box["width"]/2 - width/2) < 2
                             for control in [dialog.get_by_label("Código OTP de entrega (si corresponde)"), dialog.get_by_role("button", name="Confirmar entrega", exact=True), dialog.get_by_role("button", name="Volver sin confirmar", exact=True)]:
                                 control.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
-                                assert control.evaluate("el => {const r=el.getBoundingClientRect();const h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.left>=0&&r.right<=innerWidth+1&&(h===el||el.contains(h));}")
+                                # Wait for responsive/dialog animations, while retaining the exact hit-test assertion.
+                                try:
+                                    rider_page.wait_for_function("el => {const r=el.getBoundingClientRect();const h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.left>=0&&r.right<=innerWidth+1&&(h===el||el.contains(h));}", arg=control.element_handle(), timeout=5000)
+                                except Exception:
+                                    rider_page.screenshot(path=str(out / f"rider-delivery-confirmation-failed-{width}.png"), animations="disabled")
+                                    raise
                             assert rider_page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
                             # Capture the actual blank code field, without recording recipient secrets.
                             rider_page.screenshot(path=str(out / f"rider-delivery-confirmation-{width}.png"), animations="disabled")
