@@ -64,6 +64,7 @@ export interface DeliveryListResponse {
  */
 export interface UpdateStatusPayload {
   status: string;
+  otp_code?: string;
   issue_type?: string;
   issue_description?: string;
   failure_cause?: FailureCause;

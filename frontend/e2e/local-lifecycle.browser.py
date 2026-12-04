@@ -11,7 +11,7 @@ import secrets
 import subprocess
 import sys
 import time
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts import local_test
@@ -270,6 +270,7 @@ def main():
             )
 
         completed_snapshots = []
+        rider_otp_proof = None
 
         def bonus_snapshot(delivery_id):
             response = call(
@@ -287,6 +288,8 @@ def main():
             order_id = first_order if index == 0 else create_order()
             delivery_id = assigned(order_id)
             if index == 0:
+                assert str(UUID(delivery_id)) == delivery_id and str(UUID(order_id)) == order_id
+                assert sql("WITH updated AS (UPDATE deliveries SET proof_type='OTP', proof_otp='000123' WHERE id='" + delivery_id + "' AND order_id='" + order_id + "' AND rider_id='" + rider_id + "' RETURNING id::text) SELECT id FROM updated") == delivery_id
                 rider_page.goto(
                     base + "/rider/my-orders/" + order_id, wait_until="domcontentloaded"
                 )
@@ -298,6 +301,78 @@ def main():
                     button = rider_page.get_by_role("button", name=label, exact=True)
                     expect(button).to_be_enabled(timeout=20000)
                     button.click()
+                    if state_value == "ENTREGADO":
+                        def rider_status_response(response):
+                            return "/deliveries/" + delivery_id + "/status" in response.url and response.request.method == "PATCH"
+                        def monetary_snapshot():
+                            conditions = {
+                                "financials": "rider_id='" + rider_id + "'",
+                                "rider_wallets": "rider_id='" + rider_id + "'",
+                                "financial_transactions": "wallet_id IN (SELECT id FROM rider_wallets WHERE rider_id='" + rider_id + "')",
+                            }
+                            return {table: sql("SELECT count(*)::text || ':' || md5(coalesce(string_agg(to_jsonb(t)::text,'' ORDER BY to_jsonb(t)::text),'')) FROM " + table + " t WHERE " + condition) for table, condition in conditions.items()}
+                        original_money = monetary_snapshot()
+                        statuses = []
+                        dialog = rider_page.get_by_role("dialog", name="Confirmar entrega", exact=True)
+                        expect(dialog).to_be_visible()
+                        for code in ("", "999999"):
+                            if code:
+                                dialog.get_by_label("Código OTP de entrega (si corresponde)").fill(code)
+                            with rider_page.expect_response(rider_status_response) as denied:
+                                dialog.get_by_role("button", name="Confirmar entrega", exact=True).click()
+                            assert denied.value.status == 400
+                            statuses.append(400)
+                            expect(dialog.get_by_role("alert")).to_contain_text("No se pudo confirmar")
+                            expect(dialog.get_by_label("Código OTP de entrega (si corresponde)")).to_have_value("")
+                            assert monetary_snapshot() == original_money
+                            assert sql("SELECT status::text FROM orders WHERE id='" + order_id + "'") == "EN_RUTA"
+                            dialog.get_by_role("button", name="Consultar estado actual", exact=True).click()
+                            expect(rider_page.get_by_role("button", name="Entregado", exact=True)).to_be_enabled(timeout=30000)
+                            rider_page.get_by_role("button", name="Entregado", exact=True).click()
+                            expect(dialog).to_be_visible()
+                        for width in (320, 390):
+                            rider_page.set_viewport_size({"width": width, "height": 844})
+                            rider_page.wait_for_function("document.querySelector('aside').getBoundingClientRect().right <= 1")
+                            assert dialog.evaluate("el => {const notices=[...document.querySelectorAll('[data-sonner-toaster]')];return notices.length>0&&notices.every(n=>Number(getComputedStyle(el).zIndex)>Number(getComputedStyle(n).zIndex));}")
+                            box = dialog.bounding_box()
+                            assert box and abs(box["x"] + box["width"]/2 - width/2) < 2
+                            for control in [dialog.get_by_label("Código OTP de entrega (si corresponde)"), dialog.get_by_role("button", name="Confirmar entrega", exact=True), dialog.get_by_role("button", name="Volver sin confirmar", exact=True)]:
+                                control.evaluate("el => el.scrollIntoView({block:'center',behavior:'instant'})")
+                                # Wait for responsive/dialog animations, while retaining the exact hit-test assertion.
+                                try:
+                                    rider_page.wait_for_function("el => {const r=el.getBoundingClientRect();const h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.left>=0&&r.right<=innerWidth+1&&(h===el||el.contains(h));}", arg=control.element_handle(), timeout=5000)
+                                except Exception:
+                                    rider_page.screenshot(path=str(out / f"rider-delivery-confirmation-failed-{width}.png"), animations="disabled")
+                                    raise
+                            assert rider_page.evaluate("document.documentElement.scrollWidth <= innerWidth+1")
+                            # Capture the actual blank code field, without recording recipient secrets.
+                            rider_page.screenshot(path=str(out / f"rider-delivery-confirmation-{width}.png"), animations="disabled")
+                        dialog.get_by_label("Código OTP de entrega (si corresponde)").fill("000123")
+                        committed = []
+                        completion_route = "**/api/v1/deliveries/" + delivery_id + "/status"
+                        def lose_committed_ack(route):
+                            if route.request.method != "PATCH":
+                                route.continue_(); return
+                            if committed:
+                                errors.append("Unexpected completion replay")
+                                route.abort(); return
+                            assert route.request.post_data_json == {"status":"COMPLETADA", "otp_code":"000123"}
+                            assert "otp_code" not in route.request.url
+                            live = route.fetch()
+                            assert live.status == 200
+                            committed.append(live.status)
+                            route.abort(error_code="connectionreset")
+                        rider_page.context.route(completion_route, lose_committed_ack)
+                        dialog.get_by_role("button", name="Confirmar entrega", exact=True).click()
+                        expect(dialog.get_by_role("alert")).to_contain_text("No se pudo confirmar", timeout=30000)
+                        assert committed == [200]
+                        with rider_page.expect_response(lambda response: "/orders/" + order_id in response.url and response.request.method == "GET"):
+                            dialog.get_by_role("button", name="Consultar estado actual", exact=True).click()
+                        expect(rider_page.get_by_text("Orden: ENTREGADO", exact=True)).to_be_visible(timeout=30000)
+                        assert committed == [200]
+                        rider_page.context.unroute(completion_route, lose_committed_ack)
+                        statuses.append(200)
+                        rider_otp_proof = {"order_id":order_id, "delivery_id":delivery_id, "server_statuses":statuses, "confirmation_above_notifications":True, "body_only_code":True, "leading_zeros_preserved":True, "rejected_money_unchanged":True, "protected_monetary_tables":list(original_money), "mobile_widths":[320,390], "real_commit_with_lost_ack":True, "accepted_completion_requests":1, "recovered_by_get_without_replay":True}
                     expect(
                         rider_page.get_by_text("Orden: " + state_value, exact=True)
                     ).to_be_visible(timeout=20000)
@@ -311,7 +386,7 @@ def main():
                     "document.documentElement.scrollWidth <= innerWidth+1"
                 )
                 passed(
-                    "rider completes pickup, route and delivery using the real interface, including a mobile receipt"
+                    "rider completes pickup, route and OTP delivery after rejecting missing and wrong codes without monetary writes, including mobile confirmation and receipt"
                 )
             else:
                 advance(delivery_id)
@@ -1036,6 +1111,7 @@ def main():
                 "created_order_ids": orders,
                 "payout_ids": payouts,
                 "currency": "USD",
+                "rider_otp_proof": rider_otp_proof,
                 "unverified_currency_fixture_ids": [unknown_entry, unknown_payout],
                 "earned": "11.00",
                 "withdrawal_posted": "10.00",
