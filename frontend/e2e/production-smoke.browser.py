@@ -456,7 +456,15 @@ def main():
         with page.expect_download() as exported:
             page.get_by_role("button", name="Exportar consulta", exact=True).click()
         exported.value.save_as(str(artifacts / "feedback-export.csv"))
-        info = page.get_by_text("Archivo CSV preparado", exact=True)
+        for _ in range(2):
+            with page.expect_download():
+                page.get_by_role("button", name="Exportar consulta", exact=True).click()
+        page.wait_for_function("document.querySelectorAll('[data-sonner-toast]:not([data-removed=true])').length>=2")
+        stack=page.locator('[data-sonner-toaster]').evaluate("el=>[...el.querySelectorAll('[data-sonner-toast]:not([data-removed=true])')].map(n=>({front:n.getAttribute('data-front')==='true',z:Number(getComputedStyle(n).zIndex)}))")
+        (artifacts / 'feedback-stack.json').write_text(json.dumps(stack,indent=2))
+        fronts=[item for item in stack if item['front']]
+        assert len(fronts)==1 and all(fronts[0]['z']>item['z'] for item in stack if not item['front']), 'The newest notice must remain above older cards in the stack'
+        info = page.locator('[data-sonner-toast][data-front="true"]').get_by_text("Archivo CSV preparado", exact=True)
         expect(info).to_be_visible()
         assert info.evaluate("""el => {
             const r=el.getBoundingClientRect();return r.left>innerWidth/2 && r.top>innerHeight/2;
@@ -469,15 +477,17 @@ def main():
             page.set_viewport_size({"width": width, "height": 844})
             with page.expect_download():
                 page.get_by_role("button", name="Exportar consulta", exact=True).click()
-            expect(page.get_by_text("Archivo CSV preparado", exact=True).first).to_be_visible()
-            page.get_by_role("button", name="RECOLECTADO", exact=True).click()
+            expect(page.locator('[data-sonner-toast][data-front="true"]').get_by_text("Archivo CSV preparado", exact=True)).to_be_visible()
+            action=page.get_by_role("button", name="RECOLECTADO", exact=True)
+            action.evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
+            # Keep notices active even when the short fixture ends underneath the stack.
+            action.press('Enter')
             confirmation = page.get_by_role("alertdialog")
             expect(confirmation).to_be_visible()
-            (artifacts / f"feedback-layers-{width}.json").write_text(json.dumps(confirmation.evaluate("el=>({dialog:{z:getComputedStyle(el).zIndex,classes:el.className},notices:[...document.querySelectorAll('[data-sonner-toaster]')].map(n=>({z:getComputedStyle(n).zIndex,style:n.getAttribute('style')}))})"),indent=2))
-            assert confirmation.evaluate("""el => {
-                const notices=[...document.querySelectorAll('[data-sonner-toaster]')];
-                return notices.length>0 && notices.every(n => Number(getComputedStyle(el).zIndex)>Number(getComputedStyle(n).zIndex));
-            }"""), "An informational notice must not cover a central confirmation"
+            # Observe one frame: notices may expire between separate DOM queries.
+            layer=confirmation.evaluate("el=>({dialog:{z:getComputedStyle(el).zIndex,classes:el.className},notices:[...document.querySelectorAll('[data-sonner-toaster]')].map(n=>({z:getComputedStyle(n).zIndex,style:n.getAttribute('style')}))})")
+            (artifacts / f"feedback-layers-{width}.json").write_text(json.dumps(layer,indent=2))
+            assert layer['notices'] and all(float(layer['dialog']['z'])>float(n['z']) for n in layer['notices']), "An informational notice must not cover a central confirmation"
             page.screenshot(path=str(artifacts / f"feedback-active-notice-{width}.png"), animations="disabled")
             confirmation.get_by_role("button", name="Cancelar", exact=True).click()
             expect(confirmation).to_have_count(0)
@@ -487,6 +497,8 @@ def main():
         result = {
             "checks_passed": checks,
             "feedback_modal_above_active_notices": True,
+            "informational_stack_front_on_top": True,
+            "active_notice_confirmation_input": "keyboard",
             "modal_review_widths": [320,390],
             "api_reads": reads,
             "write_requests": writes,

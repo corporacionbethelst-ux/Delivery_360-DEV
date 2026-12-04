@@ -20,7 +20,7 @@ export function FeedbackHost() {
   const confirmation = item?.kind === "confirm";
   return <>
     <Toaster style={{ zIndex: 40 }} richColors closeButton position="bottom-right" offset={16} mobileOffset={16} containerAriaLabel="Notificaciones informativas"
-      toastOptions={{ style: { zIndex: 9999 } }} />
+      />
     <Dialog open={!!item} onOpenChange={(open) => { if (!open && item) settleFeedback(item.id, false); }}>
       <DialogContent role="alertdialog" className="w-[calc(100vw-2rem)] sm:max-w-md max-h-[85dvh] overflow-y-auto rounded-xl border-slate-200">
         <DialogHeader>
