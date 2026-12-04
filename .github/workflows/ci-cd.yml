@@ -430,69 +430,151 @@ jobs:
         run: |
           python scripts/local_test.py init
           python scripts/local_test.py up
-      - name: Verify real sessions, writes, permissions and restart persistence
+      - name: Verify real sessions, permissions and restart persistence
+        id: sessions
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-functional.browser.py --chromium "$chromium" --restart --artifacts-dir browser-real
+      - name: Verify real order lifecycle
+        id: lifecycle
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-lifecycle.browser.py --chromium "$chromium" --artifacts-dir browser-real/lifecycle
+      - name: Verify real uSD/VES exchange rates
+        id: currency
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-currency.browser.py --chromium "$chromium" --wait-auth-window --artifacts-dir browser-real/currency
+      - name: Verify real exact order pricing and creation receipts
+        id: order_pricing
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-order-pricing.browser.py --chromium "$chromium" --artifacts-dir browser-real/order-pricing
+      - name: Verify real order currency snapshots
+        id: order_currency
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-order-currency.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/order-currency
+      - name: Verify real customer collections
+        id: collections
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-customer-collections.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/customer-collections
+      - name: Verify real customer refunds
+        id: refunds
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-customer-refunds.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/customer-refunds
+      - name: Verify real customer cashbook
+        id: cashbook
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-customer-cashbook.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/customer-cashbook
+      - name: Verify real exact financial transactions
+        id: financial_exact
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-financial-exact.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/financial-exact
+      - name: Verify real exact rider balances
+        id: rider_exact
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-rider-exact.browser.py --chromium "$chromium" --wait-request-window --lifecycle-results browser-real/lifecycle/results.json --artifacts-dir browser-real/rider-exact
+      - name: Verify real manager orders and exports
+        id: manager_orders
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-manager-orders.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/manager-orders
+      - name: Verify real rider audit records
+        id: rider_audit
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-rider-audit-exact.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/rider-audit-exact
+      - name: Verify real exact transaction reads
+        id: transactions
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-transaction-exact.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/transaction-exact
+      - name: Verify real exact payouts
+        id: payouts
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-payout-exact.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/payout-exact
+      - name: Verify real exact bonuses
+        id: bonuses
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-bonus-exact.browser.py --chromium "$chromium" --wait-request-window --lifecycle-results browser-real/lifecycle/results.json --artifacts-dir browser-real/bonus-exact
+      - name: Verify real prices across operator, manager and rider
+        id: order_prices
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-order-price-consumers.browser.py --chromium "$chromium" --wait-request-window --lifecycle-results browser-real/lifecycle/results.json --artifacts-dir browser-real/order-prices
+      - name: Verify real private profile balances
+        id: profile_balance
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-profile-balance.browser.py --chromium "$chromium" --wait-request-window --lifecycle-results browser-real/lifecycle/results.json --artifacts-dir browser-real/profile-balance
+      - name: Verify real zone tariffs
+        id: zone_tariffs
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-zone-tariffs.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/zone-tariffs
+      - name: Verify real zone bonus factors
+        id: zone_factors
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-zone-bonus-factors.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/zone-bonus-factors
       - name: Verify real personal inbox read and delete without changing original history
+        id: inbox
         timeout-minutes: 5
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-notification-inbox.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/notification-inbox
       - name: Verify real sparse preferences and lost acknowledgement recovery
+        id: preferences
         timeout-minutes: 5
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-notification-preferences.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/notification-preferences
       - name: Verify real private rider profile updates and vehicle consequences
+        id: rider_profile
         timeout-minutes: 5
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-rider-self-profile.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/rider-self-profile
       - name: Verify operator settings use real account preferences without replay
+        id: operator_settings
         timeout-minutes: 5
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-notification-preferences.browser.py --operator-settings --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/operator-settings
       - name: Verify real operational maps for manager and operator without changing GPS
+        id: maps
         timeout-minutes: 5
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-operational-map.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/operational-map
       - name: Verify real shift scheduling and attendance without replay
+        id: shifts
         timeout-minutes: 5
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-shifts.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/shifts
       - name: Verify delivery reads for operator and manager without business writes
+        id: delivery_reads
         timeout-minutes: 5
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-delivery-read.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/delivery-reads
       - name: Measure bounded local reads and preserve protected data
+        id: benchmark
         timeout-minutes: 5
         run: |
           python scripts/local_read_benchmark.py --wait-request-window --output browser-real/performance/read-baseline.json
           python scripts/local_read_benchmark.py --profile operational-pages --wait-request-window --output browser-real/performance/operational-pages.json
       - name: Restore the offline backup and verify the application on isolated copies
+        id: recovery
         run: |
           python scripts/local_test.py pause
           python - <<'PY'
@@ -513,6 +595,42 @@ jobs:
           report.parent.mkdir(parents=True, exist_ok=True)
           local_test.write_private(report, json.dumps(result, indent=2))
           PY
+      - name: Summarize real laboratory scenarios
+        if: ${{ always() && hashFiles('scripts/ci_browser_summary.py') != '' }}
+        env:
+          SCENARIO_RESULTS: >-
+            {
+              "sessions": "${{ steps.sessions.outcome }}",
+              "lifecycle": "${{ steps.lifecycle.outcome }}",
+              "currency": "${{ steps.currency.outcome }}",
+              "order_pricing": "${{ steps.order_pricing.outcome }}",
+              "order_currency": "${{ steps.order_currency.outcome }}",
+              "collections": "${{ steps.collections.outcome }}",
+              "refunds": "${{ steps.refunds.outcome }}",
+              "cashbook": "${{ steps.cashbook.outcome }}",
+              "financial_exact": "${{ steps.financial_exact.outcome }}",
+              "rider_exact": "${{ steps.rider_exact.outcome }}",
+              "manager_orders": "${{ steps.manager_orders.outcome }}",
+              "rider_audit": "${{ steps.rider_audit.outcome }}",
+              "transactions": "${{ steps.transactions.outcome }}",
+              "payouts": "${{ steps.payouts.outcome }}",
+              "bonuses": "${{ steps.bonuses.outcome }}",
+              "order_prices": "${{ steps.order_prices.outcome }}",
+              "profile_balance": "${{ steps.profile_balance.outcome }}",
+              "zone_tariffs": "${{ steps.zone_tariffs.outcome }}",
+              "zone_factors": "${{ steps.zone_factors.outcome }}",
+              "inbox": "${{ steps.inbox.outcome }}",
+              "preferences": "${{ steps.preferences.outcome }}",
+              "rider_profile": "${{ steps.rider_profile.outcome }}",
+              "operator_settings": "${{ steps.operator_settings.outcome }}",
+              "maps": "${{ steps.maps.outcome }}",
+              "shifts": "${{ steps.shifts.outcome }}",
+              "delivery_reads": "${{ steps.delivery_reads.outcome }}",
+              "benchmark": "${{ steps.benchmark.outcome }}",
+              "recovery": "${{ steps.recovery.outcome }}"
+            }
+          SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/ci_browser_summary.py --output-dir browser-real
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('browser-real/**') != '' }}
         with:
