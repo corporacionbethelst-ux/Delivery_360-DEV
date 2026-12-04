@@ -1,0 +1,100 @@
+"""Keep incomplete or invalid CI outcomes distinct from successful scenarios."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import yaml
+from scripts import ci_browser_summary as summary
+
+REVISION = "a" * 40
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class BrowserSummaryTests(unittest.TestCase):
+    def test_complete_success_is_explicit_and_source_bound(self):
+        statuses = {key: "success" for key, _ in summary.SCENARIOS}
+        data, markdown = summary.report(statuses, REVISION, "123")
+        self.assertEqual(data["total"], 28)
+        self.assertEqual(data["counts"]["success"], 28)
+        self.assertTrue(data["all_scenarios_succeeded"])
+        self.assertEqual(data["source_revision"], REVISION)
+        self.assertIn("Aprobados: 28/28", markdown)
+
+    def test_failure_cancellation_and_skip_never_become_success(self):
+        for outcome in ("failure", "cancelled", "skipped", ""):
+            with self.subTest(outcome=outcome):
+                statuses = {key: "success" for key, _ in summary.SCENARIOS}
+                statuses["sessions"] = outcome
+                data, _ = summary.report(statuses, REVISION, "123")
+                self.assertFalse(data["all_scenarios_succeeded"])
+                self.assertEqual(data["counts"]["success"], 27)
+                self.assertEqual(data["counts"][outcome], 1)
+
+    def test_missing_steps_remain_unexecuted(self):
+        data, markdown = summary.report({}, REVISION, "123")
+        self.assertEqual(data["counts"][""], 28)
+        self.assertFalse(data["all_scenarios_succeeded"])
+        self.assertIn("Sin ejecutar: 28", markdown)
+
+    def test_unreviewed_metadata_is_rejected_without_echoing_payloads(self):
+        for outcomes, revision, run in (
+            ({"unknown": "private-payload"}, REVISION, "123"),
+            ({"sessions": "private-payload"}, REVISION, "123"),
+            ({"sessions": {"outcome": "success"}}, REVISION, "123"),
+            ([], REVISION, "123"), ({}, "short", "123"),
+            ({}, REVISION, "0"), ({}, REVISION, "123\n"),
+        ):
+            with self.subTest(revision=revision, run=run):
+                with self.assertRaises(ValueError) as error:
+                    summary.report(outcomes, revision, run)
+                self.assertNotIn("private-payload", str(error.exception))
+
+    def test_workflow_binds_every_reported_scenario_to_its_outcome(self):
+        workflow = yaml.load(
+            (ROOT / ".github/workflows/ci-cd.yml").read_text(),
+            Loader=yaml.BaseLoader,
+        )
+        steps = workflow["jobs"]["local-functional-test"]["steps"]
+        reporter = next(s for s in steps if s.get("name") == "Summarize real laboratory scenarios")
+        self.assertIn("always()", reporter["if"])
+        env = json.loads(reporter["env"]["SCENARIO_RESULTS"])
+        expected = [key for key, _ in summary.SCENARIOS]
+        self.assertEqual(list(env), expected)
+        actual = [s["id"] for s in steps if s.get("id") in expected]
+        self.assertEqual(actual, expected)
+        for key in expected:
+            self.assertEqual(env[key], "${{ steps." + key + ".outcome }}")
+        self.assertEqual(
+            reporter["env"]["SOURCE_REVISION"],
+            "${{ github.event.pull_request.head.sha || github.sha }}",
+        )
+
+    def test_cli_writes_only_sanitized_summary_and_appends_existing_notes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            notes = root / "summary.md"
+            notes.write_text("Existing notes\n")
+            env = {**os.environ, "SCENARIO_RESULTS": '{"sessions":"failure"}',
+                   "SOURCE_REVISION": REVISION, "GITHUB_RUN_ID": "123",
+                   "GITHUB_STEP_SUMMARY": str(notes), "PRIVATE_TEST_TOKEN": "never-print-this"}
+            result = subprocess.run(
+                [
+                    sys.executable, str(ROOT / "scripts/ci_browser_summary.py"),
+                    "--output-dir", str(root / "artifacts"),
+                ],
+                env=env, text=True, capture_output=True, check=True,
+            )
+            data = json.loads((root / "artifacts/ci-summary.json").read_text())
+            self.assertFalse(data["all_scenarios_succeeded"])
+            self.assertEqual(data["counts"]["failure"], 1)
+            self.assertTrue(notes.read_text().startswith("Existing notes\n"))
+            self.assertNotIn("never-print-this", result.stdout + result.stderr + notes.read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()

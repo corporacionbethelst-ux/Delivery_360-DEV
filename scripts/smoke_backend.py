@@ -20,6 +20,24 @@ def response(base, path, *, oversized=False):
         return result.code, json.loads(body), result.headers
 
 
+def wait_ready(base, expected, *, timeout=60, interval=0.5):
+    """Wait for structured readiness; transient startup bodies cannot pass."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            status, data, _ = response(base, "/health/ready")
+            if status == expected:
+                return data
+        except (
+            URLError, TimeoutError, ConnectionError,
+            json.JSONDecodeError, UnicodeDecodeError,
+        ):
+            pass
+        if time.monotonic() >= deadline:
+            raise SystemExit("Local backend did not reach the expected readiness state")
+        time.sleep(interval)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base-url", required=True)
@@ -38,17 +56,7 @@ def main():
         parser.error("Only a plain local test URL is allowed")
     base = args.base_url.rstrip("/")
     expected = 503 if args.redis_down else 200
-    deadline = time.monotonic() + 60
-    while True:
-        try:
-            status, data, _ = response(base, "/health/ready")
-            if status == expected:
-                break
-        except (URLError, TimeoutError, ConnectionError):
-            pass
-        if time.monotonic() >= deadline:
-            raise SystemExit("Local backend did not reach the expected readiness state")
-        time.sleep(0.5)
+    data = wait_ready(base, expected)
     assert data["checks"] == {"database": True, "redis": not args.redis_down}
     assert response(base, "/health/live")[0] == 200
     if not args.redis_down:
