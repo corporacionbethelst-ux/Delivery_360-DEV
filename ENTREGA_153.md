@@ -41,5 +41,13 @@ La entrega 152 también quedó comprobada en main: publicación de backend y
 frontend aprobada, con ambos digests legibles en GHCR para linux/amd64 y
 linux/arm64. Esa verificación no ejecutó contenedores ni desplegó la aplicación.
 
-Esta entrega no cambia frontend, backend, dependencias, migraciones ni políticas
-monetarias. Continúan la aceptación local y preparación externa de producción.
+Una resolución nueva incorporó OpenTelemetry API 1.46, incompatible con la
+telemetría nativa de FastAPI 0.162.2: una petición ASGI falla al llamar
+`get_logger` con argumentos posicionales. La misma petición pasa con 1.45.3.
+Se fija explícitamente esa versión previamente comprobada, sin bajar FastAPI
+ni Starlette. Una regresión HTTP mínima se ejecuta antes de los contratos API y
+dentro de la suite completa; un fallo bloquea la batería y la publicación.
+
+No cambia la lógica de frontend o backend, migraciones ni políticas monetarias.
+La única especificación nueva de dependencia es el pin de OpenTelemetry API.
+Continúan la aceptación local y preparación externa de producción.

@@ -5,6 +5,8 @@
 # --- Framework Web ---
 fastapi==0.162.2
 starlette==1.10.0
+# FastAPI native telemetry passes positional logger arguments; 1.46 changes them.
+opentelemetry-api==1.45.3
 uvicorn[standard]==0.30.1
 python-multipart==0.0.33
 prometheus-client==0.20.0
