@@ -24,9 +24,18 @@ la condición anterior que impide subir artefactos en una ejecución cancelada.
 
 Se añaden seis pruebas del resumen: ejecución completa, fallos/cancelaciones,
 pasos ausentes, rechazo de metadatos, conexión real con los IDs del workflow y
-salida de CLI sin filtración de contenido. Las herramientas pasan de 93 a 99
-pruebas. La integración requiere el CI completo de la fuente exacta y revisión
+salida de CLI sin filtración de contenido. También se cubren la espera de
+readiness y la recuperación acotada de artefactos. Las herramientas pasan de
+93 a 106 pruebas. La integración requiere el CI completo de la fuente exacta y revisión
 de sus artefactos.
+
+El CI detectó además una búsqueda sin resultado justo después de finalizar la
+subida de un artefacto y una respuesta de arranque no JSON. La descarga tiene
+un único reintento tras dos segundos; el segundo intento y la comparación byte
+a byte siguen siendo obligatorios cuando corresponden. Un fallo persistente
+bloquea el release. El smoke test mantiene su límite de 60 segundos y acepta
+el arranque sólo con readiness estructurada; las comprobaciones de dependencias,
+liveness, acceso anónimo y límites de cuerpo conservan sus exigencias.
 
 La entrega 152 también quedó comprobada en main: publicación de backend y
 frontend aprobada, con ambos digests legibles en GHCR para linux/amd64 y

@@ -281,6 +281,30 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertEqual(deployment["jobs"]["apply"]["needs"], "plan")
 
+    def test_artifact_retry_is_bounded_and_keeps_byte_verification_required(self):
+        workflow = yaml.load(
+            (release.ROOT / ".github/workflows/ci-cd.yml").read_text(),
+            Loader=yaml.BaseLoader,
+        )
+        steps = workflow["jobs"]["release-contract"]["steps"]
+        initial = next(s for s in steps if s.get("id") == "download_release_examples")
+        retry = next(s for s in steps if s.get("name") == "Retry the same reviewed plan artifact download once")
+        wait = next(s for s in steps if s.get("name") == "Allow the finalized artifact index to become visible")
+        comparison = next(s for s in steps if s.get("name") == "Verify artifact round-trip bytes")
+        self.assertEqual(initial["continue-on-error"], "true")
+        self.assertNotIn("continue-on-error", retry)
+        self.assertEqual(retry["uses"], initial["uses"])
+        self.assertEqual(retry["with"], initial["with"])
+        self.assertEqual(retry["if"], wait["if"])
+        self.assertEqual(retry["if"], "${{ !cancelled() && steps.download_release_examples.outcome == 'failure' }}")
+        self.assertEqual(wait["run"], "sleep 2")
+        self.assertNotIn("if", comparison)
+        self.assertNotIn("continue-on-error", comparison)
+        self.assertIn("read_bytes() !=", comparison["run"])
+        self.assertLess(steps.index(initial), steps.index(wait))
+        self.assertLess(steps.index(wait), steps.index(retry))
+        self.assertLess(steps.index(retry), steps.index(comparison))
+
     def test_main_rules_require_the_aggregate_release_check(self):
         data = json.loads((release.ROOT / ".github/rulesets/main.json").read_text())
         rule = next(
