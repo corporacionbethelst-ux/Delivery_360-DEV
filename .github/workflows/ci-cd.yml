@@ -51,10 +51,10 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: 'pip'
@@ -133,7 +133,7 @@ jobs:
       
       - name: Upload coverage reports
         if: ${{ !cancelled() && hashFiles('backend/coverage.xml') != '' }}
-        uses: codecov/codecov-action@v5
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: ./backend/coverage.xml
           flags: backend
@@ -145,10 +145,10 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
@@ -189,8 +189,8 @@ jobs:
   frontend-security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24'
           cache: npm
@@ -207,8 +207,8 @@ jobs:
         providers: [false, true]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
       - name: Install and inventory the resolved runtime dependencies
@@ -224,7 +224,7 @@ jobs:
           mkdir -p resolved-backend
           pip freeze > resolved-backend/requirements.txt
       - name: Scan installed packages, including transitive dependencies
-        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
+        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec # 38b337fff0a2f984d5be173c99e3f633438167ec
         with:
           scan-type: fs
           scan-ref: ./resolved-backend
@@ -233,7 +233,7 @@ jobs:
           output: backend-installed-audit.json
           severity: HIGH,CRITICAL
           exit-code: '1'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('backend-installed-audit.json') != '' }}
         with:
           name: backend-installed-audit-${{ matrix.providers }}
@@ -248,8 +248,8 @@ jobs:
         providers: [false, true]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
       - name: Build the production backend without publishing
@@ -306,28 +306,44 @@ jobs:
   release-contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
       - run: pip install -r scripts/requirements-release.txt
+      - name: Verify reviewed immutable action references
+        run: python scripts/check_workflow_actions.py
       - run: python -m unittest discover -s scripts/tests -v
       - run: |
           python scripts/release.py manifest --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA" --backend-digest "sha256:$(printf 'a%.0s' {1..64})" --frontend-digest "sha256:$(printf 'b%.0s' {1..64})" --output sample-images.json
           python scripts/release.py render --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA" --input sample-images.json --environment staging --host staging.example.invalid --output staging-plan.json
           python scripts/release.py render --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA" --input sample-images.json --environment production --host app.delivery360.com --output production-plan.json
       - run: python scripts/validate_manifest.py staging-plan.json production-plan.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-plan-examples
           path: '*-plan.json'
+      - name: Download the reviewed plan examples without deploying
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: release-plan-examples
+          path: artifact-roundtrip
+      - name: Verify artifact round-trip bytes
+        run: |
+          python - <<'PYCODE'
+          from pathlib import Path
+          for name in ('staging-plan.json', 'production-plan.json'):
+              if Path(name).read_bytes() != (Path('artifact-roundtrip') / name).read_bytes():
+                  raise SystemExit('Artifact bytes differ: ' + name)
+          print('Both reviewed plans downloaded byte-identically; no deployment performed')
+          PYCODE
 
   frontend-container:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
       - name: Build production image without publishing
@@ -385,7 +401,7 @@ jobs:
           python frontend/e2e/system-audit.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/system-audit
           python frontend/e2e/role-catalog.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/role-catalog
           python frontend/e2e/platform-settings.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/platform-settings
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('browser-artifacts/**') != '' }}
         with:
           name: production-browser-checks
@@ -398,8 +414,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
       - name: Install the real browser test runner
@@ -497,7 +513,7 @@ jobs:
           report.parent.mkdir(parents=True, exist_ok=True)
           local_test.write_private(report, json.dumps(result, indent=2))
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('browser-real/**') != '' }}
         with:
           name: local-functional-browser-checks
@@ -521,9 +537,9 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Scan backend and fail on high or critical findings
-        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
+        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec # 38b337fff0a2f984d5be173c99e3f633438167ec
         with:
           scan-type: fs
           scan-ref: ./backend
@@ -533,7 +549,7 @@ jobs:
           exit-code: '1'
       - name: Scan frontend even if backend reports findings
         if: ${{ !cancelled() }}
-        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec
+        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec # 38b337fff0a2f984d5be173c99e3f633438167ec
         with:
           scan-type: fs
           scan-ref: ./frontend
@@ -541,17 +557,17 @@ jobs:
           output: trivy-frontend-results.sarif
           severity: CRITICAL,HIGH
           exit-code: '1'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('trivy-*-results.sarif') != '' }}
         with:
           name: repository-security-reports
           path: trivy-*-results.sarif
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: ${{ !cancelled() && hashFiles('trivy-backend-results.sarif') != '' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
         with:
           sarif_file: trivy-backend-results.sarif
           category: trivy-backend
-      - uses: github/codeql-action/upload-sarif@v3
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: ${{ !cancelled() && hashFiles('trivy-frontend-results.sarif') != '' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
         with:
           sarif_file: trivy-frontend-results.sarif
@@ -583,10 +599,10 @@ jobs:
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -603,7 +619,7 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('image=' + names[os.environ['COMPONENT']] + '\n')
           PY
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
         with:
           context: ./backend
@@ -621,10 +637,10 @@ jobs:
     outputs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -641,7 +657,7 @@ jobs:
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               output.write('image=' + names[os.environ['COMPONENT']] + '\n')
           PY
-      - uses: docker/build-push-action@v5
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         id: build
         with:
           context: ./frontend
@@ -656,13 +672,13 @@ jobs:
     needs: [build-backend, build-frontend]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Record both published digests for this exact commit
         env:
           BACKEND_DIGEST: ${{ needs.build-backend.outputs.digest }}
           FRONTEND_DIGEST: ${{ needs.build-frontend.outputs.digest }}
         run: python scripts/release.py manifest --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA" --backend-digest "$BACKEND_DIGEST" --frontend-digest "$FRONTEND_DIGEST" --output release-images.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-images
           path: release-images.json
