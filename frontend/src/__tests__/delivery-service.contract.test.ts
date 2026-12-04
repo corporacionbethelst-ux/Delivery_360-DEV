@@ -218,3 +218,14 @@ it("preserves explicit zero over a legacy fallback and excludes terminal states"
   get.mockResolvedValueOnce({});
   expect(await service.getLiveTracking()).toEqual([]);
 });
+
+it("sends completion OTP as a string in the body, retaining leading zeros and the delivery identity", async () => {
+  await service.updateStatus("delivery/150", {
+    status: "COMPLETADA",
+    otp_code: "000123",
+  });
+  expect(patch).toHaveBeenCalledWith("/deliveries/delivery%2F150/status", {
+    status: "COMPLETADA",
+    otp_code: "000123",
+  });
+});

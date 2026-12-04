@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import RiderOrder from "@/app/(dashboard)/rider/my-orders/[id]/page";
 import { orderService } from "@/services/order.service";
+import { storeTokens, clearStoredTokens } from "@/lib/auth-session";
 import { deliveryService } from "@/services/delivery.service";
 
 jest.mock("next/navigation", () => ({
@@ -14,8 +15,25 @@ jest.mock("@/services/delivery.service", () => ({
   deliveryService: { updateStatus: jest.fn(), failDelivery: jest.fn() },
 }));
 
-afterEach(() => jest.restoreAllMocks());
-beforeEach(() => jest.clearAllMocks());
+jest.mock("@/stores/authStore", () => ({
+  useAuthStore: () => ({
+    isAuthenticated: true,
+    user: { id: "rider-1", role: "REPARTIDOR" },
+  }),
+}));
+jest.mock("@/services/delivery-bonus-exact.service", () => ({
+  deliveryBonusService: {
+    read: jest.fn().mockRejectedValue(new Error("unavailable")),
+  },
+}));
+afterEach(() => {
+  clearStoredTokens();
+  jest.restoreAllMocks();
+});
+beforeEach(() => {
+  jest.clearAllMocks();
+  storeTokens({ access_token: "rider150", refresh_token: "refresh150" });
+});
 
 it.each([
   ["CANCELADO", "CANCELADA"],
@@ -33,7 +51,11 @@ it.each([
       pickup_address: "Origen",
       delivery_address: "Destino",
       cancellation_reason: "Cliente solicita cancelar su pedido",
-      delivery: { id: "delivery-1", status: deliveryStatus },
+      delivery: {
+        id: "delivery-1",
+        order_id: "order-1",
+        status: deliveryStatus,
+      },
     } as any);
     render(<RiderOrder />);
     expect(await screen.findByRole("status")).toHaveTextContent(
@@ -60,7 +82,7 @@ it.each(["INICIADA", "EN_PICKUP"])(
       customer_phone: "123",
       pickup_address: "Origen",
       delivery_address: "Destino",
-      delivery: { id: "delivery-1", status },
+      delivery: { id: "delivery-1", order_id: "order-1", status },
     };
     jest
       .mocked(orderService.getById)
@@ -70,6 +92,7 @@ it.each(["INICIADA", "EN_PICKUP"])(
         status: "FALLIDO",
         delivery: {
           id: "delivery-1",
+          order_id: "order-1",
           status: "FALLIDA",
           locked_bonus_amount: 1,
           locked_bonus_type: "FAILED_ATTEMPT",

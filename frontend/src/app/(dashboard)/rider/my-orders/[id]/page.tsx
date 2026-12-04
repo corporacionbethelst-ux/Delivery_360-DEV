@@ -3,9 +3,21 @@ import { showAlert, toast } from "@/lib/feedback";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { orderService } from "@/services/order.service";
-import { deliveryService, FailureCause } from "@/services/delivery.service";
-import { Order, Delivery, DeliveryStatus } from "@/types";
+import {
+  orderService,
+  type Order,
+  type DeliverySummary,
+} from "@/services/order.service";
+import { capturePrivateTask } from "@/lib/private-task";
+import { getCredentialGeneration } from "@/lib/auth-session";
+import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import { RiderDeliveryConfirmation } from "@/components/deliveries/RiderDeliveryConfirmation";
+import {
+  deliveryService,
+  FailureCause,
+  type UpdateStatusPayload,
+} from "@/services/delivery.service";
+import { DeliveryStatus } from "@/types/delivery";
 import {
   Package,
   Clock,
@@ -28,23 +40,58 @@ import { isDeliveryCancelled, isDeliveryTerminal } from "@/lib/delivery-status";
 
 import { FAILURE_CAUSES } from "@/lib/delivery-failure";
 
-// Helper seguro para fechas
-const safeDate = (dateVal: string | Date | null | undefined): string => {
-  if (!dateVal) return "--:--";
-  try {
-    return new Date(dateVal).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch (e) {
+// Operational timestamps are stored in UTC and displayed in Venezuela.
+const safeDate = (value: string | Date | null | undefined): string => {
+  if (!value) return "--:--";
+  if (value instanceof Date && !Number.isFinite(value.getTime()))
     return "--:--";
-  }
+  const text = value instanceof Date ? value.toISOString() : value;
+  const date = new Date(
+    /(?:Z|[+-]\d{2}:?\d{2})$/i.test(text) ? text : text + "Z",
+  );
+  return Number.isFinite(date.getTime())
+    ? date.toLocaleTimeString("es-VE", {
+        timeZone: "America/Caracas",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })
+    : "--:--";
 };
-
+function verifiedCompletion(
+  value: unknown,
+  deliveryId: string,
+  orderId: string,
+) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const raw = value as Record<string, unknown>;
+  return (
+    raw.id === deliveryId &&
+    raw.order_id === orderId &&
+    raw.status === DeliveryStatus.COMPLETADA
+  );
+}
+interface CompletionTarget {
+  orderId: string;
+  deliveryId: string;
+  generation: number;
+}
+const RIDER_ROLES = ["REPARTIDOR"];
 export default function RiderOrderDetailPage() {
   const params = useParams();
+  const id = typeof params.id === "string" ? params.id : "";
+  return (
+    <ManagerPageBoundary scope={`rider-order-detail:${id}`} roles={RIDER_ROLES}>
+      {id ? (
+        <RiderOrderDetailContent id={id} />
+      ) : (
+        <p role="alert">Identificador de orden no válido.</p>
+      )}
+    </ManagerPageBoundary>
+  );
+}
+function RiderOrderDetailContent({ id }: { id: string }) {
   const router = useRouter();
-  const id = params.id as string;
   const { user } = useAuthStore();
   const actorId = user?.id,
     actorRole = user?.role;
@@ -52,11 +99,28 @@ export default function RiderOrderDetailPage() {
     sequence = useRef(0);
 
   const [order, setOrder] = useState<Order | null>(null);
-  const [delivery, setDelivery] = useState<Delivery | null>(null);
+  const [delivery, setDelivery] = useState<DeliverySummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
   const [showFailModal, setShowFailModal] = useState(false);
+  const generation = useRef(getCredentialGeneration());
+  const mutationLock = useRef(false);
+  const reviewLock = useRef(false);
+  const renderedRead = sequence.current;
+  const reading = useRef(true);
+  const completionRef = useRef<CompletionTarget | null>(null);
+  const [completion, setCompletion] = useState<CompletionTarget | null>(null);
+  const [completionError, setCompletionError] = useState<string | null>(null);
+  const [needsReview, setNeedsReview] = useState(false);
+  const active = () =>
+    alive.current && generation.current === getCredentialGeneration();
+  const closeCompletion = () => {
+    if (mutationLock.current) return;
+    completionRef.current = null;
+    setCompletion(null);
+    setCompletionError(null);
+  };
 
   // Nuevo estado para causa seleccionada
   const [selectedFailureCause, setSelectedFailureCause] = useState<
@@ -74,21 +138,35 @@ export default function RiderOrderDetailPage() {
     hash: string;
   } | null>(null);
   const loadOrderData = useCallback(async () => {
+    if (!alive.current || generation.current !== getCredentialGeneration())
+      return null;
     const ticket = ++sequence.current;
-    const current = () => alive.current && ticket === sequence.current;
+    let task: ReturnType<typeof capturePrivateTask> | undefined;
+    const current = () =>
+      alive.current &&
+      ticket === sequence.current &&
+      generation.current === getCredentialGeneration() &&
+      (!task || task.isCurrent());
+    reading.current = true;
     setLoading(true);
     setError(null);
+    setOrder(null);
+    setDelivery(null);
     setBonus(null);
     setBonusError(null);
     setBonusContext(null);
     try {
-      const data = (await orderService.getById(id)) as unknown as Order;
+      task = capturePrivateTask();
+      const data = await orderService.getById(id);
       if (!current()) return;
       if (!data || data.id !== id)
         throw new Error("No se pudo confirmar la identidad de la orden.");
+      if (data.delivery && (!data.delivery.id || data.delivery.order_id !== id))
+        throw new Error("Identidad de entrega no confirmada");
       setOrder(data);
-      setDelivery((data as any).delivery ?? null);
-      setLoading(false);
+      setDelivery(data.delivery ?? null);
+      reviewLock.current = false;
+      setNeedsReview(false);
       setBonusLoading(true);
       try {
         if (!actorId || !actorRole)
@@ -99,7 +177,7 @@ export default function RiderOrderDetailPage() {
         });
         if (!current()) return;
         const recorded = result.records[0],
-          embedded = (data as any).delivery;
+          embedded = data.delivery;
         if (embedded && recorded.delivery_id !== embedded.id)
           throw new Error(
             "La identidad de la entrega cambió; recarga antes de consultar su bono.",
@@ -117,29 +195,40 @@ export default function RiderOrderDetailPage() {
       } finally {
         if (current()) setBonusLoading(false);
       }
-    } catch (cause) {
-      if (current())
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : "No se pudieron cargar los datos de la orden.",
-        );
+      return data;
+    } catch {
+      if (current()) {
+        const message =
+          "No se pudo confirmar la orden. Revisa tu sesión y vuelve a consultar antes de realizar otra acción.";
+        setOrder(null);
+        setDelivery(null);
+        setError(message);
+        showAlert(message, { title: "Revisa la consulta de la orden" });
+      }
+      return null;
     } finally {
-      if (current()) setLoading(false);
+      if (current()) {
+        reading.current = false;
+        setLoading(false);
+      }
     }
   }, [id, actorId, actorRole]);
   useEffect(() => {
+    const requests = sequence;
     alive.current = true;
     void loadOrderData();
     return () => {
       alive.current = false;
-      sequence.current++;
+      requests.current++;
+      completionRef.current = null;
     };
   }, [loadOrderData]);
 
   const canTransitionTo = (target: DeliveryStatus): boolean => {
     if (
       !delivery ||
+      needsReview ||
+      reviewLock.current ||
       isDeliveryTerminal(delivery.status) ||
       order?.status === "CANCELADO"
     )
@@ -181,6 +270,27 @@ export default function RiderOrderDetailPage() {
     )
       return;
 
+    if (
+      !active() ||
+      renderedRead !== sequence.current ||
+      reviewLock.current ||
+      reading.current ||
+      mutationLock.current ||
+      needsReview ||
+      !canTransitionTo(newStatus)
+    )
+      return;
+    if (newStatus === DeliveryStatus.COMPLETADA) {
+      const target = {
+        orderId: id,
+        deliveryId: delivery.id,
+        generation: generation.current,
+      };
+      completionRef.current = target;
+      setCompletion(target);
+      setCompletionError(null);
+      return;
+    }
     if (newStatus === DeliveryStatus.FALLIDA) {
       setShowFailModal(true);
       return;
@@ -193,32 +303,113 @@ export default function RiderOrderDetailPage() {
     newStatus: DeliveryStatus,
     cause?: FailureCause,
     notes?: string,
+    otp?: string,
+    target?: CompletionTarget,
   ) => {
-    if (!delivery) return;
-
+    if (
+      !active() ||
+      renderedRead !== sequence.current ||
+      reviewLock.current ||
+      reading.current ||
+      mutationLock.current ||
+      needsReview ||
+      !delivery ||
+      !canTransitionTo(newStatus)
+    )
+      return;
+    if (
+      newStatus === DeliveryStatus.COMPLETADA &&
+      (!target ||
+        completionRef.current !== target ||
+        target.orderId !== id ||
+        target.deliveryId !== delivery.id ||
+        target.generation !== generation.current)
+    )
+      return;
+    let task: ReturnType<typeof capturePrivateTask>;
+    try {
+      task = capturePrivateTask();
+    } catch {
+      return;
+    }
+    const current = () => active() && task.isCurrent();
+    const deliveryId = delivery.id;
+    mutationLock.current = true;
     setActionLoading(newStatus);
     try {
       if (newStatus === DeliveryStatus.FALLIDA) {
-        if (!cause)
-          throw new Error("Debes seleccionar una causa para el fallo");
-        // Llamada actualizada al servicio
-        await deliveryService.failDelivery(delivery.id, cause, notes);
+        if (!cause) throw new Error("Causa requerida");
+        await deliveryService.failDelivery(deliveryId, cause, notes);
       } else {
-        const payload: any = { status: newStatus };
-        await deliveryService.updateStatus(delivery.id, payload);
+        const payload: UpdateStatusPayload = { status: newStatus };
+        if (newStatus === DeliveryStatus.COMPLETADA && otp?.trim())
+          payload.otp_code = otp.trim();
+        const response = await deliveryService.updateStatus(
+          deliveryId,
+          payload,
+        );
+        if (!current()) return;
+        if (
+          newStatus === DeliveryStatus.COMPLETADA &&
+          !verifiedCompletion(response, deliveryId, id)
+        )
+          throw new Error("Resultado no verificable");
       }
-
-      await loadOrderData();
-      toast.success(`Estado actualizado correctamente a: ${newStatus}`);
-    } catch (err: any) {
-      console.error("Error actualizando estado:", err);
-      showAlert(err.message || "Error al actualizar el estado de la entrega");
+      if (!current()) return;
+      completionRef.current = null;
+      setCompletion(null);
+      setCompletionError(null);
+      const fresh = await loadOrderData();
+      if (!current() || !fresh) return;
+      if (
+        newStatus === DeliveryStatus.COMPLETADA &&
+        (fresh.delivery?.id !== deliveryId ||
+          fresh.delivery.status !== DeliveryStatus.COMPLETADA)
+      ) {
+        reviewLock.current = true;
+        setNeedsReview(true);
+        showAlert(
+          "La consulta no confirma el cierre de esta entrega. Revisa el estado actual antes de realizar otra acción.",
+        );
+        return;
+      }
+      toast.success("Estado de la entrega consultado después de actualizar.", {
+        position: "bottom-right",
+      });
+    } catch {
+      if (!current()) return;
+      reviewLock.current = true;
+      completionRef.current = null;
+      setNeedsReview(true);
+      const message =
+        "No se pudo confirmar el resultado. Revisa el código con el destinatario y consulta el estado actual antes de intentar otro envío.";
+      if (newStatus === DeliveryStatus.COMPLETADA) setCompletionError(message);
+      else showAlert(message);
     } finally {
-      setActionLoading(null);
-      setShowFailModal(false);
-      setSelectedFailureCause("");
-      setFailNotes("");
+      if (current()) {
+        mutationLock.current = false;
+        setActionLoading(null);
+        setShowFailModal(false);
+        setSelectedFailureCause("");
+        setFailNotes("");
+      }
     }
+  };
+  const reviewCurrentState = async () => {
+    if (!active() || mutationLock.current) return;
+    let task: ReturnType<typeof capturePrivateTask>;
+    try {
+      task = capturePrivateTask();
+    } catch {
+      return;
+    }
+    closeCompletion();
+    const fresh = await loadOrderData();
+    if (active() && task.isCurrent() && fresh)
+      toast.info(
+        "Estado consultado. Revisa la entrega antes de realizar otra acción.",
+        { position: "bottom-right" },
+      );
   };
 
   if (loading) {
@@ -270,6 +461,41 @@ export default function RiderOrderDetailPage() {
 
   return (
     <div className="container mx-auto p-4 max-w-5xl space-y-6 pb-20">
+      <RiderDeliveryConfirmation
+        open={!!completion}
+        busy={!!actionLoading}
+        reviewRequired={needsReview}
+        reference={order.external_id || order.id.slice(0, 8)}
+        customer={order.customer_name || "Sin nombre registrado"}
+        destination={order.delivery_address || "Dirección no informada"}
+        error={completionError}
+        close={closeCompletion}
+        review={() => void reviewCurrentState()}
+        confirm={(code) =>
+          void executeStatusChange(
+            DeliveryStatus.COMPLETADA,
+            undefined,
+            undefined,
+            code,
+            completion ?? undefined,
+          )
+        }
+      />
+      {needsReview && !completion && (
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
+        >
+          Consulta el estado actual antes de realizar otra acción.
+          <button
+            className="mt-3 block rounded-lg border border-amber-300 bg-white p-3 font-semibold"
+            disabled={!!actionLoading}
+            onClick={() => void reviewCurrentState()}
+          >
+            Consultar estado actual
+          </button>
+        </div>
+      )}
       {/* Modal de Reporte de Fallo ACTUALIZADO */}
       {showFailModal && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -553,15 +779,17 @@ export default function RiderOrderDetailPage() {
               </h4>
               <div className="bg-gray-50 rounded-xl p-4 border border-gray-100">
                 <h5 className="font-bold text-lg text-gray-900">
-                  {order.restaurant_name}
+                  {order.pickup_name || "Punto de recogida"}
                 </h5>
-                <p className="text-gray-600 mt-1">{order.restaurant_address}</p>
-                {order.restaurant_phone && (
+                <p className="text-gray-600 mt-1">
+                  {order.pickup_address || "Dirección no informada"}
+                </p>
+                {order.pickup_phone && (
                   <a
-                    href={`tel:${order.restaurant_phone}`}
+                    href={`tel:${order.pickup_phone}`}
                     className="inline-flex items-center gap-2 mt-3 text-sm font-medium text-orange-600 hover:text-orange-700 bg-orange-50 px-3 py-1.5 rounded-lg transition-colors"
                   >
-                    <Phone className="w-4 h-4" /> Llamar al Restaurante
+                    <Phone className="w-4 h-4" /> Llamar al origen
                   </a>
                 )}
               </div>
@@ -605,8 +833,8 @@ export default function RiderOrderDetailPage() {
             {(isDeliveryCancelled(delivery.status) ||
               order.status === "CANCELADO") && (
               <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
-                Cancelada: sin bono de entrega nuevo. El historial conservado no se
-                recalcula.
+                Cancelada: sin bono de entrega nuevo. El historial conservado no
+                se recalcula.
               </p>
             )}
             {bonusLoading && (
@@ -708,7 +936,7 @@ export default function RiderOrderDetailPage() {
                       En Ruta a Destino
                     </p>
                     <p className="text-xs text-gray-500">
-                      {safeDate(delivery.left_pickup_at || delivery.updatedAt)}
+                      {safeDate(delivery.left_pickup_at)}
                     </p>
                   </div>
                 ) : (
@@ -750,7 +978,7 @@ export default function RiderOrderDetailPage() {
                           "Sin especificar"}
                     </p>
                     <p className="text-xs text-gray-500">
-                      {safeDate(delivery.updatedAt)}
+                      {safeDate(undefined)}
                     </p>
                   </div>
                 )}
