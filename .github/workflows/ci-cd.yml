@@ -663,6 +663,7 @@ jobs:
         run: |
           python scripts/local_read_benchmark.py --wait-request-window --output browser-real/performance/read-baseline.json
           python scripts/local_read_benchmark.py --profile operational-pages --wait-request-window --output browser-real/performance/operational-pages.json
+          python scripts/local_capacity_burst.py --workers 50 --wait-request-window --output browser-real/performance/capacity-burst.json
       - name: Restore the offline backup and verify the application on isolated copies
         id: recovery
         run: |
