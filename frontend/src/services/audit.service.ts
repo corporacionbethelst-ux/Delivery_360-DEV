@@ -62,6 +62,7 @@ export interface AuditSummary {
   total: number;
   by_action: Record<string, number>;
   by_success: Record<string, number>;
+  by_status?: Record<AuditStatus, number>;
 }
 async function inSession<T>(request: () => Promise<T>): Promise<T> {
   const session = captureAuthSession(),

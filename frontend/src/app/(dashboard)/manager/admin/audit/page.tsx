@@ -151,7 +151,7 @@ function AuditPage() {
           icon={ShieldCheck}
           title="Actividad global · últimos 7 días"
           tone="violet"
-          description="Este resumen es independiente de los filtros de eventos. El éxito informado puede incluir advertencias."
+          description="Este resumen es independiente de los filtros de eventos. Los resultados se clasifican como en el detalle de cada evento."
         />
         {state.summaryLoading && (
           <OperationNotice role="status">
@@ -172,7 +172,7 @@ function AuditPage() {
         )}
         {summary && (
           <>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
               <OperationMetric
                 icon={History}
                 label="Eventos del período global"
@@ -186,11 +186,30 @@ function AuditPage() {
               />
               <OperationMetric
                 icon={ShieldCheck}
-                label="Eventos con éxito informado"
-                value={summary.by_success.true ?? summary.by_success.True ?? 0}
+                label="Eventos correctos"
+                value={summary.by_status?.SUCCESS ?? "Por confirmar"}
                 tone="emerald"
               />
+              <OperationMetric
+                icon={ShieldCheck}
+                label="Advertencias"
+                value={summary.by_status?.WARNING ?? "Por confirmar"}
+                tone="amber"
+              />
+              <OperationMetric
+                icon={ShieldCheck}
+                label="Fallos"
+                value={summary.by_status?.FAILURE ?? "Por confirmar"}
+                tone="rose"
+              />
             </div>
+            {!summary.by_status && (
+              <OperationNotice tone="warning">
+                La API consultada no informa la clasificación de resultados.
+                Actualiza el backend para verificar correctos, advertencias y
+                fallos; no se deducen desde el indicador de éxito antiguo.
+              </OperationNotice>
+            )}
             <p className="text-xs text-slate-600">
               Período desde {auditTime(summary.period_start)}. Resumen
               confirmado: {auditTime(state.summary?.at)} · America/Caracas.
@@ -207,7 +226,7 @@ function AuditPage() {
         <SectionHeading
           icon={Search}
           title="Explorar los eventos"
-          description="Aplica los filtros para consultar el servidor. Las fechas abarcan días completos de America/Caracas."
+          description="Aplica los filtros para consultar el servidor. Las fechas de registro abarcan días completos de America/Caracas; la hora original del evento puede ser distinta."
         />
         <fieldset
           disabled={state.exporting}
@@ -338,9 +357,9 @@ function AuditPage() {
       )}
       {state.downloaded && (
         <OperationNotice tone="success" role="status">
-          Se inició la descarga del CSV con los filtros confirmados, desde el
-          primer resultado y hasta {AUDIT_EXPORT_LIMIT} eventos. Los registros
-          pueden haber cambiado desde la consulta de la tabla.
+          Se inició la descarga del CSV completo de los filtros confirmados. El
+          servidor verificó el límite de {AUDIT_EXPORT_LIMIT} eventos. Los
+          registros pueden haber cambiado desde la consulta de la tabla.
         </OperationNotice>
       )}
       {snapshot && page && (
@@ -513,7 +532,7 @@ function AuditPage() {
           if (!open) state.closeDetail();
         }}
       >
-        <DialogContent className="max-h-[90dvh] max-w-3xl overflow-y-auto rounded-2xl border-violet-200">
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[90dvh] max-w-3xl overflow-y-auto rounded-2xl border-violet-200">
           <DialogHeader>
             <DialogTitle>Detalle del evento</DialogTitle>
             <DialogDescription className="break-all">
@@ -554,13 +573,15 @@ function AuditPage() {
           if (!open) state.closeExport();
         }}
       >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl border-amber-200">
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[90dvh] overflow-y-auto rounded-2xl border-amber-200">
           <DialogHeader>
             <DialogTitle>Exportar auditoría</DialogTitle>
             <DialogDescription>
-              Se consultarán hasta {AUDIT_EXPORT_LIMIT} eventos desde el primer
-              resultado de los filtros confirmados, incluyendo otras páginas. El
-              archivo refleja los datos disponibles al exportar.
+              Se exportará el conjunto completo de los filtros confirmados,
+              incluyendo otras páginas, si no supera {AUDIT_EXPORT_LIMIT}{" "}
+              eventos. Si supera el límite, deberás acotar los filtros; no se
+              descargará un archivo parcial. El archivo refleja los datos
+              disponibles al exportar.
             </DialogDescription>
           </DialogHeader>
           <p className="break-words rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
@@ -588,7 +609,11 @@ function AuditPage() {
             </button>
             <button
               className={operationStyles.primaryButton}
-              disabled={state.exporting}
+              disabled={
+                state.exporting ||
+                (!!state.exportScope &&
+                  state.exportScope.page.total > AUDIT_EXPORT_LIMIT)
+              }
               onClick={() => void state.exportCsv()}
             >
               {state.exporting ? "Preparando CSV…" : "Descargar CSV"}

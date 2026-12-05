@@ -36,6 +36,32 @@ const summary = {
   by_action: { UPDATE: 1 },
   by_success: { True: 1 },
 };
+
+it("validates classified counts without inferring them from the legacy success flag", () => {
+  expect(
+    validateAuditSummary(
+      { ...summary, by_status: { SUCCESS: 0, WARNING: 1, FAILURE: 0 } },
+      7,
+    ).by_status?.WARNING,
+  ).toBe(1);
+  expect(validateAuditSummary(summary, 7).by_status).toBeUndefined();
+});
+it.each([
+  null,
+  [],
+  {},
+  { SUCCESS: 1, WARNING: 0 },
+  { SUCCESS: 1, WARNING: 0, FAILURE: 0, EXTRA: 0 },
+  { SUCCESS: 0, WARNING: 0, FAILURE: 0 },
+  { SUCCESS: -1, WARNING: 2, FAILURE: 0 },
+  { SUCCESS: "1", WARNING: 0, FAILURE: 0 },
+  { SUCCESS: true, WARNING: 0, FAILURE: 0 },
+])(
+  "rejects malformed or inconsistent result classifications %p",
+  (by_status) => {
+    expect(() => validateAuditSummary({ ...summary, by_status }, 7)).toThrow();
+  },
+);
 beforeEach(() => {
   jest.resetAllMocks();
 });

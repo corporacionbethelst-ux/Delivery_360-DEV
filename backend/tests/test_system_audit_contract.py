@@ -10,6 +10,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import update
+from sqlalchemy import event
 
 from app.api.v1 import audit
 from app.api.v1.auth import get_current_user
@@ -200,3 +201,176 @@ async def test_authorized_empty_page_summary_and_header_only_export(audit_client
     assert summary["total"] == 0 and summary["by_success"] == {}
     exported = await client.get("/api/v1/audit/export")
     assert len(exported.text.splitlines()) == 1
+
+
+@pytest.mark.parametrize("offset", ["Z", "-04:00", "+02:00"])
+async def test_explicit_offsets_filter_the_same_utc_instant(audit_client, offset):
+    client, db, _ = audit_client
+    stamp = {
+        "Z": "2026-11-09T04:00:00Z",
+        "-04:00": "2026-11-09T00:00:00-04:00",
+        "+02:00": "2026-11-09T06:00:00+02:00",
+    }[offset]
+    db.add_all(
+        [
+            AuditLog(
+                id=uuid4(),
+                action_type=ActionType.UPDATE,
+                created_at=datetime(2026, 11, 9, 3, 59, 59, 999999),
+            ),
+            AuditLog(
+                id=uuid4(),
+                action_type=ActionType.UPDATE,
+                created_at=datetime(2026, 11, 9, 4, 0, 0),
+            ),
+        ]
+    )
+    await db.commit()
+    response = await client.get(
+        "/api/v1/audit", params={"date_from": stamp, "date_to": stamp}
+    )
+    assert response.status_code == 200 and response.json()["total"] == 1
+    exported = await client.get(
+        "/api/v1/audit/export", params={"date_from": stamp, "date_to": stamp}
+    )
+    assert len(list(csv.DictReader(io.StringIO(exported.text)))) == 1
+
+
+async def test_inverted_absolute_dates_are_rejected_for_list_and_csv(audit_client):
+    client, _, _ = audit_client
+    for path in ["", "/export"]:
+        response = await client.get(
+            "/api/v1/audit" + path,
+            params={
+                "date_from": "2026-11-09T01:00:00-04:00",
+                "date_to": "2026-11-09T04:00:00Z",
+            },
+        )
+        assert response.status_code == 400
+
+
+async def test_tied_times_have_stable_disjoint_pages_and_past_last_count(audit_client):
+    client, db, _ = audit_client
+    from uuid import UUID
+
+    for n in range(1, 8):
+        db.add(
+            AuditLog(
+                id=UUID(int=n),
+                action_type=ActionType.UPDATE,
+                created_at=datetime(2026, 11, 9, 4),
+            )
+        )
+    await db.commit()
+    first = (await client.get("/api/v1/audit?limit=3")).json()
+    second = (await client.get("/api/v1/audit?limit=3&offset=3")).json()
+    assert first["total"] == second["total"] == 7
+    assert [r["id"] for r in first["items"] + second["items"]] == [
+        str(UUID(int=n)) for n in range(7, 1, -1)
+    ]
+    assert (await client.get("/api/v1/audit?limit=3&offset=99")).json() == dict(
+        items=[], total=7, limit=3, offset=99
+    )
+
+
+async def test_export_overflow_returns_conflict_instead_of_partial_csv(audit_client):
+    client, db, _ = audit_client
+    for n in range(3):
+        db.add(
+            AuditLog(
+                id=uuid4(), action_type=ActionType.UPDATE, created_at=datetime.utcnow()
+            )
+        )
+    await db.commit()
+    rejected = await client.get("/api/v1/audit/export?limit=2")
+    assert (
+        rejected.status_code == 409
+        and "text/csv" not in rejected.headers["content-type"]
+    )
+    accepted = await client.get("/api/v1/audit/export?limit=3")
+    assert (
+        accepted.status_code == 200
+        and len(list(csv.DictReader(io.StringIO(accepted.text)))) == 3
+    )
+
+
+async def test_summary_classification_matches_rows_and_uses_one_read(audit_client):
+    client, db, _ = audit_client
+    expected = await populate(db)
+    calls = []
+
+    def count_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lstrip().upper().startswith("SELECT"):
+            calls.append(statement)
+
+    engine = db.bind.sync_engine
+    event.listen(engine, "before_cursor_execute", count_sql)
+    try:
+        response = await client.get("/api/v1/audit/summary")
+    finally:
+        event.remove(engine, "before_cursor_execute", count_sql)
+    body = response.json()
+    assert response.status_code == 200 and len(calls) == 1
+    assert body["by_status"] == {key: len(values) for key, values in expected.items()}
+    assert (
+        body["total"]
+        == sum(body["by_status"].values())
+        == sum(body["by_action"].values())
+        == sum(body["by_success"].values())
+        == 42
+    )
+
+
+async def test_page_count_and_rows_use_one_statement(audit_client):
+    client, db, _ = audit_client
+    await populate(db)
+    calls = []
+
+    def count_sql(conn, cursor, statement, parameters, context, executemany):
+        calls.append(statement)
+
+    engine = db.bind.sync_engine
+    event.listen(engine, "before_cursor_execute", count_sql)
+    try:
+        response = await client.get("/api/v1/audit?limit=3")
+    finally:
+        event.remove(engine, "before_cursor_execute", count_sql)
+    assert (
+        response.status_code == 200
+        and response.json()["total"] == 42
+        and len(response.json()["items"]) == 3
+    )
+    assert len(calls) == 1 and "audit_count" in calls[0] and "audit_rows" in calls[0]
+
+
+@pytest.mark.parametrize("term", ["%", "_", "!", "\\"])
+async def test_search_is_literal_in_pages_and_export(audit_client, term):
+    client, db, _ = audit_client
+    identity = uuid4()
+    db.add_all(
+        [
+            AuditLog(
+                id=identity,
+                action_type=ActionType.UPDATE,
+                description="Literal %_!\\",
+                created_at=datetime.utcnow(),
+            ),
+            AuditLog(
+                id=uuid4(),
+                action_type=ActionType.UPDATE,
+                description="Ordinary audit",
+                created_at=datetime.utcnow(),
+            ),
+        ]
+    )
+    await db.commit()
+    response = await client.get("/api/v1/audit", params={"search": term})
+    assert response.status_code == 200 and response.json()["total"] == 1
+    assert response.json()["items"][0]["id"] == str(identity)
+    exported = await client.get(
+        "/api/v1/audit/export", params={"search": term, "limit": 1}
+    )
+    assert (
+        exported.status_code == 200
+        and len(list(csv.DictReader(io.StringIO(exported.text)))) == 1
+    )
