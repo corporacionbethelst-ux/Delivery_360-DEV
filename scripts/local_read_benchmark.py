@@ -111,13 +111,17 @@ class Client:
         self.base = "http://127.0.0.1:" + str(port)
         self.token = None
 
-    def request(self, path, form=None):
-        allowed = set(PATHS.values()) | set(PAGE_PATHS.values()) | {
+    def allowed_paths(self):
+        return set(PATHS.values()) | set(PAGE_PATHS.values()) | {
             "/api/v1/auth/login",
             "/api/v1/auth/me",
             "/health/ready",
         }
-        if path not in allowed or (form is not None and path != "/api/v1/auth/login"):
+
+    def request(self, path, form=None):
+        if path not in self.allowed_paths() or (
+            form is not None and path != "/api/v1/auth/login"
+        ):
             raise ValueError("Operación fuera del ensayo")
         headers = {"Authorization": "Bearer " + self.token} if self.token else {}
         body = None
@@ -235,9 +239,14 @@ def validate_options(samples, workers, profile, max_p95_ms):
         raise ValueError("El objetivo p95 debe ser un entero entre 1 y 60000 ms")
 
 
-def authenticated_client(tool):
+def authenticated_client(tool, role="SUPERADMIN", client_factory=None):
     """Authenticate a lab account without exposing credentials in reports."""
-    client = Client(tool.source["api_port"])
+    if type(role) is not str or role not in (
+        "SUPERADMIN", "GERENTE", "OPERADOR", "REPARTIDOR"
+    ):
+        raise ValueError("Rol de laboratorio no soportado")
+    factory = Client if client_factory is None else client_factory
+    client = factory(tool.source["api_port"])
     status, ready, error = client.request("/health/ready")
     if (
         error
@@ -246,7 +255,7 @@ def authenticated_client(tool):
         or ready.get("checks") != {"database": True, "redis": True}
     ):
         raise ValueError("Dependencias del laboratorio no listas")
-    account = json.loads(local_test.ACCOUNTS.read_text())["SUPERADMIN"]
+    account = json.loads(local_test.ACCOUNTS.read_text())[role]
     status, pair, error = client.request(
         "/api/v1/auth/login",
         {"username": account["email"], "password": account["password"]},
@@ -265,7 +274,7 @@ def authenticated_client(tool):
         error
         or status != 200
         or not isinstance(identity, dict)
-        or identity.get("role") != "SUPERADMIN"
+        or identity.get("role") != role
     ):
         raise ValueError("Identidad inesperada en el laboratorio")
     return client

@@ -60,3 +60,43 @@ ejecutar sesiones autorizadas por rol y carga sostenida, observar CPU/RAM,
 conexiones de base de datos y errores, y conservar evidencia de la versión y del
 hardware. Hasta entonces `production_capacity_verified` y
 `rider_sessions_verified` permanecen en `false`.
+
+## Lecturas con cuatro sesiones autenticadas
+
+La entrega 156 añade un ensayo complementario:
+
+```sh
+python scripts/local_role_reads.py --wait-request-window --output /tmp/delivery360-role-reads.json
+```
+
+Autentica las cuatro cuentas existentes del laboratorio: SUPERADMIN, GERENTE,
+OPERADOR y REPARTIDOR. Verifica sus roles e identidades distintas mediante la
+API y vincula el perfil del repartidor con su sesión. No crea cuentas, órdenes
+o asignaciones. El login sí cambia metadatos de autenticación.
+
+Realiza 24 lecturas medidas: dos etapas de 12 peticiones, con uno y cuatro
+trabajadores, tres lecturas por rol y etapa. Los roles de gestión consultan
+`/orders/page`; el repartidor consulta `/orders/my/page`. Se exige que el
+propietario de la página y las dos referencias de asignación de cada fila
+coincidan con el perfil autenticado. Una contradicción hace fallar la muestra
+sin guardar la fila en el informe. Una página vacía válida también se admite.
+
+Comprueba aparte cuatro rechazos HTTP403: los tres roles de gestión no pueden
+usar la consulta propia del repartidor, y éste no puede usar el catálogo de
+gestión. Un HTTP200 inesperado, HTTP401, HTTP429 u otro resultado hace fallar la
+comprobación de acceso. Estas cuatro respuestas esperadas no se incluyen en los
+percentiles de las 24 lecturas autorizadas.
+
+Se conservan los mismos controles de laboratorio, peticiones permitidas,
+proxies desactivados, bloqueo de redirecciones, límites de respuesta y timeout.
+El informe privado conserva métricas por rol, errores y pico observado de
+llamadas del cliente, y compara las mismas 26 tablas protegidas. No registra
+tokens, contraseñas, identidades, perfiles o filas de pedidos. Los percentiles
+excluyen login y comprobaciones auxiliares; el objetivo p95 sigue siendo
+opcional y explícito mediante `--max-p95-ms`.
+
+Son cuatro sesiones verificadas, una de ellas de repartidor. No representan
+50 sesiones de repartidores ni carga sostenida o datos de producción. Los
+indicadores `production_capacity_verified` y `fifty_rider_sessions_verified`
+siguen en `false`. El CI añade `performance/authenticated-roles.json` junto a
+los tres informes anteriores, con la misma espera y sin ampliar rate limits.

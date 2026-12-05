@@ -20,8 +20,8 @@ def validate_options(workers, max_p95_ms):
     bench.validate_options(3, 2, "operational-pages", max_p95_ms)
 
 
-def stage(client, workers, count):
-    names = list(bench.PAGE_PATHS)
+def stage(client, workers, count, names=None):
+    names = list(bench.PAGE_PATHS) if names is None else list(names)
     active = peak = 0
     lock = threading.Lock()
 
@@ -38,7 +38,7 @@ def stage(client, workers, count):
 
     start = time.perf_counter()
     with ThreadPoolExecutor(max_workers=workers) as executor:
-        samples = list(executor.map(sample, [names[i % 3] for i in range(count)]))
+        samples = list(executor.map(sample, [names[i % len(names)] for i in range(count)]))
     elapsed = time.perf_counter() - start
     return {
         "configured_workers": workers,
