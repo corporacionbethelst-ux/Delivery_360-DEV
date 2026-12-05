@@ -319,6 +319,34 @@ class ReleaseTests(unittest.TestCase):
         self.assertLess(steps.index(wait), steps.index(retry))
         self.assertLess(steps.index(retry), steps.index(comparison))
 
+    def test_published_inventory_uses_read_only_registry_access(self):
+        workflow = yaml.load(
+            (release.ROOT / ".github/workflows/ci-cd.yml").read_text(),
+            Loader=yaml.BaseLoader,
+        )
+        self.assertEqual(workflow["permissions"], {"contents": "read"})
+        job = workflow["jobs"]["release-images"]
+        self.assertEqual(job["permissions"], {"contents": "read", "packages": "read"})
+        login = next(
+            step
+            for step in job["steps"]
+            if step.get("uses", "").startswith("docker/login-action@")
+        )
+        self.assertEqual(login["with"]["registry"], "ghcr.io")
+        self.assertEqual(login["with"]["password"], "${{ secrets.GITHUB_TOKEN }}")
+        self.assertNotIn("continue-on-error", login)
+        probe = next(
+            step
+            for step in job["steps"]
+            if step.get("name")
+            == "Verify the published backend inventories by immutable digest"
+        )
+        self.assertNotIn("continue-on-error", probe)
+        self.assertIn(
+            '"$backend" python runtime_lock.py --installed --profile base', probe["run"]
+        )
+        self.assertIn("--network none --read-only", probe["run"])
+
     def test_main_rules_require_the_aggregate_release_check(self):
         data = json.loads((release.ROOT / ".github/rulesets/main.json").read_text())
         rule = next(

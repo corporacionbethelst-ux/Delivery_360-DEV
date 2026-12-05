@@ -18,6 +18,9 @@ para ambos perfiles: inventario, ASGI, importación de API y extensiones, y SDKs
 offline. Este nuevo trabajo forma parte del gate obligatorio de release.
 Tras publicar, el backend se verifica por digest en ambas arquitecturas sin
 iniciar la API, usar credenciales de negocio o montar volúmenes de datos.
+El trabajo de verificación publicada tiene únicamente lectura de código y
+paquetes y usa el token del workflow para GHCR; no amplía permisos globales ni
+escritura en el registro. Permite comprobar también paquetes privados.
 
 Se mantiene el pin OpenTelemetry API 1.45.3, las reglas USD/VES/BCV, OTP,
 permisos, tiempos y recorridos del laboratorio. No cambia lógica de negocio,
