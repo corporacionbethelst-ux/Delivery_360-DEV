@@ -222,13 +222,13 @@ jobs:
         env:
           PROVIDERS: ${{ matrix.providers }}
         run: |
-          if [ "$PROVIDERS" = true ]; then
-            pip install -r backend/requirements.txt -r backend/requirements-notifications.txt
-          else
-            pip install -r backend/requirements.txt
-          fi
+          profile=base
+          if [ "$PROVIDERS" = true ]; then profile=providers; fi
+          python backend/runtime_lock.py
+          pip install --require-hashes -r "backend/locks/$profile.txt"
           pip check
           mkdir -p resolved-backend
+          python backend/runtime_lock.py --installed --profile "$profile" > resolved-backend/runtime-inventory.json
           pip freeze > resolved-backend/requirements.txt
       - name: Scan installed packages, including transitive dependencies
         uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec # 38b337fff0a2f984d5be173c99e3f633438167ec
@@ -247,6 +247,7 @@ jobs:
           path: |
             backend-installed-audit.json
             resolved-backend/requirements.txt
+            resolved-backend/runtime-inventory.json
 
   backend-container:
     strategy:
@@ -276,6 +277,21 @@ jobs:
             --mount type=bind,src="$PWD/scripts/check_notification_runtime.py",dst=/checks/check_notification_runtime.py,readonly \
             -w /tmp delivery360-backend:ci python /checks/check_notification_runtime.py --expected "$expected"
           docker run --rm --network none --read-only delivery360-backend:ci pip check
+      - name: Verify the actual image inventory against its lock
+        env:
+          PROVIDERS: ${{ matrix.providers }}
+        run: |
+          profile=base
+          if [ "$PROVIDERS" = true ]; then profile=providers; fi
+          mkdir -p image-inventory
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            delivery360-backend:ci python runtime_lock.py --installed --profile "$profile" > image-inventory/runtime-inventory.json
+          docker image inspect delivery360-backend:ci --format '{{.Id}}' > image-inventory/image-id.txt
+          python scripts/verify_image_inventory.py --profile "$profile" --inventory image-inventory/runtime-inventory.json --platform linux-x86_64
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: backend-image-inventory-${{ matrix.providers }}
+          path: image-inventory
       - name: Start isolated database and Redis test containers
         run: |
           docker network create backend-ci
@@ -309,6 +325,62 @@ jobs:
         run: |
           docker rm -f -v backend-api-ci backend-db-ci backend-redis-ci || true
           docker network rm backend-ci || true
+
+  backend-arm64-runtime:
+    strategy:
+      fail-fast: false
+      matrix:
+        providers: [false, true]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+      - name: Build the locked ARM64 backend without publishing
+        env:
+          PROVIDERS: ${{ matrix.providers }}
+        run: docker buildx build --platform linux/arm64 --load --build-arg NOTIFICATION_PROVIDERS="$PROVIDERS" -t delivery360-backend:arm64 backend
+      - name: Verify ARM64 inventory and real ASGI request without network
+        env:
+          PROVIDERS: ${{ matrix.providers }}
+        run: |
+          profile=base
+          if [ "$PROVIDERS" = true ]; then profile=providers; fi
+          mkdir -p image-inventory
+          docker run --rm --platform linux/arm64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            delivery360-backend:arm64 python runtime_lock.py --installed --profile "$profile" > image-inventory/runtime-inventory.json
+          docker image inspect delivery360-backend:arm64 --format '{{.Id}}' > image-inventory/image-id.txt
+          python scripts/verify_image_inventory.py --profile "$profile" --inventory image-inventory/runtime-inventory.json --platform linux-aarch64
+          docker run --rm --platform linux/arm64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            --mount type=bind,src="$PWD/backend/tests/test_native_telemetry_runtime.py",dst=/checks/probe.py,readonly \
+            delivery360-backend:arm64 python -c "import runpy; runpy.run_path('/checks/probe.py')['test_native_telemetry_allows_a_real_request_without_external_providers'](); print('ARM64 native ASGI request passed')"
+          docker run --rm --platform linux/arm64 --network none --read-only delivery360-backend:arm64 pip check
+      - name: Check installed ARM64 provider SDKs without credentials or delivery
+        env:
+          PROVIDERS: ${{ matrix.providers }}
+        run: |
+          profile=base
+          if [ "$PROVIDERS" = true ]; then profile=providers; fi
+          docker run --rm --platform linux/arm64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -e PYTHONPATH=/app -e ENVIRONMENT=testing \
+            -e DATABASE_URL=postgresql://offline:offline@127.0.0.1:1/offline \
+            -e SECRET_KEY=ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
+            --mount type=bind,src="$PWD/scripts/check_notification_runtime.py",dst=/checks/check_notification_runtime.py,readonly \
+            -w /tmp delivery360-backend:arm64 python /checks/check_notification_runtime.py --expected "$profile"
+          docker run --rm --platform linux/arm64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+            -e ENVIRONMENT=testing -e DATABASE_URL=postgresql://offline:offline@127.0.0.1:1/offline \
+            -e SECRET_KEY=ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
+            delivery360-backend:arm64 python -c "from app.main import app; import shapely, numpy, asyncpg; assert app.openapi()['paths']; print('ARM64 API imports and schema passed')"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: backend-arm64-image-inventory-${{ matrix.providers }}
+          path: image-inventory
 
   release-contract:
     runs-on: ubuntu-latest
@@ -711,7 +783,7 @@ jobs:
 
   release-readiness:
     if: always()
-    needs: [backend-test, frontend-test, frontend-security, backend-security, backend-container, release-contract, frontend-container, local-functional-test, security-scan]
+    needs: [backend-test, frontend-test, frontend-security, backend-security, backend-container, backend-arm64-runtime, release-contract, frontend-container, local-functional-test, security-scan]
     runs-on: ubuntu-latest
     steps:
       - name: Require every release check to pass
@@ -807,6 +879,9 @@ jobs:
   release-images:
     needs: [build-backend, build-frontend]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Record both published digests for this exact commit
@@ -814,6 +889,30 @@ jobs:
           BACKEND_DIGEST: ${{ needs.build-backend.outputs.digest }}
           FRONTEND_DIGEST: ${{ needs.build-frontend.outputs.digest }}
         run: python scripts/release.py manifest --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA" --backend-digest "$BACKEND_DIGEST" --frontend-digest "$FRONTEND_DIGEST" --output release-images.json
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - name: Authenticate read-only access to this repository's published images
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify the published backend inventories by immutable digest
+        run: |
+          backend=$(python -c "import json; print(json.load(open('release-images.json'))['images']['backend'])")
+          mkdir -p published-inventories
+          for arch in amd64 arm64; do
+            docker run --rm --platform "linux/$arch" --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              "$backend" python runtime_lock.py --installed --profile base > "published-inventories/backend-$arch.json"
+            platform=linux-x86_64
+            if [ "$arch" = arm64 ]; then platform=linux-aarch64; fi
+            python scripts/verify_image_inventory.py --profile base --inventory "published-inventories/backend-$arch.json" --platform "$platform"
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: published-runtime-inventories
+          path: published-inventories
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-images

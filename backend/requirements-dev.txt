@@ -1,5 +1,6 @@
 # Reproducible test/load tools; production installs requirements.txt only.
 -r requirements.txt
+-c locks/base.constraints.txt
 black==26.10.1
 flake8==7.4.1
 mypy==2.4.0
