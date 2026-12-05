@@ -236,6 +236,43 @@ async def test_explicit_offsets_filter_the_same_utc_instant(audit_client, offset
     assert len(list(csv.DictReader(io.StringIO(exported.text)))) == 1
 
 
+@pytest.mark.parametrize("path", ["", "/export"])
+@pytest.mark.parametrize("field", ["date_from", "date_to"])
+@pytest.mark.parametrize(
+    "stamp", ["0001-01-01T00:00:00+01:00", "9999-12-31T23:59:59-01:00"]
+)
+async def test_utc_overflow_is_invalid_input_for_list_and_csv(
+    audit_client, path, field, stamp
+):
+    client, db, _ = audit_client
+    statements = []
+
+    def executed(*args):
+        statements.append(args[2])
+
+    engine = db.bind.sync_engine
+    event.listen(engine, "before_cursor_execute", executed)
+    try:
+        response = await client.get("/api/v1/audit" + path, params={field: stamp})
+    finally:
+        event.remove(engine, "before_cursor_execute", executed)
+    assert response.status_code == 400
+    assert response.json() == {"detail": f"{field} inválida"}
+    assert "text/csv" not in response.headers.get("content-type", "")
+    assert statements == []
+
+
+@pytest.mark.parametrize(
+    "stamp, expected",
+    [
+        ("0001-01-01T01:00:00+01:00", datetime.min),
+        ("9999-12-31T22:59:59.999999-01:00", datetime.max),
+    ],
+)
+def test_utc_boundary_instants_remain_valid(stamp, expected):
+    assert audit._parse_datetime(stamp, "date_from") == expected
+
+
 async def test_inverted_absolute_dates_are_rejected_for_list_and_csv(audit_client):
     client, _, _ = audit_client
     for path in ["", "/export"]:
