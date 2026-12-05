@@ -235,9 +235,8 @@ def validate_options(samples, workers, profile, max_p95_ms):
         raise ValueError("El objetivo p95 debe ser un entero entre 1 y 60000 ms")
 
 
-def run(tool, samples=12, workers=4, profile="baseline", max_p95_ms=None):
-    validate_options(samples, workers, profile, max_p95_ms)
-    image = verify_target(tool)
+def authenticated_client(tool):
+    """Authenticate a lab account without exposing credentials in reports."""
     client = Client(tool.source["api_port"])
     status, ready, error = client.request("/health/ready")
     if (
@@ -269,6 +268,13 @@ def run(tool, samples=12, workers=4, profile="baseline", max_p95_ms=None):
         or identity.get("role") != "SUPERADMIN"
     ):
         raise ValueError("Identidad inesperada en el laboratorio")
+    return client
+
+
+def run(tool, samples=12, workers=4, profile="baseline", max_p95_ms=None):
+    validate_options(samples, workers, profile, max_p95_ms)
+    image = verify_target(tool)
+    client = authenticated_client(tool)
     before = snapshot(tool, profile)
     stages = []
     names = list(PROFILES[profile])
