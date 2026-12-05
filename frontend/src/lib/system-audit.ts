@@ -313,6 +313,20 @@ export function validateAuditSummary(
         "Los totales del resumen de auditoría no son coherentes.",
       );
   }
+  if (summary.by_status !== undefined) {
+    const counts = record(summary.by_status);
+    if (
+      Object.keys(counts).length !== 3 ||
+      Object.keys(AUDIT_RESULTS).some((key) => !integer(counts[key], 0)) ||
+      Object.values(counts).reduce<number>(
+        (sum, value) => sum + (value as number),
+        0,
+      ) !== summary.total
+    )
+      throw new Error(
+        "La clasificación de resultados de auditoría no es coherente.",
+      );
+  }
   return { ...summary } as unknown as AuditSummary;
 }
 export function validateAuditCsv(value: unknown): string {

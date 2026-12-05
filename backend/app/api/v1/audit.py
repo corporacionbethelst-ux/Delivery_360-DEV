@@ -12,11 +12,12 @@ import csv
 import io
 import re
 import uuid
-from datetime import datetime, timedelta
-from typing import Any, Iterable, Optional, Union
+from datetime import datetime, timedelta, timezone
+from typing import Any, Iterable, Optional, Union, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, true
+from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.auth import require_role
@@ -40,7 +41,8 @@ def _parse_datetime(value: str, field_name: str, end_of_day: bool = False) -> da
     try:
         raw_value = value.strip()
         parsed = datetime.fromisoformat(raw_value.replace("Z", "+00:00"))
-        parsed = parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
+        if parsed.tzinfo:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
         if len(raw_value) == 10:
             parsed = parsed.replace(
                 hour=23 if end_of_day else 0,
@@ -66,13 +68,19 @@ def _action_name(value: Any) -> str:
 
 
 def _audit_status(log: AuditLog) -> str:
-    action_name = _action_name(log.action_type)
-    if log.success is False or (
-        log.status_code is not None and int(log.status_code) >= 500
-    ):
+    return _status_for(
+        log.action_type,
+        cast(Optional[bool], log.success),
+        cast(Optional[int], log.status_code),
+    )
+
+
+def _status_for(action: Any, success: Optional[bool], code: Optional[int]) -> str:
+    action_name = _action_name(action)
+    if success is False or (code is not None and int(code) >= 500):
         return "FAILURE"
     if action_name == ActionType.ACCESS_DENIED.name or (
-        log.status_code is not None and int(log.status_code) >= 400
+        code is not None and int(code) >= 400
     ):
         return "WARNING"
     return "SUCCESS"
@@ -166,24 +174,51 @@ def _build_filters(
         )
     if resource_id:
         filters.append(AuditLog.resource_id == resource_id.strip())
-    if date_from:
-        filters.append(AuditLog.created_at >= _parse_datetime(date_from, "date_from"))
-    if date_to:
-        filters.append(
-            AuditLog.created_at <= _parse_datetime(date_to, "date_to", end_of_day=True)
+    start = _parse_datetime(date_from, "date_from") if date_from else None
+    end = _parse_datetime(date_to, "date_to", end_of_day=True) if date_to else None
+    if start is not None and end is not None and start > end:
+        raise HTTPException(
+            status_code=400, detail="El inicio no puede ser posterior al final"
         )
+    if start is not None:
+        filters.append(AuditLog.created_at >= start)
+    if end is not None:
+        filters.append(AuditLog.created_at <= end)
     if search and search.strip():
-        pattern = f"%{search.strip().lower()}%"
+        term = (
+            search.strip()
+            .lower()
+            .replace("!", "!!")
+            .replace("%", "!%")
+            .replace("_", "!_")
+        )
+        pattern = f"%{term}%"
         filters.append(
             or_(
-                func.lower(func.coalesce(AuditLog.user_email, "")).like(pattern),
-                func.lower(func.coalesce(AuditLog.user_role, "")).like(pattern),
-                func.lower(func.coalesce(AuditLog.resource_type, "")).like(pattern),
-                func.lower(func.coalesce(AuditLog.resource_id, "")).like(pattern),
-                func.lower(func.coalesce(AuditLog.description, "")).like(pattern),
-                func.lower(func.coalesce(AuditLog.changes_summary, "")).like(pattern),
-                func.lower(func.coalesce(AuditLog.ip_address, "")).like(pattern),
-                func.lower(func.coalesce(AuditLog.request_path, "")).like(pattern),
+                func.lower(func.coalesce(AuditLog.user_email, "")).like(
+                    pattern, escape="!"
+                ),
+                func.lower(func.coalesce(AuditLog.user_role, "")).like(
+                    pattern, escape="!"
+                ),
+                func.lower(func.coalesce(AuditLog.resource_type, "")).like(
+                    pattern, escape="!"
+                ),
+                func.lower(func.coalesce(AuditLog.resource_id, "")).like(
+                    pattern, escape="!"
+                ),
+                func.lower(func.coalesce(AuditLog.description, "")).like(
+                    pattern, escape="!"
+                ),
+                func.lower(func.coalesce(AuditLog.changes_summary, "")).like(
+                    pattern, escape="!"
+                ),
+                func.lower(func.coalesce(AuditLog.ip_address, "")).like(
+                    pattern, escape="!"
+                ),
+                func.lower(func.coalesce(AuditLog.request_path, "")).like(
+                    pattern, escape="!"
+                ),
             )
         )
 
@@ -196,19 +231,34 @@ async def _query_audit_logs(
     *,
     limit: int,
     offset: int,
+    complete: bool = False,
 ) -> tuple[list[AuditLog], int]:
     filters_list = list(filters)
-    total_stmt = select(func.count(AuditLog.id))
-    if filters_list:
-        total_stmt = total_stmt.where(*filters_list)
-    total = int((await db.execute(total_stmt)).scalar() or 0)
-
-    stmt = select(AuditLog)
-    if filters_list:
-        stmt = stmt.where(*filters_list)
-    stmt = stmt.order_by(AuditLog.created_at.desc()).offset(offset).limit(limit)
-    result = await db.execute(stmt)
-    return list(result.scalars().all()), total
+    count = (
+        select(func.count().label("total"))
+        .select_from(AuditLog)
+        .where(*filters_list)
+        .cte("audit_count")
+    )
+    page = select(AuditLog).where(*filters_list)
+    if complete:
+        # On overflow return only the count, without hydrating a partial export.
+        page = page.join(count, true()).where(count.c.total <= limit)
+    page_rows = (
+        page.order_by(AuditLog.created_at.desc().nulls_last(), AuditLog.id.desc())
+        .offset(offset)
+        .limit(limit)
+        .cte("audit_rows")
+    )
+    row = aliased(AuditLog, page_rows)
+    result = await db.execute(
+        select(count.c.total, row)
+        .select_from(count)
+        .outerjoin(row, true())
+        .order_by(row.created_at.desc().nulls_last(), row.id.desc())
+    )
+    rows = result.all()
+    return [event for _, event in rows if event is not None], int(rows[0][0])
 
 
 @router.get("")
@@ -261,27 +311,35 @@ async def get_audit_summary(
     since = datetime.utcnow() - timedelta(days=days)
     rows = (
         await db.execute(
-            select(AuditLog.action_type, func.count(AuditLog.id))
+            select(
+                AuditLog.action_type,
+                AuditLog.success,
+                AuditLog.status_code,
+                func.count(AuditLog.id),
+            )
             .where(AuditLog.created_at >= since)
-            .group_by(AuditLog.action_type)
+            .group_by(AuditLog.action_type, AuditLog.success, AuditLog.status_code)
         )
     ).all()
-    total = int(sum(count or 0 for _, count in rows))
-
-    status_rows = (
-        await db.execute(
-            select(AuditLog.success, func.count(AuditLog.id))
-            .where(AuditLog.created_at >= since)
-            .group_by(AuditLog.success)
-        )
-    ).all()
+    by_action: dict[str, int] = {}
+    by_success: dict[str, int] = {}
+    by_status = {"SUCCESS": 0, "WARNING": 0, "FAILURE": 0}
+    for action, success, code, count in rows:
+        count = int(count or 0)
+        name = _action_name(action)
+        by_action[name] = by_action.get(name, 0) + count
+        flag = str(success)
+        by_success[flag] = by_success.get(flag, 0) + count
+        by_status[_status_for(action, success, code)] += count
+    total = sum(by_status.values())
 
     return {
         "period_start": since.isoformat(),
         "period_days": days,
         "total": total,
-        "by_action": {_action_name(action): int(count or 0) for action, count in rows},
-        "by_success": {str(success): int(count or 0) for success, count in status_rows},
+        "by_action": by_action,
+        "by_success": by_success,
+        "by_status": by_status,
     }
 
 
@@ -310,7 +368,14 @@ async def export_audit_logs(
         date_from=date_from,
         date_to=date_to,
     )
-    logs, _ = await _query_audit_logs(db, filters, limit=limit, offset=0)
+    logs, total = await _query_audit_logs(
+        db, filters, limit=limit, offset=0, complete=True
+    )
+    if total > limit:
+        raise HTTPException(
+            status_code=409,
+            detail=f"La consulta supera {limit} eventos. Acota los filtros para exportar el conjunto completo.",
+        )
 
     output = io.StringIO()
     writer = csv.DictWriter(

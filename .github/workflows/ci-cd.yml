@@ -575,6 +575,7 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-manager-orders.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/manager-orders
+          python frontend/e2e/local-system-audit.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/system-audit
       - name: Verify real rider audit records
         id: rider_audit
         run: |

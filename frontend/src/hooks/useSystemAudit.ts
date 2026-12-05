@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isAxiosError } from "axios";
+import { toast } from "sonner";
 import {
   auditService,
   type AuditFilters,
@@ -177,6 +179,12 @@ export function useSystemAudit() {
   const exportCsv = async () => {
     const captured = exportRef.current;
     if (!captured || writing.current || !alive.current) return;
+    if (captured.page.total > AUDIT_EXPORT_LIMIT) {
+      setExportError(
+        "La consulta supera el límite de exportación. Cierra esta ventana y acota los filtros; no se descargará un archivo parcial.",
+      );
+      return;
+    }
     writing.current = true;
     setExporting(true);
     setExportError(null);
@@ -199,10 +207,16 @@ export function useSystemAudit() {
       exportRef.current = null;
       setExportScope(null);
       setDownloaded(true);
-    } catch {
+      toast.success("CSV completo de auditoría preparado.", {
+        description:
+          "Filtros confirmados; los eventos pueden haber cambiado desde la consulta de la tabla.",
+      });
+    } catch (error) {
       if (alive.current)
         setExportError(
-          "No se pudo descargar el CSV. Conservamos los filtros de esta exportación para que puedas reintentar.",
+          isAxiosError(error) && error.response?.status === 409
+            ? "La consulta ya supera el límite de exportación. Cierra esta ventana, actualiza o acota los filtros. No se descargó un archivo parcial."
+            : "No se pudo descargar el CSV. Conservamos los filtros de esta exportación para que puedas reintentar.",
         );
     } finally {
       link?.remove();

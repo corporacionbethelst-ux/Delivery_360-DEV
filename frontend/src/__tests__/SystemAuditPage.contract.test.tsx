@@ -51,7 +51,8 @@ const result = { items: [row], total: 1, limit: 50, offset: 0 },
     period_days: 7,
     period_start: "2026-11-02T12:00:00Z",
     by_action: { UPDATE: 3 },
-    by_success: { True: 0, False: 3 },
+    by_success: { True: 1, False: 2 },
+    by_status: { SUCCESS: 0, WARNING: 1, FAILURE: 2 },
   };
 function deferred<T>() {
   let resolve!: (value: T) => void, reject!: (error: Error) => void;
@@ -394,9 +395,52 @@ it("export requires confirmation with full-query scope and can be cancelled", as
   expect(dialog).toHaveTextContent("otras páginas");
   expect(dialog).toHaveTextContent("supera el límite");
   expect(service.exportCsv).not.toHaveBeenCalled();
+  expect(
+    within(dialog).getByRole("button", { name: "Descargar CSV" }),
+  ).toBeDisabled();
   fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(service.exportCsv).not.toHaveBeenCalled();
+});
+
+it("shows classified warnings separately from successful events", async () => {
+  render(<Page />);
+  await loaded();
+  const region = screen.getByRole("region", {
+    name: "Resumen global de auditoría",
+  });
+  expect(region).toHaveTextContent("Eventos correctos");
+  expect(region).toHaveTextContent("Advertencias");
+  expect(region).toHaveTextContent("Fallos");
+  expect(region).not.toHaveTextContent("Por confirmar");
+});
+
+it("keeps legacy summaries visible without inventing classified results", async () => {
+  service.getSummary.mockResolvedValue({ ...summary, by_status: undefined });
+  render(<Page />);
+  await loaded();
+  expect(
+    await screen.findByText(/La API consultada no informa la clasificación/),
+  ).toBeInTheDocument();
+  expect(screen.getAllByText("Por confirmar")).toHaveLength(3);
+});
+
+it("retains the export modal on overflow after an earlier smaller snapshot", async () => {
+  service.exportCsv.mockRejectedValueOnce({
+    isAxiosError: true,
+    response: { status: 409 },
+  });
+  render(<Page />);
+  await loaded();
+  const dialog = await exportDialog();
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Descargar CSV" }),
+  );
+  await within(dialog).findByText(/La consulta ya supera el límite/);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(service.exportCsv).toHaveBeenCalledTimes(1);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 });
 it("export uses the captured filters, locks duplicate requests and closing, and releases its Blob on unmount", async () => {
   const pending = deferred<string>();

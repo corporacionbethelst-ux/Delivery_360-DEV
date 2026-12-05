@@ -29,6 +29,7 @@ def main():
         "detail": "valid",
         "csv_failure": False,
         "csv_invalid": False,
+        "csv_overflow": False,
         "role": "GERENTE",
     }
     actor_id = "123e4567-e89b-42d3-a456-000000000830"
@@ -132,13 +133,21 @@ def main():
                             "period_days": 7,
                             "total": 54,
                             "by_action": {"UPDATE": 53, "FUTURE": 1},
-                            "by_success": {"True": 0, "False": 54},
+                            "by_success": {"True": 1, "False": 53},
+                            "by_status": {"SUCCESS": 0, "WARNING": 1, "FAILURE": 53},
                         }
                     ),
                     headers=headers,
                 )
             elif path == "/api/v1/audit/export":
                 exports.append(query)
+                if state["csv_overflow"]:
+                    route.fulfill(
+                        status=409,
+                        json={"detail": "Acota los filtros"},
+                        headers=headers,
+                    )
+                    return
                 buffer = io.StringIO()
                 writer = csv.DictWriter(buffer, fieldnames=header.split(","))
                 writer.writeheader()
@@ -227,7 +236,7 @@ def main():
         expect(global_summary.get_by_text("0", exact=True)).to_be_visible()
         expect(global_summary).to_contain_text("independiente")
         passed(
-            "confirmed 50-record page and independent seven-day summary preserve a real zero success count"
+            "confirmed 50-record page and independent seven-day summary preserve a real zero classified-success count"
         )
         expect(table.get_by_text(f"Usuario {actor_id}", exact=True)).to_be_visible()
         expect(table.get_by_text("SYSTEM", exact=True)).to_have_count(0)
@@ -305,6 +314,20 @@ def main():
         passed(
             "real total controls pagination and CSV confirmation explains cross-page scope without silently downloading"
         )
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            global_summary.scroll_into_view_if_needed()
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+            expect(global_summary).to_contain_text("Eventos correctos")
+            expect(global_summary).to_contain_text("Advertencias")
+            expect(global_summary).to_contain_text("Fallos")
+            page.screenshot(
+                path=str(out / f"classified-summary-{width}.png"), animations="disabled"
+            )
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        passed(
+            "classified result cards fit320390 and preserve real zero separate from warnings"
+        )
         before = page.get_by_text("Consulta confirmada:", exact=False).inner_text()
         state["failure"] = True
         page.get_by_role("button", name="Actualizar auditoría", exact=True).click()
@@ -358,8 +381,16 @@ def main():
         passed(
             "wrong detail identity is rejected and an exact retry reveals source and original before/after values"
         )
-        page.set_viewport_size({"width": 390, "height": 844})
-        assert detail.bounding_box()["width"] <= 390
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            page.wait_for_function(
+                "Array.from(document.querySelectorAll('[role=dialog]')).some(e=>{const r=e.getBoundingClientRect();return r.width<=innerWidth-16&&r.left>=8&&r.right<=innerWidth-8;})"
+            )
+            assert detail.bounding_box()["width"] <= width - 16
+            page.screenshot(
+                path=str(out / f"event-detail-mobile-{width}.png"),
+                animations="disabled",
+            )
         page.screenshot(
             path=str(out / "event-detail-mobile.png"), animations="disabled"
         )
@@ -385,6 +416,25 @@ def main():
             "No se pudo descargar"
         )
         state["csv_invalid"] = False
+        state["csv_overflow"] = True
+        export_dialog.get_by_role("button", name="Descargar CSV", exact=True).click()
+        expect(export_dialog.get_by_role("alert")).to_contain_text(
+            "La consulta ya supera el límite"
+        )
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            button = export_dialog.get_by_role("button", name="Cancelar", exact=True)
+            button.scroll_into_view_if_needed()
+            assert button.evaluate(
+                "e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.x>=0&&r.right<=innerWidth+1&&(t===e||e.contains(t));}"
+            )
+            page.screenshot(
+                path=str(out / f"export-overflow-{width}.png"), animations="disabled"
+            )
+        state["csv_overflow"] = False
+        passed(
+            "server409 keeps complete-export error in centered modal with reachable cancel320390 and no partial download"
+        )
         page.screenshot(path=str(out / "export-mobile.png"), animations="disabled")
         with page.expect_download() as download_info:
             export_dialog.get_by_role(

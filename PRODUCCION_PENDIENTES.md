@@ -1,4 +1,18 @@
-<!-- Entrega148: catálogo del Operador conectado a páginas verificadas del servidor. -->
+<!-- Entrega157: auditoría con cortes coherentes, CSV completo y clasificación visible. -->
+
+## Avance de la entrega 157
+
+La auditoría administrativa obtiene total y filas de un corte SQL y estabiliza
+los empates; el resumen separa correctos, advertencias y fallos. Corrige instantes
+con zona y búsqueda literal, y rechaza CSV parciales si el conjunto excede el
+límite. La interfaz conserva filtros y conflictos en modal, ofrece confirmación
+inferior derecha y mantiene márgenes en móvil. Añade aceptación de navegador
+contra API real y protección del historial de auditoría. Ver ENTREGA_157.md.
+
+Las entregas154–156 fijaron runtime e inventarios y añadieron ensayos exploratorios
+de lecturas y sesiones por rol. No sustituyen capacidad representativa, aceptación
+operativa/administrativa, proveedores reales o infraestructura. El plan semanal
+mantiene esos cierres condicionados a evidencia.
 
 ## Avance de la entrega 148
 
@@ -33,7 +47,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 148. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 157. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
