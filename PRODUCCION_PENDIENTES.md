@@ -1,4 +1,13 @@
-<!-- Entrega158: fechas que desbordan UTC rechazadas antes de SQL o CSV. -->
+<!-- Entrega159: filtros financieros compatibles normalizados a UTC. -->
+
+## Avance de la entrega 159
+
+Las consultas financieras compatibles convierten las fechas con zona a UTC en
+lugar de eliminar el desplazamiento. Conservan fechas civiles y sin zona según
+sus contratos anteriores y rechazan desbordamientos con HTTP400. Pruebas de
+transacciones y ganancias del propietario con filas persistidas comprueban
+instantes equivalentes sin escrituras. No migra importes de compatibilidad ni
+altera libros, BCV o pagos. Ver ENTREGA_159.md.
 
 ## Avance de la entrega 158
 
