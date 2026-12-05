@@ -249,7 +249,7 @@ class ReleaseTests(unittest.TestCase):
             Loader=yaml.BaseLoader,
         )
         jobs = workflow["jobs"]
-        for name in ("backend-security", "backend-container"):
+        for name in ("backend-security", "backend-container", "backend-arm64-runtime"):
             self.assertEqual(
                 jobs[name]["strategy"]["matrix"]["providers"], ["false", "true"]
             )
@@ -262,6 +262,7 @@ class ReleaseTests(unittest.TestCase):
                 "frontend-security",
                 "backend-security",
                 "backend-container",
+                "backend-arm64-runtime",
                 "release-contract",
                 "frontend-container",
                 "local-functional-test",
@@ -288,15 +289,28 @@ class ReleaseTests(unittest.TestCase):
         )
         steps = workflow["jobs"]["release-contract"]["steps"]
         initial = next(s for s in steps if s.get("id") == "download_release_examples")
-        retry = next(s for s in steps if s.get("name") == "Retry the same reviewed plan artifact download once")
-        wait = next(s for s in steps if s.get("name") == "Allow the finalized artifact index to become visible")
-        comparison = next(s for s in steps if s.get("name") == "Verify artifact round-trip bytes")
+        retry = next(
+            s
+            for s in steps
+            if s.get("name") == "Retry the same reviewed plan artifact download once"
+        )
+        wait = next(
+            s
+            for s in steps
+            if s.get("name") == "Allow the finalized artifact index to become visible"
+        )
+        comparison = next(
+            s for s in steps if s.get("name") == "Verify artifact round-trip bytes"
+        )
         self.assertEqual(initial["continue-on-error"], "true")
         self.assertNotIn("continue-on-error", retry)
         self.assertEqual(retry["uses"], initial["uses"])
         self.assertEqual(retry["with"], initial["with"])
         self.assertEqual(retry["if"], wait["if"])
-        self.assertEqual(retry["if"], "${{ !cancelled() && steps.download_release_examples.outcome == 'failure' }}")
+        self.assertEqual(
+            retry["if"],
+            "${{ !cancelled() && steps.download_release_examples.outcome == 'failure' }}",
+        )
         self.assertEqual(wait["run"], "sleep 2")
         self.assertNotIn("if", comparison)
         self.assertNotIn("continue-on-error", comparison)

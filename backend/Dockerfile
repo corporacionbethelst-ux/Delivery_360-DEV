@@ -5,16 +5,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 RUN apt-get update && apt-get install -y --no-install-recommends gcc \
     && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt requirements-notifications.txt ./
+COPY locks/ ./locks/
+COPY runtime_lock.py ./runtime_lock.py
 ARG NOTIFICATION_PROVIDERS=false
 RUN python -m venv /opt/venv
 RUN --mount=type=secret,id=proxy_ca \
     if [ -f /run/secrets/proxy_ca ]; then export PIP_CERT=/run/secrets/proxy_ca; fi; \
     case "$NOTIFICATION_PROVIDERS" in \
-      false) /opt/venv/bin/pip install --no-cache-dir -r requirements.txt ;; \
-      true) /opt/venv/bin/pip install --no-cache-dir -r requirements.txt -r requirements-notifications.txt ;; \
+      false) profile=base ;; \
+      true) profile=providers ;; \
       *) echo 'NOTIFICATION_PROVIDERS must be true or false' >&2; exit 1 ;; \
     esac \
-    && /opt/venv/bin/pip check
+    && /opt/venv/bin/python runtime_lock.py \
+    && /opt/venv/bin/pip install --no-cache-dir --require-hashes -r "locks/$profile.txt" \
+    && /opt/venv/bin/pip check \
+    && /opt/venv/bin/python runtime_lock.py --installed --profile "$profile" > /app/runtime-inventory.json
 COPY . .
 
 FROM python:3.11-slim AS production
