@@ -1,4 +1,11 @@
-<!-- Entrega157: auditoría con cortes coherentes, CSV completo y clasificación visible. -->
+<!-- Entrega158: fechas que desbordan UTC rechazadas antes de SQL o CSV. -->
+
+## Avance de la entrega 158
+
+Los filtros de auditoría rechazan con HTTP400 las fechas cuyo desplazamiento
+horario desborda el rango UTC. Conservan los límites válidos y rechazan antes
+de ejecutar SQL o generar CSV. Ver ENTREGA_158.md. La aceptación operativa,
+capacidad representativa e infraestructura continúan pendientes.
 
 ## Avance de la entrega 157
 

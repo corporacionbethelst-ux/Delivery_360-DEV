@@ -51,7 +51,7 @@ def _parse_datetime(value: str, field_name: str, end_of_day: bool = False) -> da
                 microsecond=999999 if end_of_day else 0,
             )
         return parsed
-    except ValueError:
+    except (ValueError, OverflowError):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=f"{field_name} inválida"
         )
