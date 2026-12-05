@@ -73,6 +73,16 @@ def main():
         me = context.request.get(api + "/auth/me", headers=headers, max_redirects=0)
         assert me.status == 200 and me.json()["role"] == "GERENTE"
         before = protected()
+        context.add_cookies(
+            [
+                {
+                    "name": "auth-token",
+                    "value": tokens["access_token"],
+                    "url": base,
+                    "sameSite": "Lax",
+                }
+            ]
+        )
         context.add_init_script(
             "localStorage.setItem('app_version','1.2.1');localStorage.setItem('access_token',"
             + json.dumps(tokens["access_token"])
@@ -103,9 +113,29 @@ def main():
         context.route("**/*", gate)
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(base + "/manager/admin/audit", wait_until="domcontentloaded")
         summary = page.get_by_role("region", name="Resumen global de auditoría")
-        expect(summary.get_by_text("Eventos correctos", exact=True)).to_be_visible()
+        try:
+            page.goto(base + "/manager/admin/audit", wait_until="domcontentloaded")
+            assert urlparse(page.url).path == "/manager/admin/audit"
+            expect(summary.get_by_text("Eventos correctos", exact=True)).to_be_visible()
+        except Exception:
+            page.screenshot(
+                path=str(args.artifacts_dir / "navigation-failure.png"),
+                animations="disabled",
+            )
+            local_test.write_private(
+                args.artifacts_dir / "navigation-failure.json",
+                json.dumps(
+                    {
+                        "path": urlparse(page.url).path,
+                        "blocked_requests": blocked,
+                        "page_errors": errors,
+                    },
+                    indent=2,
+                )
+                + "\n",
+            )
+            raise
         expect(summary.get_by_text("Advertencias", exact=True)).to_be_visible()
         expect(summary.get_by_text("Fallos", exact=True)).to_be_visible()
         expect(summary.get_by_text("Por confirmar", exact=True)).to_have_count(0)

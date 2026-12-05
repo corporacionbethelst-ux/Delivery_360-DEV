@@ -53,7 +53,8 @@ la geometría real después de cambiar el viewport, sin sustituirla por una paus
 
 Se agregan pruebas SQLite y PostgreSQL de empates, offsets, instantes equivalentes,
 búsqueda literal, clasificación coherente y exportación completa. El ensayo de
-navegador del laboratorio consulta la API real como Gerente, compara el CSV con
+navegador del laboratorio usa tokens y cookie de navegación del login real como
+Gerente, confirma su rol, compara el CSV con
 el catálogo y conserva27 tablas, incluido el historial de auditoría. No crea
 eventos de prueba ni modifica datos operativos. El login puede actualizar
 metadatos de autenticación. Se conserva el recorrido anterior de órdenes y los
