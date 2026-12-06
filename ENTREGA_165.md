@@ -20,6 +20,12 @@ controladas, incluidos errores antes y después de la pausa y la cancelación
 del llamador. El CI ejecuta esos contratos y los 22 casos PostgreSQL como
 control previo, además de conservarlos en la suite completa.
 
+El ensayo de navegador de entrega con OTP espera que el interceptor haya
+registrado la petición retenida antes de comprobar el envío único. Conserva
+sus diez comprobaciones: el botón desactivado por sí solo no demuestra que
+el navegador ya haya procesado la petición. No añade esperas fijas ni modifica
+la interfaz de la aplicación.
+
 No cambia código de aplicación, interfaz, permisos de negocio, rutas, OpenAPI,
 importes, esquema de base de datos, paquetes o referencias de acciones del CI.
 Las demás pruebas concurrentes conservan sus mecanismos anteriores: esta entrega

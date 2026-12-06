@@ -40,6 +40,7 @@ def main():
    elif 'notifications' in path:reply(dict(items=[],unread_count=0))
    else:reply([])
   ctx.route('**/*',route_request);page=ctx.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:(errors.append('Native dialog'),d.dismiss()))
+  page.expose_function('__otpPendingWriteCount',lambda:len(held))
   def load():
    page.goto(base+'/rider/my-orders/'+ORDER,wait_until='domcontentloaded');expect(page.get_by_role('button',name='Entregado',exact=True)).to_be_enabled()
   def open_dialog():
@@ -55,7 +56,9 @@ def main():
    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1');assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth+1');dialog.evaluate('el=>el.scrollTop=0');page.screenshot(path=str(a.artifacts_dir/f'confirmation-{width}.png'),animations='disabled')
   passed('centered confirmation, code field and all controls remain operable at320/390px')
   dialog.get_by_label('Código OTP de entrega (si corresponde)').fill('000123');page.keyboard.press('Escape');expect(dialog).to_have_count(0);dialog=open_dialog();expect(dialog.get_by_label('Código OTP de entrega (si corresponde)')).to_have_value('');assert not writes;passed('cancellation discards the code and reopening does not dispatch a mutation')
-  state['mode']='pending';dialog.get_by_role('button',name='Confirmar entrega',exact=True).evaluate('el=>{el.click();el.click()}');expect(dialog.get_by_role('button',name='Confirmando…',exact=True)).to_be_disabled();assert len(writes)==1 and not writes[-1]['has_code'];expect(dialog.get_by_role('button',name='Volver sin confirmar',exact=True)).to_be_disabled();page.keyboard.press('Escape');expect(dialog).to_be_visible();page.screenshot(path=str(a.artifacts_dir/'pending-390.png'),animations='disabled')
+  state['mode']='pending';dialog.get_by_role('button',name='Confirmar entrega',exact=True).evaluate('el=>{el.click();el.click()}');expect(dialog.get_by_role('button',name='Confirmando…',exact=True)).to_be_disabled()
+  page.wait_for_function('async()=>await window.__otpPendingWriteCount()>0')
+  assert len(writes)==1 and not writes[-1]['has_code'];expect(dialog.get_by_role('button',name='Volver sin confirmar',exact=True)).to_be_disabled();page.keyboard.press('Escape');expect(dialog).to_be_visible();page.screenshot(path=str(a.artifacts_dir/'pending-390.png'),animations='disabled')
   state['status']='COMPLETADA';held.pop().fulfill(status=200,json=dict(id=DELIVERY,order_id=ORDER,status='COMPLETADA'));expect(page.get_by_text('Orden: ENTREGADO',exact=True)).to_be_visible();passed('double click sends one delivery-bound request; a no-OTP closure is confirmed through a fresh read')
   state.update(status='EN_ROUTE',mode='reject');load();dialog=open_dialog();dialog.get_by_label('Código OTP de entrega (si corresponde)').fill('999999');dialog.get_by_role('button',name='Confirmar entrega',exact=True).click();expect(dialog.get_by_role('alert')).to_contain_text('No se pudo confirmar');expect(dialog).not_to_contain_text('private database');expect(dialog.get_by_label('Código OTP de entrega (si corresponde)')).to_have_value('');n=len(writes);page.screenshot(path=str(a.artifacts_dir/'error-390.png'),animations='disabled');dialog.get_by_role('button',name='Consultar estado actual',exact=True).click();expect(page.get_by_role('button',name='Entregado',exact=True)).to_be_enabled();assert len(writes)==n;passed('rejected code stays in a sanitized central modal and requires a read instead of an automatic replay')
   state['mode']='ok';dialog=open_dialog()

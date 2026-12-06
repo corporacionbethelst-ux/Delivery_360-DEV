@@ -6,7 +6,8 @@ Cancelación, cierre y asignación prueban revocaciones durante la operación me
 HTTP ASGI nativo y sesiones PostgreSQL independientes. Un mecanismo compartido
 controla la pausa, los errores y la cancelación sin dejar tareas pendientes al
 cerrar la prueba. Conserva los 22 casos y añade diez contratos del mecanismo;
-el CI los verifica antes de la suite completa. Sin cambios de aplicación,
+el CI los verifica antes de la suite completa. El ensayo OTP sincroniza su
+comprobación de envío único con la petición retenida. Sin cambios de aplicación,
 interfaz, datos, permisos o paquetes. Ver ENTREGA_165.md.
 
 <!-- Entrega164: autorización de escrituras GPS y disponibilidad. -->
