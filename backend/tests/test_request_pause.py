@@ -10,6 +10,14 @@ from starlette.responses import Response as ASGIResponse
 from tests.request_pause import RequestPause
 
 
+@pytest.fixture
+async def deadline(monkeypatch):
+    # Keep a safety bound, but trigger expiration only at the phase under test.
+    scope = asyncio.timeout(30)
+    monkeypatch.setattr("tests.request_pause.timeout_scope", lambda _: scope)
+    return scope
+
+
 @pytest.mark.asyncio
 async def test_real_asgi_request_waits_for_competing_policy_change():
     pause = RequestPause()
@@ -96,14 +104,15 @@ async def test_body_failure_cancels_and_drains_request_before_teardown():
 
 
 @pytest.mark.asyncio
-async def test_missing_checkpoint_times_out_and_drains_request():
-    pause = RequestPause(timeout=0.01)
+async def test_missing_checkpoint_times_out_and_drains_request(deadline):
+    pause = RequestPause()
     stopped = asyncio.Event()
     requests = []
 
     async def operation():
         requests.append(asyncio.current_task())
         try:
+            deadline.reschedule(asyncio.get_running_loop().time())
             await asyncio.Event().wait()
         finally:
             stopped.set()
@@ -115,13 +124,14 @@ async def test_missing_checkpoint_times_out_and_drains_request():
 
 
 @pytest.mark.asyncio
-async def test_response_timeout_cancels_and_drains_request():
-    pause = RequestPause(timeout=0.01)
+async def test_response_timeout_cancels_and_drains_request(deadline):
+    pause = RequestPause()
     stopped = asyncio.Event()
 
     async def operation():
         try:
             await pause.pause()
+            deadline.reschedule(asyncio.get_running_loop().time())
             await asyncio.Event().wait()
         finally:
             stopped.set()
@@ -133,8 +143,8 @@ async def test_response_timeout_cancels_and_drains_request():
 
 
 @pytest.mark.asyncio
-async def test_competing_transaction_deadline_also_drains_request():
-    pause = RequestPause(timeout=0.01)
+async def test_competing_transaction_deadline_also_drains_request(deadline):
+    pause = RequestPause()
     stopped = asyncio.Event()
 
     async def operation():
@@ -145,6 +155,7 @@ async def test_competing_transaction_deadline_also_drains_request():
 
     with pytest.raises(TimeoutError):
         async with pause.request(operation()) as pending:
+            deadline.reschedule(asyncio.get_running_loop().time())
             await asyncio.Event().wait()
     assert stopped.is_set() and pending.cancelled()
 

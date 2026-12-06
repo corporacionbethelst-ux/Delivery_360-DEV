@@ -5,6 +5,7 @@ The request is always released or cancelled and drained before fixtures close.
 """
 
 import asyncio
+from asyncio import timeout as timeout_scope
 from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
 from typing import Any
@@ -30,7 +31,7 @@ class RequestPause:
         entered = asyncio.create_task(self._entered.wait())
         try:
             # One deadline covers entry, the competing transaction and response.
-            async with asyncio.timeout(self.timeout):
+            async with timeout_scope(self.timeout):
                 await asyncio.wait(
                     (pending, entered), return_when=asyncio.FIRST_COMPLETED
                 )
