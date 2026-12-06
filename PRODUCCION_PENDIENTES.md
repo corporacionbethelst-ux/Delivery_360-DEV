@@ -1,4 +1,12 @@
-<!-- Entrega159: filtros financieros compatibles normalizados a UTC. -->
+<!-- Entrega160: caché de construcción aislada por componente, sin omitir controles. -->
+
+## Avance de la entrega 160
+
+La publicación de imágenes reutiliza etapas de dependencias mediante cachés
+separadas de BuildKit para backend y frontend. Conserva imágenes base actuales,
+reconstruye la etapa final del backend y mantiene gates, plataformas, digests,
+pruebas e inventarios. El beneficio queda por medir con caché poblada; no es
+capacidad comercial certificada. Ver ENTREGA_160.md.
 
 ## Avance de la entrega 159
 
