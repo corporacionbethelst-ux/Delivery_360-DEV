@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, load_only, raiseload
 
 from app.core.config import settings
-from app.core.serialization import optional_enum_value
+from app.core.serialization import optional_enum_value, utc_isoformat
 from app.core.database import get_db, AsyncSessionLocal
 from app.core.websocket import manager
 from app.api.v1.auth import get_current_user
@@ -158,7 +158,7 @@ async def update_location(
                     "lng": payload.lng,
                     "speedKmh": speed_kmh,
                     "headingDegrees": heading,
-                    "timestamp": location.recorded_at.isoformat(),
+                    "timestamp": utc_isoformat(location.recorded_at),
                 },
             },
             topic=f"rider:{rider_id}",
@@ -170,7 +170,7 @@ async def update_location(
                     "riderId": str(rider_id),
                     "lat": payload.lat,
                     "lng": payload.lng,
-                    "timestamp": location.recorded_at.isoformat(),
+                    "timestamp": utc_isoformat(location.recorded_at),
                 },
             },
             topic="dashboard",
@@ -178,7 +178,7 @@ async def update_location(
     except Exception as exc:  # WS nunca debe tumbar la ingesta
         logger.debug("Broadcast WS local degradado: %s", exc)
 
-    return {"status": "ok", "recorded_at": location.recorded_at.isoformat()}
+    return {"status": "ok", "recorded_at": utc_isoformat(location.recorded_at)}
 
 
 @router.get("/live/{order_id}")
@@ -264,7 +264,7 @@ async def get_live_tracking(
         "position": {
             "lat": rider.last_lat,
             "lng": rider.last_lng,
-            "recorded_at": rider.last_location_at,
+            "recorded_at": utc_isoformat(rider.last_location_at),
         },
         "destination": destination,
         "distance_km": distance_km,
@@ -407,7 +407,7 @@ async def get_rider_history(
                 "lng": row.longitude,
                 "speedKmh": row.speed_kmh,
                 "headingDegrees": row.heading_degrees,
-                "recordedAt": row.recorded_at.isoformat(),
+                "recordedAt": utc_isoformat(row.recorded_at),
             }
             for row in reversed(rows)
         ],
