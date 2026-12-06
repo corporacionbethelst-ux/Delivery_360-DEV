@@ -45,7 +45,11 @@ from app.schemas.rider_location import (
     BatteryLevel,
 )
 from app.core.database import get_db
-from app.core.operation_permissions import ensure_operation_role
+from app.core.operation_permissions import (
+    ensure_operation_role,
+    ensure_rider_reporting_role,
+    ensure_rider_reporting_access,
+)
 from app.core.config import settings
 from app.models.rider import Rider, RiderStatus, VehicleType
 from app.models.user import User, UserRole
@@ -1300,6 +1304,7 @@ async def update_heartbeat(
     Actualiza ubicación GPS, marca al rider como ONLINE y guarda metadatos del dispositivo.
     Usa PostGIS para guardar la geometría espacial.
     """
+    ensure_rider_reporting_role(current_user)
     result = await db.execute(
         select(Rider)
         .options(
@@ -1318,7 +1323,7 @@ async def update_heartbeat(
     if not rider:
         raise HTTPException(status_code=404, detail="Repartidor no encontrado")
 
-    await _ensure_rider_self_scope(db, current_user, rider)
+    ensure_rider_reporting_access(current_user, rider)
     await _ensure_rider_can_go_online(db, rider, allow_busy=True)
 
     rider.last_lat = body.lat
@@ -1348,13 +1353,14 @@ async def update_location(
     [REPARTIDOR] Versión simplificada de actualización de ubicación (legacy).
     También actualiza la columna geoespacial.
     """
+    ensure_rider_reporting_role(current_user)
     result = await db.execute(
         select(Rider).where(Rider.id == _parse_uuid(rider_id, "rider_id"))
     )
     rider = result.unique().scalar_one_or_none()
     if not rider:
         raise HTTPException(status_code=404, detail="Repartidor no encontrado")
-    await _ensure_rider_self_scope(db, current_user, rider)
+    ensure_rider_reporting_access(current_user, rider)
 
     rider.last_lat = body.lat
     rider.last_lng = body.lng
@@ -1376,6 +1382,7 @@ async def toggle_online(
     """
     [REPARTIDOR] Cambia manualmente el estado de conexión (Online/Offline).
     """
+    ensure_rider_reporting_role(current_user)
     result = await db.execute(
         select(Rider)
         .options(
@@ -1392,7 +1399,7 @@ async def toggle_online(
     rider = result.unique().scalar_one_or_none()
     if not rider:
         raise HTTPException(status_code=404, detail="Repartidor no encontrado")
-    await _ensure_rider_self_scope(db, current_user, rider)
+    ensure_rider_reporting_access(current_user, rider)
     if online:
         await _ensure_rider_can_go_online(db, rider)
     rider.is_online = online
