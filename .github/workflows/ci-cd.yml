@@ -125,8 +125,22 @@ jobs:
           SECRET_KEY: ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
           ENVIRONMENT: testing
 
+      - name: Verify native concurrent policy checkpoints
+        id: policy-checkpoint-preflight
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' }}
+        run: |
+          cd backend
+          pytest tests/test_request_pause.py tests/test_order_cancellation_postgresql.py tests/test_delivery_financial_postgresql.py tests/test_assignment_eligibility_postgresql.py -q -k 'request_pause or test_actor_is_rechecked_after_locks_before_cancellation or test_account_and_ownership_are_rechecked_after_the_initial_handler_read or test_assignment_rechecks_live_policy_after_resource_wait'
+        env:
+          DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+          REDIS_URL: redis://localhost:6379/0
+          TEST_NOTIFICATION_REDIS_URL: redis://localhost:6379/15
+          SECRET_KEY: ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+          ENVIRONMENT: testing
+
       - name: Run tests
-        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' }}
         run: |
           cd backend
           pytest tests/ -v --cov=app --cov-report=xml --cov-report=html

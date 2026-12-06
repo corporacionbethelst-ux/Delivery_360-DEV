@@ -1,11 +1,11 @@
 """Cancellation contracts on real PostgreSQL, with HTTP and independent sessions."""
 
 import asyncio
-from concurrent.futures import Future
 from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import MetaData, select, update, func, text, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,6 +29,7 @@ from app.models.route import Route, RouteStatus, RoutePoint
 from app.models.user import User, UserRole
 from app.services import order_cancellation as cancellation
 from app.services.tracking_access import resolve_tracking_channel
+from tests.request_pause import RequestPause
 
 REASON = "Cliente solicita cancelar su pedido"
 
@@ -449,19 +450,18 @@ async def test_actor_is_rechecked_after_locks_before_cancellation(
     cancel_db, monkeypatch, change, code
 ):
     client, sessions, ids = cancel_db
-    entered, release = Future(), Future()
+    pause = RequestPause()
     original = cancellation._enum_ready
 
     async def paused(db):
-        entered.set_result(None)
-        await asyncio.wrap_future(release)
+        await pause.pause()
         await original(db)
 
     monkeypatch.setattr(cancellation, "_enum_ready", paused)
-    async with asyncio.timeout(15):
-        pending = asyncio.create_task(asyncio.to_thread(cancel_request, client, ids))
-        try:
-            await asyncio.wait_for(asyncio.wrap_future(entered), 5)
+    async with AsyncClient(
+        transport=ASGITransport(app=client.app), base_url=str(client.base_url)
+    ) as live:
+        async with pause.request(cancel_request(live, ids)) as pending:
             async with sessions() as db:
                 values = {
                     "role": {"role": UserRole.CLIENTE},
@@ -472,9 +472,7 @@ async def test_actor_is_rechecked_after_locks_before_cancellation(
                     update(User).where(User.id == ids["staff"]).values(**values)
                 )
                 await db.commit()
-        finally:
-            release.set_result(None)
-        response = await asyncio.wait_for(pending, 10)
+        response = pending.result()
     assert response.status_code == code, response.text
     result = await snapshot(sessions, ids)
     assert result[0] == OrderStatus.EN_RUTA
