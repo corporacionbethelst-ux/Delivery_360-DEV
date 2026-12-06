@@ -838,6 +838,10 @@ jobs:
           push: true
           tags: ${{ steps.image.outputs.image }}
           platforms: linux/amd64,linux/arm64
+          pull: true
+          no-cache-filters: production
+          cache-from: type=gha,version=2,scope=delivery360-backend-runtime-v1
+          cache-to: type=gha,version=2,scope=delivery360-backend-runtime-v1,mode=max,ignore-error=true
   build-frontend:
     needs: release-readiness
     if: github.event_name == 'push'
@@ -876,6 +880,9 @@ jobs:
           push: true
           tags: ${{ steps.image.outputs.image }}
           platforms: linux/amd64,linux/arm64
+          pull: true
+          cache-from: type=gha,version=2,scope=delivery360-frontend-runtime-v1
+          cache-to: type=gha,version=2,scope=delivery360-frontend-runtime-v1,mode=max,ignore-error=true
           build-args: |
             NEXT_PUBLIC_API_URL=/api/v1
 
