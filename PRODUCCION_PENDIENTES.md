@@ -1,3 +1,15 @@
+<!-- Entrega165: coordinación nativa de pruebas concurrentes de políticas. -->
+
+## Avance de la entrega 165
+
+Cancelación, cierre y asignación prueban revocaciones durante la operación mediante
+HTTP ASGI nativo y sesiones PostgreSQL independientes. Un mecanismo compartido
+controla la pausa, los errores y la cancelación sin dejar tareas pendientes al
+cerrar la prueba. Conserva los 22 casos y añade diez contratos del mecanismo;
+el CI los verifica antes de la suite completa. El ensayo OTP sincroniza su
+comprobación de envío único con la petición retenida. Sin cambios de aplicación,
+interfaz, datos, permisos o paquetes. Ver ENTREGA_165.md.
+
 <!-- Entrega164: autorización de escrituras GPS y disponibilidad. -->
 
 ## Avance de la entrega 164
@@ -109,7 +121,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 164. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 165. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.

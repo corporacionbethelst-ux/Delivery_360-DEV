@@ -5,7 +5,6 @@ from tests.orm_contract import declared_usd_contract
 import asyncio
 import os
 import json
-from concurrent.futures import Future
 from pathlib import Path
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -14,10 +13,12 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, update, delete, text, MetaData
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.pool import NullPool
+from tests.request_pause import RequestPause
 from app.main import app
 from app.core.database import Base, get_db
 from app.core.rate_limiter import RateLimiter
@@ -575,24 +576,22 @@ async def test_account_and_ownership_are_rechecked_after_the_initial_handler_rea
     from app.services.delivery_ledger import lock_delivery_transition
 
     client, sessions, ids = payment_db
-    entered, release = Future(), Future()
+    pause = RequestPause()
 
     async def paused(*args, **kwargs):
-        if not entered.done():
-            entered.set_result(None)
-        await asyncio.wrap_future(release)
+        await pause.pause()
         return await lock_delivery_transition(*args, **kwargs)
 
     monkeypatch.setattr(
         "app.services.delivery_service.lock_delivery_transition", paused
     )
     monkeypatch.setattr("app.api.v1.deliveries.lock_delivery_transition", paused)
-    async with asyncio.timeout(15):
-        pending = asyncio.create_task(
-            asyncio.to_thread(request, client, ids, operation, actor="owner")
-        )
-        try:
-            await asyncio.wait_for(asyncio.wrap_future(entered), 5)
+    async with AsyncClient(
+        transport=ASGITransport(app=client.app), base_url=str(client.base_url)
+    ) as live:
+        async with pause.request(
+            request(live, ids, operation, actor="owner")
+        ) as pending:
             async with sessions() as db:
                 if change == "role":
                     await db.execute(
@@ -631,10 +630,7 @@ async def test_account_and_ownership_are_rechecked_after_the_initial_handler_rea
                     )
                 await db.commit()
             before = await saved(sessions, ids)
-        finally:
-            if not release.done():
-                release.set_result(None)
-        response = await asyncio.wait_for(pending, 10)
+        response = pending.result()
         assert response.status_code == code, response.text
         assert await saved(sessions, ids) == before
 

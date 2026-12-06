@@ -1,12 +1,12 @@
 """Assignments on real PostgreSQL/PostGIS: live policy, atomicity and races."""
 
 import asyncio
-from concurrent.futures import Future
 from pathlib import Path
 from unittest.mock import AsyncMock
 from uuid import uuid4
 import pytest
 from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, update, delete, func, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from tests.test_delivery_financial_postgresql import payment_db  # noqa: F401
@@ -28,6 +28,7 @@ from app.schemas.order import OrderCreate, OrderUpdate
 from app.services.rider_service import RiderService
 from app.services.order_service import OrderService
 from app.services import order_assignment as assignments
+from tests.request_pause import RequestPause
 
 PATHS = ("manual", "auto", "delivery", "create")
 
@@ -295,22 +296,20 @@ async def test_assignment_rechecks_live_policy_after_resource_wait(
     assignment_db, monkeypatch, change, path
 ):
     client, sessions, ids = assignment_db
-    entered, release = Future(), Future()
+    pause = RequestPause()
     original = assignments.assignment_candidate
 
     async def paused(*args, **kwargs):
-        if not entered.done():
-            entered.set_result(None)
-        await asyncio.wrap_future(release)
+        await pause.pause()
         return await original(*args, **kwargs)
 
     # API keeps a direct import, while manual coordinator calls its module global.
     monkeypatch.setattr(assignments, "assignment_candidate", paused)
     monkeypatch.setattr("app.api.v1.orders.assignment_candidate", paused)
-    async with asyncio.timeout(20):
-        pending = asyncio.create_task(asyncio.to_thread(request, client, ids, path))
-        try:
-            await asyncio.wait_for(asyncio.wrap_future(entered), 5)
+    async with AsyncClient(
+        transport=ASGITransport(app=client.app), base_url=str(client.base_url)
+    ) as live:
+        async with pause.request(request(live, ids, path)) as pending:
             async with sessions() as db:
                 if change == "actor_role":
                     await db.execute(
@@ -339,9 +338,7 @@ async def test_assignment_rechecks_live_policy_after_resource_wait(
                         update(RiderDocument).values(status=DocumentStatus.RECHAZADO)
                     )
                 await db.commit()
-        finally:
-            release.set_result(None)
-        response = await pending
+        response = pending.result()
     assert response.status_code == (
         {"actor_role": 403, "actor_epoch": 401}.get(
             change, 404 if path == "auto" else 400
