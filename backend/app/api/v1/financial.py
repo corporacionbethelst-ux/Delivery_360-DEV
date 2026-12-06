@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, case
 from sqlalchemy.orm import selectinload
 from typing import Optional
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from app.core.database import get_db
@@ -661,7 +661,8 @@ def _parse_report_datetime(value: str, field_name: str, end_of_day: bool = False
     try:
         normalized = value.strip().replace("Z", "+00:00")
         parsed = datetime.fromisoformat(normalized)
-        parsed = parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
+        if parsed.tzinfo:
+            parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
         if len(value.strip()) == 10:
             parsed = parsed.replace(
                 hour=23 if end_of_day else 0,
@@ -670,7 +671,7 @@ def _parse_report_datetime(value: str, field_name: str, end_of_day: bool = False
                 microsecond=999999 if end_of_day else 0,
             )
         return parsed
-    except ValueError:
+    except (ValueError, OverflowError):
         raise HTTPException(status_code=400, detail=f"{field_name} inválida")
 
 
@@ -743,8 +744,12 @@ def _parse_datetime_param(value: str, field_name: str):
     try:
         normalized = value.replace("Z", "+00:00")
         parsed = datetime.fromisoformat(normalized)
-        return parsed.replace(tzinfo=None) if parsed.tzinfo else parsed
-    except ValueError:
+        return (
+            parsed.astimezone(timezone.utc).replace(tzinfo=None)
+            if parsed.tzinfo
+            else parsed
+        )
+    except (ValueError, OverflowError):
         raise HTTPException(status_code=400, detail=f"{field_name} inválida")
 
 
