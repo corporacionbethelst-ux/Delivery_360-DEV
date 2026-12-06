@@ -179,8 +179,19 @@ const isValidUuid = (id: string): boolean => {
  * Valida coordenadas geográficas.
  */
 const isValidCoordinates = (lat: number, lng: number): boolean => {
-  return lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
+  return Number.isFinite(lat) && Number.isFinite(lng) &&
+    lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 };
+
+const validTelemetryNumber = (value: unknown, maximum?: number, integer = false): boolean =>
+  value == null || (typeof value === 'number' && Number.isFinite(value) &&
+    value >= 0 && (maximum === undefined || value <= maximum) &&
+    (!integer || Number.isInteger(value)));
+
+const validHeartbeatTelemetry = (telemetry?: Omit<HeartbeatPayload, 'lat' | 'lng'>): boolean =>
+  validTelemetryNumber(telemetry?.accuracy) && validTelemetryNumber(telemetry?.speed) &&
+  validTelemetryNumber(telemetry?.battery_level, 100, true) &&
+  validTelemetryNumber(telemetry?.heading, 360);
 
 // --- Servicio Principal ---
 
@@ -531,8 +542,11 @@ export const riderService = {
     if (!isValidCoordinates(lat, lng)) {
       throw new ServiceError('Coordenadas inválidas', 400);
     }
+    if (!validHeartbeatTelemetry(telemetry)) {
+      throw new ServiceError('Telemetría GPS inválida', 400);
+    }
 
-    const payload: HeartbeatPayload = { lat, lng, ...telemetry };
+    const payload: HeartbeatPayload = { ...telemetry, lat, lng };
 
     try {
       await api.patch(`/riders/${riderId}/heartbeat`, payload);

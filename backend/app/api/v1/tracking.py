@@ -102,8 +102,8 @@ class OptimizeRequest(BaseModel):
 async def update_location(
     payload: LocationUpdate,
     rider_id: uuid.UUID,
-    speed_kmh: Optional[float] = Query(None, ge=0),
-    heading: Optional[float] = Query(None, ge=0, le=360),
+    speed_kmh: Optional[float] = Query(None, ge=0, allow_inf_nan=False),
+    heading: Optional[float] = Query(None, ge=0, le=360, allow_inf_nan=False),
     service: TrackingService = Depends(_get_tracking_service),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
