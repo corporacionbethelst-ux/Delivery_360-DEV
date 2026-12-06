@@ -1,3 +1,13 @@
+<!-- Entrega164: autorización de escrituras GPS y disponibilidad. -->
+
+## Avance de la entrega 164
+
+Cinco escrituras GPS/online comparten la política de propietario o gerencia.
+Los demás roles se rechazan antes de consultar al repartidor y las identidades
+ajenas no pueden modificarlo. Los contratos prueban JWT real y filas persistidas,
+rechazo sin efectos y conservación de las operaciones autorizadas. Rutas,
+OpenAPI, lecturas y operación de pedidos conservan sus contratos. Ver ENTREGA_164.md.
+
 <!-- Entrega163: integridad de las entradas GPS y conservación de precisión. -->
 
 ## Avance de la entrega 163
@@ -99,7 +109,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 163. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 164. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.

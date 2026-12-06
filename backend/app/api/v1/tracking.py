@@ -43,6 +43,10 @@ from sqlalchemy.orm import selectinload, load_only, raiseload
 
 from app.core.config import settings
 from app.core.serialization import optional_enum_value, utc_isoformat
+from app.core.operation_permissions import (
+    ensure_rider_reporting_role,
+    ensure_rider_reporting_access,
+)
 from app.core.database import get_db, AsyncSessionLocal
 from app.core.websocket import manager
 from app.api.v1.auth import get_current_user
@@ -109,6 +113,7 @@ async def update_location(
     db: AsyncSession = Depends(get_db),
 ):
     """Ingesta de posición GPS del repartidor (persiste + broadcast Pub/Sub/WS)."""
+    ensure_rider_reporting_role(current_user)
     result = await db.execute(
         select(Rider)
         .options(
@@ -127,12 +132,7 @@ async def update_location(
     if rider is None:
         raise HTTPException(status_code=404, detail="Repartidor no encontrado")
 
-    # Solo el propio rider, un GERENTE o SUPERADMIN pueden reportar su ubicación
-    role = optional_enum_value(current_user.role) or ""
-    if role not in ("SUPERADMIN", "GERENTE") and rider.user_id != current_user.id:
-        raise HTTPException(
-            status_code=403, detail="No autorizado para actualizar este repartidor"
-        )
+    ensure_rider_reporting_access(current_user, rider)
 
     _check_location_rate(str(rider_id))
 

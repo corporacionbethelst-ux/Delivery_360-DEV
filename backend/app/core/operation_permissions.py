@@ -22,6 +22,29 @@ def ensure_operation_role(user: User, *, write: bool = False) -> None:
         raise HTTPException(status_code=403, detail="Acceso operativo denegado")
 
 
+def ensure_rider_reporting_role(user: User) -> None:
+    """Location and availability reporting belongs to riders and management."""
+    if user.role not in (
+        UserRole.REPARTIDOR,
+        UserRole.GERENTE,
+        UserRole.SUPERADMIN,
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="No autorizado para reportar ubicación o conexión",
+        )
+
+
+def ensure_rider_reporting_access(user: User, rider: Rider) -> None:
+    """A rider reports only its own profile; management retains staff access."""
+    ensure_rider_reporting_role(user)
+    if user.role == UserRole.REPARTIDOR and rider.user_id != user.id:
+        raise HTTPException(
+            status_code=403,
+            detail="No tienes permiso para reportar este repartidor",
+        )
+
+
 async def ensure_rider_resource_access(
     db: AsyncSession, user: User, assigned_rider_id, *, write: bool = False
 ) -> None:
