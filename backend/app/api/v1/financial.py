@@ -106,18 +106,15 @@ async def get_my_earnings_breakdown(
             status_code=404, detail="Perfil de repartidor no encontrado"
         )
 
+    start_date, end_date = _transaction_date_bounds(date_from, date_to)
     stmt = select(Financial).where(Financial.rider_id == rider.id)
 
     if transaction_type:
         stmt = stmt.where(Financial.transaction_type == transaction_type)
-    if date_from:
-        stmt = stmt.where(
-            Financial.created_at >= _parse_datetime_param(date_from, "date_from")
-        )
-    if date_to:
-        stmt = stmt.where(
-            Financial.created_at <= _parse_datetime_param(date_to, "date_to")
-        )
+    if start_date is not None:
+        stmt = stmt.where(Financial.created_at >= start_date)
+    if end_date is not None:
+        stmt = stmt.where(Financial.created_at <= end_date)
 
     stmt = stmt.order_by(Financial.created_at.desc()).offset(offset).limit(limit)
     result = await db.execute(stmt)
@@ -322,6 +319,7 @@ async def get_orders_financial_report(
     end_date = (
         _parse_report_datetime(date_to, "date_to", end_of_day=True) if date_to else None
     )
+    _validate_datetime_range(start_date, end_date)
 
     date_column = func.coalesce(Order.delivered_at, Order.created_at, Order.ordered_at)
     filters = [Order.currency_code == "USD"]
@@ -403,6 +401,7 @@ async def get_financial_reconciliation(
     end_date = (
         _parse_report_datetime(date_to, "date_to", end_of_day=True) if date_to else None
     )
+    _validate_datetime_range(start_date, end_date)
 
     order_date = func.coalesce(
         Order.delivered_at, Order.updated_at, Order.created_at, Order.ordered_at
@@ -576,6 +575,7 @@ async def get_transactions(
     - Admin/Gerente pueden ver todas o filtrar por rider_id.
     """
     rider_filter = await _resolve_transaction_rider_filter(db, current_user, rider_id)
+    start_date, end_date = _transaction_date_bounds(date_from, date_to)
 
     stmt = select(Financial)
 
@@ -588,15 +588,11 @@ async def get_transactions(
     if status:
         stmt = stmt.where(Financial.status == status)
 
-    if date_from:
-        stmt = stmt.where(
-            Financial.created_at >= _parse_datetime_param(date_from, "date_from")
-        )
+    if start_date is not None:
+        stmt = stmt.where(Financial.created_at >= start_date)
 
-    if date_to:
-        stmt = stmt.where(
-            Financial.created_at <= _parse_datetime_param(date_to, "date_to")
-        )
+    if end_date is not None:
+        stmt = stmt.where(Financial.created_at <= end_date)
 
     stmt = stmt.order_by(Financial.created_at.desc()).offset(offset).limit(limit)
 
@@ -738,6 +734,22 @@ def _float_money(value) -> float:
 
 def _enum_value(value):
     return value.value if hasattr(value, "value") else value
+
+
+def _validate_datetime_range(
+    start: Optional[datetime], end: Optional[datetime]
+) -> None:
+    if start is not None and end is not None and start > end:
+        raise HTTPException(400, "El inicio no puede ser posterior al final")
+
+
+def _transaction_date_bounds(
+    date_from: Optional[str], date_to: Optional[str]
+) -> tuple[Optional[datetime], Optional[datetime]]:
+    start = _parse_datetime_param(date_from, "date_from") if date_from else None
+    end = _parse_datetime_param(date_to, "date_to") if date_to else None
+    _validate_datetime_range(start, end)
+    return start, end
 
 
 def _parse_datetime_param(value: str, field_name: str):

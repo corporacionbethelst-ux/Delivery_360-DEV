@@ -1,4 +1,12 @@
-<!-- Entrega160: caché de construcción aislada por componente, sin omitir controles. -->
+<!-- Entrega161: validación de rangos en consultas financieras compatibles. -->
+
+## Avance de la entrega 161
+
+Transacciones, ganancias propias, reporte de órdenes y conciliación compatibles
+rechazan períodos invertidos con HTTP400 antes de consultar datos financieros.
+Comparan instantes UTC y preservan permisos, límites abiertos, importes y moneda
+histórica ausente. Se mantienen el resumen y los contratos exactos anteriores.
+Sin cambios visuales o migraciones. Ver ENTREGA_161.md.
 
 ## Avance de la entrega 160
 
@@ -71,7 +79,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 157. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 161. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
