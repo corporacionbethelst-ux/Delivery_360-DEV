@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload, load_only, raiseload
 
 from app.core.config import settings
+from app.core.serialization import utc_isoformat
 from app.models.location import RiderLiveLocation, DeliveryRouteSnapshot
 from app.models.rider import Rider
 from app.services.document_review import ensure_rider_can_report_online
@@ -132,7 +133,7 @@ class TrackingService:
                 "riderId": str(rider_id),
                 "lat": lat,
                 "lng": lng,
-                "timestamp": timestamp.isoformat(),
+                "timestamp": utc_isoformat(timestamp),
                 **(extra or {}),
             },
         }
@@ -225,9 +226,7 @@ class TrackingService:
                     "speedKmh": row.speed_kmh,
                     "headingDegrees": row.heading_degrees,
                     "accuracyMeters": row.accuracy_meters,
-                    "timestamp": (
-                        row.recorded_at.isoformat() if row.recorded_at else None
-                    ),
+                    "timestamp": utc_isoformat(row.recorded_at),
                 }
         return list(seen.values())
 

@@ -1,6 +1,6 @@
 """Mounted GPS producer -> both WS topics; writer returns its canonical recorded time."""
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 import pytest
@@ -11,11 +11,16 @@ from app.core.security import create_access_token
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("offset", [None, -4, 3])
 async def test_dashboard_and_rider_frames_use_the_same_recorded_timestamp(
-    sockets, monkeypatch
+    sockets, monkeypatch, offset
 ):
     client, _, ids, manager = sockets
     recorded = datetime(2026, 10, 29, 1, 0, 0, 123456)
+    if offset is not None:
+        recorded = recorded.replace(tzinfo=timezone.utc).astimezone(
+            timezone(timedelta(hours=offset))
+        )
     record = AsyncMock(return_value=SimpleNamespace(recorded_at=recorded))
 
     async def service():
@@ -49,7 +54,7 @@ async def test_dashboard_and_rider_frames_use_the_same_recorded_timestamp(
                 assert (
                     frame["payload"]["timestamp"]
                     == response.json()["recorded_at"]
-                    == recorded.isoformat()
+                    == "2026-10-29T01:00:00.123456+00:00"
                 )
                 assert frame["payload"]["riderId"] == str(ids["rider"])
                 assert frame["payload"]["lat"] == frame["payload"]["lng"] == 0

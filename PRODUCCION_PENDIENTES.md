@@ -1,3 +1,12 @@
+<!-- Entrega162: serialización UTC explícita en seguimiento GPS. -->
+
+## Avance de la entrega 162
+
+La ingesta, Redis/WebSocket, posición actual, historial e hidratación GPS publican
+instantes con zona UTC explícita. Conservan microsegundos, ausencias, coordenadas
+y permisos. La interfaz mantiene compatibilidad con fechas anteriores sin zona.
+Sin cambios visuales, migraciones o dependencias. Ver ENTREGA_162.md.
+
 <!-- Entrega161: validación de rangos en consultas financieras compatibles. -->
 
 ## Avance de la entrega 161
@@ -79,7 +88,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 161. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 162. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
