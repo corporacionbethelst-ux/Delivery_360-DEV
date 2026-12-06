@@ -6,8 +6,8 @@ El repartidor informa sobre su propio perfil; Gerente y Superadmin conservan
 acceso administrativo. Operador, Auditor, Cliente y un rol ausente no reciben
 permiso de escritura por conservar una relación con un perfil de repartidor.
 
-El rol se comprueba antes de interpretar el identificador o consultar al rider.
-La propiedad se comprueba sobre el recurso cargado y antes de modificar datos,
+El rol se comprueba antes de consultar al repartidor. La validación sintáctica
+de parámetros del framework conserva su precedencia. La propiedad se comprueba sobre el recurso cargado y antes de modificar datos,
 consumir el límite GPS o publicar posiciones. Se conserva la autenticación y se
 usa su identidad vigente; un claim de gerencia en el JWT no reemplaza el rol
 leído de la base de datos. Una cuenta sin rol sigue sujeta al rechazo de la capa
