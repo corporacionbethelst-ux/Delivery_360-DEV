@@ -1,0 +1,225 @@
+{
+  "app__api__v1__riders__HeartbeatRequest": {
+    "before": {
+      "properties": {
+        "lat": {
+          "type": "number",
+          "title": "Lat"
+        },
+        "lng": {
+          "type": "number",
+          "title": "Lng"
+        },
+        "accuracy": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accuracy"
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Speed"
+        },
+        "battery_level": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Battery Level"
+        }
+      },
+      "type": "object",
+      "required": [
+        "lat",
+        "lng"
+      ],
+      "title": "HeartbeatRequest",
+      "description": "Extiende LocationUpdate para incluir datos de telemetría del dispositivo."
+    },
+    "after": {
+      "properties": {
+        "lat": {
+          "type": "number",
+          "maximum": 90.0,
+          "minimum": -90.0,
+          "title": "Lat"
+        },
+        "lng": {
+          "type": "number",
+          "maximum": 180.0,
+          "minimum": -180.0,
+          "title": "Lng"
+        },
+        "accuracy": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accuracy"
+        },
+        "speed": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Speed"
+        },
+        "battery_level": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "maximum": 100.0,
+              "minimum": 0.0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Battery Level"
+        }
+      },
+      "type": "object",
+      "required": [
+        "lat",
+        "lng"
+      ],
+      "title": "HeartbeatRequest",
+      "description": "Extiende LocationUpdate para incluir datos de telemetría del dispositivo."
+    }
+  },
+  "app__api__v1__riders__LocationUpdate": {
+    "before": {
+      "properties": {
+        "lat": {
+          "type": "number",
+          "title": "Lat"
+        },
+        "lng": {
+          "type": "number",
+          "title": "Lng"
+        }
+      },
+      "type": "object",
+      "required": [
+        "lat",
+        "lng"
+      ],
+      "title": "LocationUpdate",
+      "description": "Actualización básica de coordenadas GPS."
+    },
+    "after": {
+      "properties": {
+        "lat": {
+          "type": "number",
+          "maximum": 90.0,
+          "minimum": -90.0,
+          "title": "Lat"
+        },
+        "lng": {
+          "type": "number",
+          "maximum": 180.0,
+          "minimum": -180.0,
+          "title": "Lng"
+        }
+      },
+      "type": "object",
+      "required": [
+        "lat",
+        "lng"
+      ],
+      "title": "LocationUpdate",
+      "description": "Actualización básica de coordenadas GPS."
+    }
+  },
+  "app__schemas__rider_location__LocationUpdate": {
+    "before": {
+      "properties": {
+        "lat": {
+          "type": "number",
+          "maximum": 90.0,
+          "minimum": -90.0,
+          "title": "Lat",
+          "description": "Latitud"
+        },
+        "lng": {
+          "type": "number",
+          "maximum": 180.0,
+          "minimum": -180.0,
+          "title": "Lng",
+          "description": "Longitud"
+        }
+      },
+      "type": "object",
+      "required": [
+        "lat",
+        "lng"
+      ],
+      "title": "LocationUpdate",
+      "description": "Actualización básica de coordenadas GPS."
+    },
+    "after": {
+      "properties": {
+        "lat": {
+          "type": "number",
+          "maximum": 90.0,
+          "minimum": -90.0,
+          "title": "Lat",
+          "description": "Latitud"
+        },
+        "lng": {
+          "type": "number",
+          "maximum": 180.0,
+          "minimum": -180.0,
+          "title": "Lng",
+          "description": "Longitud"
+        },
+        "accuracy": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0.0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Accuracy",
+          "description": "Precisión en metros"
+        }
+      },
+      "type": "object",
+      "required": [
+        "lat",
+        "lng"
+      ],
+      "title": "LocationUpdate",
+      "description": "Actualización básica de coordenadas GPS."
+    }
+  }
+}

@@ -37,7 +37,13 @@ from app.services.document_review import (
     review_document,
     delete_reviewed_document,
 )
-from app.core.serialization import optional_enum_value
+from app.core.serialization import optional_enum_value, utc_isoformat
+from app.schemas.rider_location import (
+    Latitude,
+    Longitude,
+    NonNegativeFinite,
+    BatteryLevel,
+)
 from app.core.database import get_db
 from app.core.operation_permissions import ensure_operation_role
 from app.core.config import settings
@@ -152,16 +158,16 @@ def _ensure_rider_update_fields(current_user: User, body: RiderUpdate) -> None:
 class LocationUpdate(BaseModel):
     """Actualización básica de coordenadas GPS."""
 
-    lat: float
-    lng: float
+    lat: Latitude
+    lng: Longitude
 
 
 class HeartbeatRequest(LocationUpdate):
     """Extiende LocationUpdate para incluir datos de telemetría del dispositivo."""
 
-    accuracy: Optional[float] = None
-    speed: Optional[float] = None
-    battery_level: Optional[int] = None
+    accuracy: Optional[NonNegativeFinite] = None
+    speed: Optional[NonNegativeFinite] = None
+    battery_level: Optional[BatteryLevel] = None
 
 
 class RejectRider(BaseModel):
@@ -1326,7 +1332,7 @@ async def update_heartbeat(
     return {
         "status": "ok",
         "message": "Ubicación actualizada",
-        "timestamp": rider.last_location_at,
+        "timestamp": utc_isoformat(rider.last_location_at),
     }
 
 

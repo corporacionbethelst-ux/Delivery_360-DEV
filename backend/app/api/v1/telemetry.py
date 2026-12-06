@@ -7,6 +7,7 @@ from sqlalchemy.orm import load_only, raiseload
 import uuid
 
 from app.core.database import get_db
+from app.core.serialization import utc_isoformat
 from app.models.rider import Rider, utc_now_naive
 from app.api.v1.auth import get_current_user
 from app.models.user import User, UserRole
@@ -75,4 +76,4 @@ async def rider_heartbeat(
 
     await db.commit()
 
-    return {"status": "ok", "timestamp": rider.last_location_at}
+    return {"status": "ok", "timestamp": utc_isoformat(rider.last_location_at)}

@@ -1,3 +1,14 @@
+<!-- Entrega163: integridad de las entradas GPS y conservación de precisión. -->
+
+## Avance de la entrega 163
+
+Las entradas GPS comparten límites y rechazan mediciones no finitas. Tracking
+conserva la precisión opcional y protege las llamadas internas antes de SQL.
+Los heartbeats exponen UTC explícito; el cliente valida metadatos y conserva
+las coordenadas validadas frente a claves incluidas en la telemetría. Se mantienen
+permisos, reglas de actividad, unidades y contratos históricos mediante un delta
+revisable de tres modelos. Ver ENTREGA_163.md.
+
 <!-- Entrega162: serialización UTC explícita en seguimiento GPS. -->
 
 ## Avance de la entrega 162
@@ -88,7 +99,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 162. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 163. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.

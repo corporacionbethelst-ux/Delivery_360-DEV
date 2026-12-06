@@ -84,6 +84,12 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    gps_delta = json.loads(
+        (Path(__file__).parent / "fixtures/gps_input_integrity_delta.json").read_text()
+    )
+    for name, change in gps_delta.items():
+        assert schema["components"]["schemas"][name] == change["after"]
+        schema["components"]["schemas"][name] = deepcopy(change["before"])
     owned_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/rider_order_catalog_page_delta.json"

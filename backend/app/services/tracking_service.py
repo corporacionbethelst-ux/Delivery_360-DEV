@@ -30,6 +30,8 @@ from sqlalchemy.orm import selectinload, load_only, raiseload
 
 from app.core.config import settings
 from app.core.serialization import utc_isoformat
+from app.schemas.rider_location import TrackingSample
+from pydantic import ValidationError
 from app.models.location import RiderLiveLocation, DeliveryRouteSnapshot
 from app.models.rider import Rider
 from app.services.document_review import ensure_rider_can_report_online
@@ -76,6 +78,23 @@ class TrackingService:
         heading_degrees: Optional[float] = None,
     ) -> RiderLiveLocation:
         """Persiste la posición y dispara el broadcast en tiempo real."""
+        try:
+            sample = TrackingSample(
+                lat=lat,
+                lng=lng,
+                accuracy=accuracy_meters,
+                speed_kmh=speed_kmh,
+                heading_degrees=heading_degrees,
+            )
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=422, detail="Coordenadas o telemetría GPS inválidas"
+            ) from exc
+        lat, lng = sample.lat, sample.lng
+        accuracy_meters = sample.accuracy
+        speed_kmh = sample.speed_kmh
+        heading_degrees = sample.heading_degrees
+
         result = await self.db.execute(
             select(Rider)
             .options(
