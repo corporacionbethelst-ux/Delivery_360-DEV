@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient, Response
 from starlette.responses import Response as ASGIResponse
 
-from tests.request_pause import RequestPause
+from tests.request_pause import OperationPause, RequestPause
 
 
 @pytest.fixture
@@ -198,3 +198,63 @@ async def test_checkpoint_can_be_reentered_by_the_same_request():
     async with pause.request(operation()) as pending:
         assert not pending.done()
     assert pending.result().status_code == 200
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [None, {"accepted": True}])
+async def test_operation_pause_preserves_arbitrary_result_identity(value):
+    checkpoint = OperationPause()
+
+    async def operation():
+        await checkpoint.pause()
+        return value
+
+    async with checkpoint.run(operation()) as pending:
+        assert not pending.done()
+    assert pending.result() is value
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [None, {"accepted": True}])
+async def test_operation_pause_rejects_premature_non_http_results(value):
+    checkpoint = OperationPause()
+
+    async def operation():
+        return value
+
+    with pytest.raises(AssertionError, match="Operation completed before"):
+        async with checkpoint.run(operation()):
+            pytest.fail("A premature result must not enter the competing transaction")
+
+
+@pytest.mark.asyncio
+async def test_expected_service_rejection_is_observed_after_checkpoint():
+    checkpoint = OperationPause()
+    error = ValueError("account changed")
+
+    async def operation():
+        await checkpoint.pause()
+        raise error
+
+    async def rejected():
+        with pytest.raises(ValueError) as caught:
+            await operation()
+        return caught
+
+    async with checkpoint.run(rejected()) as pending:
+        assert not pending.done()
+    assert pending.result().value is error
+
+
+@pytest.mark.asyncio
+async def test_expected_service_rejection_before_checkpoint_cannot_false_pass():
+    checkpoint = OperationPause()
+
+    async def rejected():
+        with pytest.raises(ValueError) as caught:
+            raise ValueError("rejected before account was changed")
+        return caught
+
+    with pytest.raises(AssertionError, match="Operation completed before"):
+        async with checkpoint.run(rejected()):
+            pytest.fail("A rejection before the checkpoint must not count as success")
