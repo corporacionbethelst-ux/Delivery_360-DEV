@@ -14,13 +14,14 @@ from app.core.security import hash_password, verify_password
 from app.models.user import User, utc_now_naive
 from app.schemas.auth import ResetPasswordRequest
 from app.services import password_reset as service
+from tests.request_pause import OperationPause
 
 
 @pytest.fixture
 async def pg_reset(pg_wallets):
     sessions, _, _ = pg_wallets
     token = secrets.token_urlsafe(32)
-    original_hash = hash_password("OriginalPassword123!")
+    original_hash = await asyncio.to_thread(hash_password, "OriginalPassword123!")
     async with sessions() as db:
         uid = await db.scalar(select(User.id).order_by(User.id).limit(1))
         await db.execute(
@@ -47,27 +48,26 @@ async def consume(sessions, token, password="ChangedPassword123!"):
 @pytest.mark.parametrize("workers", [2, 4])
 async def test_only_one_concurrent_request_can_commit(pg_reset, monkeypatch, workers):
     sessions, uid, token, _ = pg_reset
-    ready = asyncio.Event()
-    entered = 0
+    ready = asyncio.Barrier(workers)
     real_hash = service.run_in_threadpool
 
     async def rendezvous(*args):
-        nonlocal entered
-        entered += 1
-        if entered == workers:
-            ready.set()
-        await asyncio.wait_for(ready.wait(), 5)
+        await ready.wait()
         return await real_hash(*args)
 
     monkeypatch.setattr(service, "run_in_threadpool", rendezvous)
     passwords = [f"WinnerCandidate{i}!" for i in range(workers)]
-    results = await asyncio.wait_for(
-        asyncio.gather(
-            *(consume(sessions, token, password) for password in passwords),
-            return_exceptions=True,
-        ),
-        15,
-    )
+
+    async def outcome(password):
+        try:
+            return await consume(sessions, token, password)
+        except HTTPException as error:
+            return error
+
+    async with asyncio.timeout(30):
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(outcome(password)) for password in passwords]
+    results = [task.result() for task in tasks]
     assert sum(isinstance(result, dict) for result in results) == 1, results
     assert (
         sum(
@@ -90,16 +90,23 @@ async def test_only_one_concurrent_request_can_commit(pg_reset, monkeypatch, wor
 
 @pytest.fixture
 async def hashing_pause(monkeypatch):
-    entered, resume = asyncio.Event(), asyncio.Event()
+    checkpoint = OperationPause()
     original = service.run_in_threadpool
 
     async def pause(*args):
-        entered.set()
-        await asyncio.wait_for(resume.wait(), 5)
+        await checkpoint.pause()
         return await original(*args)
 
     monkeypatch.setattr(service, "run_in_threadpool", pause)
-    return entered, resume
+    return checkpoint
+
+
+async def rejected_consumption(sessions, token):
+    # Return the observed rejection: an error before the checkpoint is still
+    # premature completion and cannot make a revocation test falsely pass.
+    with pytest.raises(HTTPException) as rejected:
+        await consume(sessions, token)
+    return rejected
 
 
 @pytest.mark.asyncio
@@ -108,34 +115,32 @@ async def test_intervening_account_change_prevents_stale_consumption(
     pg_reset, hashing_pause, change
 ):
     sessions, uid, token, original_hash = pg_reset
-    entered, resume = hashing_pause
-    task = asyncio.create_task(consume(sessions, token))
-    try:
-        await asyncio.wait_for(entered.wait(), 5)
-        replacement = secrets.token_urlsafe(32)
+    replacement = secrets.token_urlsafe(32)
+    if change == "password":
+        values = {
+            "hashed_password": await asyncio.to_thread(
+                hash_password, "AdministrativePassword!"
+            )
+        }
+    else:
         values = {
             "deactivate": {"is_active": False},
             "email": {"email": "updated@example.com"},
-            "password": {"hashed_password": hash_password("AdministrativePassword!")},
             "token": {"reset_token": service.reset_token_digest(replacement)},
         }[change]
+    async with hashing_pause.run(rejected_consumption(sessions, token)) as task:
         async with sessions() as db:
             await db.execute(update(User).where(User.id == uid).values(**values))
             await db.commit()
-        resume.set()
-        with pytest.raises(HTTPException) as rejected:
-            await asyncio.wait_for(task, 10)
-        assert rejected.value.status_code == 400
-        async with sessions() as db:
-            row = await db.get(User, uid)
-            assert row.hashed_password == values.get("hashed_password", original_hash)
-            assert row.reset_token == values.get(
-                "reset_token", service.reset_token_digest(token)
-            )
-            assert row.reset_token_expires is not None
-    finally:
-        resume.set()
-        await asyncio.gather(task, return_exceptions=True)
+    rejected = task.result()
+    assert rejected.value.status_code == 400
+    async with sessions() as db:
+        row = await db.get(User, uid)
+        assert row.hashed_password == values.get("hashed_password", original_hash)
+        assert row.reset_token == values.get(
+            "reset_token", service.reset_token_digest(token)
+        )
+        assert row.reset_token_expires is not None
 
 
 @pytest.mark.asyncio
@@ -143,10 +148,7 @@ async def test_expiration_is_rechecked_after_hashing_against_db_wall_clock(
     pg_reset, hashing_pause, monkeypatch
 ):
     sessions, uid, token, original_hash = pg_reset
-    entered, resume = hashing_pause
-    task = asyncio.create_task(consume(sessions, token))
-    try:
-        await asyncio.wait_for(entered.wait(), 5)
+    async with hashing_pause.run(rejected_consumption(sessions, token)) as task:
         async with sessions() as db:
             # Transaction started while the token was valid; now() would stay old.
             now = await db.scalar(select(func.timezone("UTC", func.clock_timestamp())))
@@ -165,17 +167,12 @@ async def test_expiration_is_rechecked_after_hashing_against_db_wall_clock(
             assert current >= expiry
         # An old application clock must not make an expired DB token acceptable.
         monkeypatch.setattr(service, "utc_now_naive", lambda: now - timedelta(days=1))
-        resume.set()
-        with pytest.raises(HTTPException) as rejected:
-            await asyncio.wait_for(task, 10)
-        assert rejected.value.status_code == 400
-        async with sessions() as db:
-            row = await db.get(User, uid)
-            assert row.hashed_password == original_hash
-            assert row.reset_token == service.reset_token_digest(token)
-    finally:
-        resume.set()
-        await asyncio.gather(task, return_exceptions=True)
+    rejected = task.result()
+    assert rejected.value.status_code == 400
+    async with sessions() as db:
+        row = await db.get(User, uid)
+        assert row.hashed_password == original_hash
+        assert row.reset_token == service.reset_token_digest(token)
 
 
 @pytest.mark.asyncio

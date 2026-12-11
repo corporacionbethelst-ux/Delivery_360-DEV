@@ -1,3 +1,14 @@
+<!-- Entrega166: coordinación de recuperación de contraseña. -->
+
+## Avance de la entrega 166
+
+Los siete casos de recuperación de contraseña coordinan carreras, cambios de
+cuenta y expiración con plazos comunes y cierre de tareas, conservando las
+aserciones de seguridad y PostgreSQL real. Los hashes de preparación no bloquean
+el bucle. Seis contratos genéricos amplían el coordinador sin alterar la interfaz
+de RequestPause; el CI verifica 45 casos antes de la suite completa. Sin cambios
+del servicio de contraseña ni de la aplicación. Ver ENTREGA_166.md.
+
 <!-- Entrega165: coordinación nativa de pruebas concurrentes de políticas. -->
 
 ## Avance de la entrega 165
@@ -121,7 +132,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 165. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 166. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
