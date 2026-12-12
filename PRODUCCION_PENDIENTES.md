@@ -1,3 +1,16 @@
+<!-- Entrega169: verificación de contraseña con contexto vigente. -->
+
+## Avance de la entrega 169
+
+El login público y el compatible verifican bcrypt en un hilo y vuelven a comprobar
+la identidad y sus credenciales antes de continuar. Ambos conservan la versión
+verificada antes de esperar la política, impidiendo adoptar una revocación nueva
+por un refresco del objeto ORM. Quince contratos SQLite y dieciocho PostgreSQL
+prueban progreso, rechazo sin escrituras, cambios concurrentes y tokens antiguos
+inutilizables. El control temprano conserva 66 casos y añade 33. Los tres cálculos
+de 168 y sus garantías se conservan. Administración, admisión/capacidad y cierres
+externos siguen pendientes. Ver ENTREGA_169.md.
+
 <!-- Entrega168: cálculo de contraseñas sin bloquear el bucle. -->
 
 ## Avance de la entrega 168
@@ -158,7 +171,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 168. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 169. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.

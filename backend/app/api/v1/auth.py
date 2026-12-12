@@ -15,6 +15,7 @@ from app.services.session_policy import ensure_session_allowed
 from app.services.token_revocation import revoke_user_tokens
 from app.core.token_version import token_version_matches
 from app.services.password_reset import issue_password_reset, consume_password_reset
+from app.services.password_login import verify_login_password
 from app.core.database import get_db
 from app.core.security import (
     verify_password,
@@ -115,21 +116,17 @@ async def login(
 ):
     user = await find_email_account(db, form_data.username)
 
-    # Verificar credenciales básicas
-    if (
-        not user
-        or not user.is_active
-        or user.role is None
-        or not verify_password(form_data.password, user.hashed_password)
-    ):
-        # Mensaje genérico por seguridad para no revelar si el email existe
-        raise HTTPException(status_code=400, detail="Email o contraseña incorrectos")
-
-    await ensure_session_allowed(db, user)
+    rejected = HTTPException(status_code=400, detail="Email o contraseña incorrectos")
+    if not user or not user.is_active or user.role is None:
+        raise rejected
+    user = await verify_login_password(db, user, form_data.password, verify_password)
+    if user is None or not user.is_active or user.role is None:
+        raise rejected
 
     # Keep the epoch of the password/profile we just verified. If a concurrent
     # security change commits later, these tokens will correctly be rejected.
     credential_version = user.token_version
+    await ensure_session_allowed(db, user)
     # 3. Actualizar último login
     now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
     user.last_login = now_naive

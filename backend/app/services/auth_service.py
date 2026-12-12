@@ -12,6 +12,7 @@ from app.models.user import User
 from app.schemas.auth import TokenData, LoginRequest
 from app.services.user_emails import find_email_account
 from app.services.session_policy import ensure_session_allowed
+from app.services.password_login import verify_login_password
 
 
 class AuthService:
@@ -47,9 +48,9 @@ class AuthService:
         self, db: AsyncSession, email: str, password: str
     ) -> User | None:
         user = await find_email_account(db, email)
-        if user is None or not self.verify_password(password, user.hashed_password):
+        if user is None:
             return None
-        return user
+        return await verify_login_password(db, user, password, self.verify_password)
 
     async def login(
         self, db: AsyncSession, login_data: LoginRequest
@@ -61,10 +62,13 @@ class AuthService:
                 detail="Email o contraseña incorrectos",
                 headers={"WWW-Authenticate": "Bearer"},
             )
+        # A later policy await may refresh the identity map to a newer epoch.
+        # Only mint the epoch of the password that actually passed verification.
+        credential_version = user.token_version
         await ensure_session_allowed(db, user)
         return (
-            create_access_token(user.id, token_version=user.token_version),
-            create_refresh_token(user.id, token_version=user.token_version),
+            create_access_token(user.id, token_version=credential_version),
+            create_refresh_token(user.id, token_version=credential_version),
             user,
         )
 
