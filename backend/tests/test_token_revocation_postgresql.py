@@ -23,6 +23,7 @@ from app.core.security import (
 from app.models.user import User, UserRole, utc_now_naive
 from app.services.password_reset import consume_password_reset, reset_token_digest
 from app.services.token_revocation import revoke_user_tokens
+from tests.request_pause import OperationPause
 
 
 @pytest.fixture
@@ -45,15 +46,20 @@ async def epoch(sessions, uid):
 async def test_only_one_of_four_concurrent_logouts_can_retire_same_epoch(account):
     sessions, uid = account
     token = create_access_token(uid)
+    ready = asyncio.Barrier(4)
 
     async def logout():
+        await ready.wait()
         async with sessions() as db:
             try:
                 return await auth.logout(token=token, db=db)
             except HTTPException as e:
                 return e.status_code
 
-    results = await asyncio.gather(*(logout() for _ in range(4)))
+    async with asyncio.timeout(30):
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(logout()) for _ in range(4)]
+    results = [task.result() for task in tasks]
     assert sum(isinstance(r, dict) for r in results) == 1 and results.count(401) == 3
     assert await epoch(sessions, uid) == 1
     async with sessions() as db:
@@ -69,16 +75,21 @@ async def test_unconditional_concurrent_security_changes_do_not_lose_increments(
     account,
 ):
     sessions, uid = account
+    ready = asyncio.Barrier(4)
 
     async def revoke():
+        await ready.wait()
         async with sessions() as db:
             value = await revoke_user_tokens(db, uid)
             await db.commit()
             return value
 
     versions = []
-    for _ in range(5):
-        versions.extend(await asyncio.gather(*(revoke() for _ in range(4))))
+    async with asyncio.timeout(30):
+        for _ in range(5):
+            async with asyncio.TaskGroup() as group:
+                tasks = [group.create_task(revoke()) for _ in range(4)]
+            versions.extend(task.result() for task in tasks)
     assert sorted(versions) == list(range(1, 21))
     assert await epoch(sessions, uid) == 20
 
@@ -103,17 +114,32 @@ async def test_other_worker_revocation_overrides_preloaded_identity_map(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("operation", ["logout", "reset", "admin_password"])
 async def test_refresh_in_flight_at_logout_cannot_issue_usable_old_epoch(
-    account, monkeypatch
+    account, monkeypatch, operation
 ):
     sessions, uid = account
-    entered, resume = asyncio.Event(), asyncio.Event()
+    checkpoint = OperationPause()
+    reset_token = secrets.token_urlsafe(32)
+    async with sessions() as db:
+        user = await db.get(User, uid)
+        user.reset_token = reset_token_digest(reset_token)
+        user.reset_token_expires = utc_now_naive() + timedelta(hours=1)
+        manager = User(
+            email="refresh-manager@example.test",
+            hashed_password="unused",
+            first_name="Manager",
+            last_name="Test",
+            role=UserRole.GERENTE,
+        )
+        db.add(manager)
+        await db.commit()
+        manager_id = manager.id
     original = auth.ensure_session_allowed
 
     async def pause(db, user):
         await original(db, user)
-        entered.set()
-        await asyncio.wait_for(resume.wait(), 5)
+        await checkpoint.pause()
 
     monkeypatch.setattr(auth, "ensure_session_allowed", pause)
 
@@ -123,14 +149,22 @@ async def test_refresh_in_flight_at_logout_cannot_issue_usable_old_epoch(
                 auth.RefreshRequest(refresh_token=create_refresh_token(uid)), db
             )
 
-    task = asyncio.create_task(refresh())
-    try:
-        await asyncio.wait_for(entered.wait(), 5)
+    async with checkpoint.run(refresh()) as task:
         async with sessions() as db:
-            await auth.logout(token=create_access_token(uid), db=db)
-    finally:
-        resume.set()
-    result = await asyncio.wait_for(task, 5)
+            if operation == "logout":
+                await auth.logout(token=create_access_token(uid), db=db)
+            elif operation == "reset":
+                await consume_password_reset(db, reset_token, "ChangedPassword123!")
+            else:
+                manager = await db.get(User, manager_id)
+                await users.update_user_password(
+                    str(uid),
+                    users.UserPasswordBody(password="ChangedPassword123!"),
+                    db,
+                    manager,
+                )
+    result = task.result()
+    assert await epoch(sessions, uid) == 1
     assert decode_token(result.access_token)["ver"] == 0
     async with sessions() as db:
         with pytest.raises(HTTPException) as e:
@@ -151,7 +185,7 @@ async def test_commit_failure_rolls_back_epoch_and_password_together(
 ):
     sessions, uid = account
     token = secrets.token_urlsafe(32)
-    old_hash = hash_password("OriginalPassword123!")
+    old_hash = await asyncio.to_thread(hash_password, "OriginalPassword123!")
     async with sessions() as db:
         u = await db.get(User, uid)
         u.hashed_password = old_hash

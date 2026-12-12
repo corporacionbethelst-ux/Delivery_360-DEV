@@ -19,6 +19,7 @@ from app.models.user import User, UserRole
 from app.services import order_creation, order_pricing
 from tests.test_delivery_financial_postgresql import payment_db  # noqa: F401
 from tests.test_order_creation import payload
+from tests.request_pause import OperationPause
 
 
 def migration():
@@ -88,8 +89,7 @@ async def create(sessions, actor, key, fail=False, pause=None, **changes):
             async def insert():
                 order = await _insert_order(body, db, user)
                 if pause:
-                    pause[0].set()
-                    await pause[1].wait()
+                    await pause.pause()
                 return order
 
             result = await order_creation.create_receipted_order(
@@ -108,9 +108,16 @@ async def create(sessions, actor, key, fail=False, pause=None, **changes):
 async def test_four_concurrent_consumers_commit_one_order_and_one_receipt(pg_creation):
     _, sessions, ids = pg_creation
     key = uuid4()
-    results = await asyncio.gather(
-        *(create(sessions, ids["staff"], key) for _ in range(4))
-    )
+    ready = asyncio.Barrier(4)
+
+    async def contender():
+        await ready.wait()
+        return await create(sessions, ids["staff"], key)
+
+    async with asyncio.timeout(30):
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(contender()) for _ in range(4)]
+    results = [task.result() for task in tasks]
     assert all(x == results[0] for x in results)
     async with sessions() as db:
         assert await db.scalar(select(func.count()).select_from(Order)) == 2
@@ -120,10 +127,19 @@ async def test_four_concurrent_consumers_commit_one_order_and_one_receipt(pg_cre
 async def test_racing_different_inputs_have_one_winner_and_conflict(pg_creation):
     _, sessions, ids = pg_creation
     key = uuid4()
-    results = await asyncio.gather(
-        *(create(sessions, ids["staff"], key, customer_name=n) for n in ("A", "B")),
-        return_exceptions=True
-    )
+    ready = asyncio.Barrier(2)
+
+    async def contender(name):
+        await ready.wait()
+        try:
+            return await create(sessions, ids["staff"], key, customer_name=name)
+        except HTTPException as error:
+            return error
+
+    async with asyncio.timeout(30):
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(contender(name)) for name in ("A", "B")]
+    results = [task.result() for task in tasks]
     errors = [r for r in results if isinstance(r, Exception)]
     assert (
         len(errors) == 1
@@ -140,11 +156,23 @@ async def test_same_key_is_actor_scoped_and_different_keys_create_independently(
 ):
     _, sessions, ids = pg_creation
     key = uuid4()
-    results = await asyncio.gather(
-        create(sessions, ids["staff"], key),
-        create(sessions, ids["other"], key),
-        create(sessions, ids["staff"], uuid4()),
-    )
+    ready = asyncio.Barrier(3)
+
+    async def contender(actor, request_key):
+        await ready.wait()
+        return await create(sessions, actor, request_key)
+
+    async with asyncio.timeout(30):
+        async with asyncio.TaskGroup() as group:
+            tasks = [
+                group.create_task(contender(actor, request_key))
+                for actor, request_key in (
+                    (ids["staff"], key),
+                    (ids["other"], key),
+                    (ids["staff"], uuid4()),
+                )
+            ]
+    results = [task.result() for task in tasks]
     assert len({r["order_id"] for r in results}) == 3
 
 
@@ -173,21 +201,20 @@ async def test_permission_revocation_before_commit_rolls_back_created_order(
     pg_creation, change, status
 ):
     _, sessions, ids = pg_creation
-    entered, release = asyncio.Event(), asyncio.Event()
-    task = asyncio.create_task(
-        create(sessions, ids["staff"], uuid4(), pause=(entered, release))
-    )
-    try:
-        await asyncio.wait_for(entered.wait(), 5)
+    checkpoint = OperationPause()
+
+    async def rejected_creation():
+        with pytest.raises(HTTPException) as denied:
+            await create(sessions, ids["staff"], uuid4(), pause=checkpoint)
+        return denied
+
+    async with checkpoint.run(rejected_creation()) as task:
         async with sessions() as db:
             await db.execute(
                 update(User).where(User.id == ids["staff"]).values(**change)
             )
             await db.commit()
-    finally:
-        release.set()
-    with pytest.raises(HTTPException) as denied:
-        await asyncio.wait_for(task, 10)
+    denied = task.result()
     assert denied.value.status_code == status
     async with sessions() as db:
         assert await db.scalar(select(func.count()).select_from(OrderCreation)) == 0
