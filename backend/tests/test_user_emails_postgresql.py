@@ -22,8 +22,29 @@ from app.services.fleet_assignment import lock_vehicles
 ACTOR = SimpleNamespace(id=None, role=UserRole.GERENTE)
 
 
+@pytest.fixture(autouse=True)
+async def persisted_creation_manager(profiles):
+    # Creation now checks live permissions after its worker wait. A role-only
+    # stub cannot represent an authenticated account or credential epoch.
+    sessions, _, _ = profiles
+    async with sessions() as db:
+        db.add(
+            User(
+                email="claims-manager170@example.test",
+                hashed_password="unused",
+                first_name="Claims",
+                last_name="Manager",
+                role=UserRole.GERENTE,
+            )
+        )
+        await db.commit()
+
+
 async def create(sessions, email):
     async with sessions() as db:
+        actor = await db.scalar(
+            select(User).where(User.email == "claims-manager170@example.test")
+        )
         return await api.create_user(
             api.UserCreateBody(
                 email=email,
@@ -32,7 +53,7 @@ async def create(sessions, email):
                 last_name="User",
             ),
             db,
-            ACTOR,
+            actor,
         )
 
 

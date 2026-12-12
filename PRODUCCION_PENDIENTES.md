@@ -1,3 +1,16 @@
+<!-- Entrega170: administración sin bloquear y autorización después de esperas. -->
+
+## Avance de la entrega 170
+
+Las tres rutas administrativas de alta de usuario, alta de repartidor y cambio
+de contraseña usan bcrypt en el pool y revalidan actor, versión y rol después de
+esperar. Revisan el rol del objetivo bajo bloqueo y repiten la comprobación tras
+esperar un vehículo, sin añadir bloqueo de actor ni invertir el orden de flota.
+Añaden 43 casos (15 HTTP/SQLite y 28 PostgreSQL) y elevan el control temprano a
+147, conservando los casos anteriores. Los contratos anteriores de correo usan
+un actor persistido; sus cuerpos de prueba permanecen. Continúan capacidad,
+aceptación e infraestructura externas. Ver ENTREGA_170.md.
+
 <!-- Entrega169: verificación de contraseña con contexto vigente. -->
 
 ## Avance de la entrega 169

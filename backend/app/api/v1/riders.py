@@ -20,6 +20,9 @@ import uuid
 import logging
 import os
 import inspect
+from starlette.concurrency import run_in_threadpool
+
+from app.services.admin_authorization import AdminAuthorization
 
 from fastapi.responses import FileResponse
 from app.core.document_files import (
@@ -559,6 +562,7 @@ async def create_rider(
     from app.core.security import hash_password
     from sqlalchemy import select
 
+    authorization = AdminAuthorization.capture(current_user)
     canonical_email = await claim_email(db, body.email)
 
     # Validación: Si es EMPRESA, debe proporcionar assigned_vehicle_id
@@ -581,10 +585,12 @@ async def create_rider(
 
     first_name = body.first_name
     last_name = body.last_name
+    hashed = await run_in_threadpool(hash_password, body.password)
+    await authorization.verify(db, target_role=UserRole.REPARTIDOR)
 
     user = User(
         email=canonical_email,
-        hashed_password=hash_password(body.password),
+        hashed_password=hashed,
         first_name=first_name,
         last_name=last_name,
         phone=body.phone,
@@ -603,6 +609,8 @@ async def create_rider(
         ensure_vehicle_revision(vehicle, body.expected_vehicle_revision)
         await ensure_vehicle_available(db, vehicle, user.id)
 
+    # A vehicle lock can wait after the hash and the first policy check.
+    await authorization.verify(db, target_role=UserRole.REPARTIDOR)
     rider = Rider(
         user_id=user.id,
         vehicle_type=_parse_vehicle_type(

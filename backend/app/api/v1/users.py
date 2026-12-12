@@ -9,6 +9,7 @@ from fastapi import Header, APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.api.v1.auth import get_current_user
 from app.core.database import get_db
@@ -17,6 +18,7 @@ from app.models.user import User, UserRole
 from app.services.user_emails import claim_email, flush_email_change
 from app.services.user_revision import user_revision, lock_user, ensure_user_revision
 from app.services.token_revocation import revoke_user_tokens
+from app.services.admin_authorization import AdminAuthorization
 
 router = APIRouter()
 
@@ -226,11 +228,14 @@ async def create_user(
     """Crear un usuario administrativo/operativo."""
     _require_user_manager(current_user)
     _ensure_can_manage_role(current_user, body.role)
+    authorization = AdminAuthorization.capture(current_user)
     canonical = await claim_email(db, body.email)
+    hashed = await run_in_threadpool(hash_password, body.password)
+    await authorization.verify(db, target_role=body.role)
 
     user = User(
         email=canonical,
-        hashed_password=hash_password(body.password),
+        hashed_password=hashed,
         first_name=body.first_name.strip(),
         last_name=body.last_name.strip(),
         phone=body.phone.strip() if body.phone else None,
@@ -322,10 +327,16 @@ async def update_user_password(
 ):
     """Cambiar contraseña de un usuario desde administración."""
     _require_user_manager(current_user)
-    user = await lock_user(db, _parse_uuid(user_id, "user_id"))
+    authorization = AdminAuthorization.capture(current_user)
+    uid = _parse_uuid(user_id, "user_id")
+    user = await _get_user_or_404(db, user_id)
     _ensure_can_manage_role(current_user, user.role, user)
+    # Hash before taking the target lock; two admins can target one another.
+    hashed = await run_in_threadpool(hash_password, body.password)
+    user = await lock_user(db, uid)
+    await authorization.verify(db, target_role=user.role)
 
-    user.hashed_password = hash_password(body.password)
+    user.hashed_password = hashed
     user.reset_token = user.reset_token_expires = None
     await revoke_user_tokens(db, user.id)
     await db.commit()
