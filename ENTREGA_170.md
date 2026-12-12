@@ -26,8 +26,8 @@ eliminado/promovido, metadatos permitidos, esperas reales por usuario/vehículo,
 reserva de correo y cambios cruzados entre administradores. Los casos PostgreSQL
 conservan las cuentas originales del esquema de prueba.
 
-La fixture de creación del contrato anterior de correo usa ahora un gerente
-persistido con versión real; los cuerpos y parámetros de sus pruebas se conservan.
+Las fixtures anteriores de correo y flota usan ahora un gerente persistido con
+versión real; los cuerpos y parámetros de sus pruebas se conservan.
 El control temprano añade los 43 casos a los 104 anteriores: 147. La aceptación
 exige 4.268 pruebas backend y dos omisiones opcionales de SDK, 4.323 frontend,
 152 herramientas, seguridad, cuatro inventarios AMD64/ARM64, 28 recorridos reales
