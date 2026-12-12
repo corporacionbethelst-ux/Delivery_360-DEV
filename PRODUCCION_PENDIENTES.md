@@ -1,3 +1,16 @@
+<!-- Entrega167: concurrencia de credenciales y comprobantes de creación. -->
+
+## Avance de la entrega 167
+
+La renovación en curso se comprueba frente a cierre de sesión, recuperación de
+contraseña y cambio administrativo: los dos tokens emitidos con la versión
+anterior quedan inutilizables. Las carreras de revocación y creación coordinan
+el inicio y esperan todas sus tareas con un plazo común. La revocación durante
+una creación comprueba el rechazo después de la pausa y el rollback conjunto de
+orden y comprobante. Se conservan las aserciones anteriores y los contratos de
+la aplicación. El control temprano amplía sus 45 casos a 50; los comprobantes
+conservan su control independiente. Ver ENTREGA_167.md.
+
 <!-- Entrega166: coordinación de recuperación de contraseña. -->
 
 ## Avance de la entrega 166
@@ -132,7 +145,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 166. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 167. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.
