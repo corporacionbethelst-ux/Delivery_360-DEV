@@ -1,3 +1,16 @@
+<!-- Entrega168: cálculo de contraseñas sin bloquear el bucle. -->
+
+## Avance de la entrega 168
+
+El registro público y el adaptador de cuentas trasladan tres cálculos bcrypt al
+pool de hilos existente, conservando transacciones y sesiones SQL en su bucle.
+Trece contratos comprueban progreso de otra petición, compatibilidad, fallos y
+cancelación sin efectos parciales. Tres casos PostgreSQL conservan reservas de
+correo, bloqueos de fila e incrementos de revocación. El control temprano añade
+16 casos a los 50 anteriores. Los hashes administrativos y de login requieren
+revisión adicional de políticas en vivo y permanecen fuera de este bloque.
+Sin cambios visuales, migraciones o dependencias. Ver ENTREGA_168.md.
+
 <!-- Entrega167: concurrencia de credenciales y comprobantes de creación. -->
 
 ## Avance de la entrega 167
@@ -145,7 +158,7 @@ Ver ENTREGA_146.md. Continúan los pendientes externos y la aceptación siguient
 
 # Cierre para producción — orden acordado
 
-Actualizado con la entrega 167. Las notas de entregas anteriores son históricas;
+Actualizado con la entrega 168. Las notas de entregas anteriores son históricas;
 los avances posteriores resuelven algunos de los pendientes que describían.
 Este registro distingue implementación local,
 pruebas y operación externa. No asigna porcentajes sin criterios de aceptación.

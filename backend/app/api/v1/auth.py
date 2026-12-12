@@ -5,6 +5,7 @@ from sqlalchemy import select
 from datetime import datetime, timezone
 from pydantic import BaseModel, EmailStr
 from typing import Optional
+from starlette.concurrency import run_in_threadpool
 import logging, secrets, uuid
 from app.core.config import settings
 
@@ -223,7 +224,7 @@ async def register_rider(
     async with DocumentUploadBatch(db) as batch:
         user = User(
             email=canonical_email,
-            hashed_password=hash_password(password),
+            hashed_password=await run_in_threadpool(hash_password, password),
             first_name=first_name,
             last_name=last_name,
             phone=phone,
