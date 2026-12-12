@@ -12,7 +12,7 @@ from tests.test_private_documents import documents  # noqa: F401
 from app.models.rider import Rider, RiderStatus
 from app.models.rider_document import RiderDocument, DocumentStatus
 from app.models.vehicle import Vehicle
-from app.models.user import UserRole
+from app.models.user import User, UserRole
 from tests.fleet_audit_fixtures import create_sqlite_audit_table
 from app.api.v1 import vehicles as vehicles_api
 from app.services.fleet_assignment import lock_vehicles, ensure_vehicle_unassigned
@@ -29,6 +29,10 @@ async def fleet(submissions):
         )
     )
     ctx["current"][0].role = UserRole.GERENTE
+    # Administrative creation rechecks the persisted actor after worker waits.
+    actor = await db.get(User, ctx["current"][0].id)
+    actor.role = UserRole.GERENTE
+    ctx["current"][0].token_version = actor.token_version
     first = Vehicle(
         plate="FLEET-1",
         type="MOTO",
