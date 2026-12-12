@@ -5,10 +5,10 @@
 El login público y el compatible verifican bcrypt en un hilo y vuelven a comprobar
 la identidad y sus credenciales antes de continuar. Ambos conservan la versión
 verificada antes de esperar la política, impidiendo adoptar una revocación nueva
-por un refresco del objeto ORM. Diecisiete contratos SQLite y veinte PostgreSQL
+por un refresco del objeto ORM. Dieciocho contratos SQLite y veinte PostgreSQL
 prueban progreso, rechazo sin escrituras, cambios concurrentes y tokens antiguos
 inutilizables. Rechaza la sesión con cambios pendientes sin borrarlos. El control
-temprano conserva 66 casos y añade 37. Los tres cálculos
+temprano conserva 66 casos y añade 38. Los tres cálculos
 de 168 y sus garantías se conservan. Administración, admisión/capacidad y cierres
 externos siguen pendientes. Ver ENTREGA_169.md.
 

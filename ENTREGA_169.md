@@ -19,16 +19,16 @@ ORM, los tokens mantienen la versión anterior y no obtienen la nueva por error.
 Se conservan los errores públicos 400, los errores compatibles 401 y su cabecera,
 los rechazos de repartidores no habilitados y el contrato de último login.
 
-Diecisiete contratos SQLite verifican el hilo real, progreso de otra petición,
+Dieciocho contratos SQLite verifican el hilo real, progreso de otra petición,
 compatibilidad de tokens, contraseñas erróneas, errores y cancelación sin
-escrituras, cuentas ausentes/inactivas y repartidores pendientes. Veinte casos
+escrituras, finalización del hilo entre bucles de eventos distintos, cuentas ausentes/inactivas y repartidores pendientes. Veinte casos
 PostgreSQL utilizan sesiones independientes: seis cambios durante la verificación
 en ambas entradas, identidades precargadas, revocación tardía y edición de
 metadatos. Comprueban rechazo sin escribir, tokens antiguos inutilizables y la
 conservación de cuentas ajenas y de cambios locales todavía no guardados.
 
-El control temprano conserva los 66 casos de la entrega 168 y añade estos 37.
-La suite completa conserva ambos grupos. Se requieren 4.224 pruebas backend
+El control temprano conserva los 66 casos de la entrega 168 y añade estos 38.
+La suite completa conserva ambos grupos. Se requieren 4.225 pruebas backend
 aprobadas con solo dos omisiones opcionales de SDK, 4.323 frontend y 152
 herramientas, además de imágenes, seguridad, recorridos y restauración. El PR
 registra el resultado efectivo del commit integrado.

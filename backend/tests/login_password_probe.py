@@ -1,7 +1,7 @@
 """Pause real bcrypt verification in its AnyIO worker without sharing SQL state."""
 
 import asyncio
-from threading import get_ident
+from threading import Event, get_ident
 from types import SimpleNamespace
 
 import anyio
@@ -17,14 +17,13 @@ PASSWORD = "PasswordLogin169-valid!"
 
 @pytest.fixture
 async def login_probe(monkeypatch):
-    loop = asyncio.get_running_loop()
     loop_thread = get_ident()
     state = SimpleNamespace(
         checkpoint=OperationPause(),
         hashed=await asyncio.to_thread(hash_password, PASSWORD),
         calls=[],
         failure=False,
-        stopped=asyncio.Event(),
+        stopped=Event(),
     )
     api_verify = auth.verify_password
     facade_verify = AuthService.verify_password
@@ -42,7 +41,7 @@ async def login_probe(monkeypatch):
                 raise RuntimeError("injected verification failure")
             return verify(plain, stored)
         finally:
-            loop.call_soon_threadsafe(state.stopped.set)
+            state.stopped.set()
 
     def public(plain, stored):
         return observed(plain, stored, api_verify)
@@ -55,4 +54,4 @@ async def login_probe(monkeypatch):
     yield state
     if state.calls:
         async with asyncio.timeout(30):
-            await state.stopped.wait()
+            assert await asyncio.to_thread(state.stopped.wait, 30)

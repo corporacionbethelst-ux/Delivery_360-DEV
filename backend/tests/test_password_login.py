@@ -16,6 +16,7 @@ from app.models.user import User, UserRole
 from app.models.rider import Rider, RiderStatus
 from app.schemas.auth import LoginRequest
 from app.services.auth_service import AuthService
+from starlette.concurrency import run_in_threadpool
 from tests.login_password_probe import PASSWORD, login_probe  # noqa: F401
 from tests.test_private_documents import documents  # noqa: F401
 
@@ -140,7 +141,7 @@ async def test_cancelled_verification_leaves_no_login_write(
         async with login_probe.checkpoint.run(attempt(login_db, entry)) as pending:
             pending.cancel()
     async with asyncio.timeout(30):
-        await login_probe.stopped.wait()
+        assert await asyncio.to_thread(login_probe.stopped.wait, 30)
     assert await rows(login_db) == before
 
 
@@ -231,3 +232,31 @@ async def test_login_does_not_discard_callers_uncommitted_profile(
     assert user.first_name == "Uncommitted profile" and f.db.in_transaction()
     assert isinstance(pending.result(), HTTPException)
     assert pending.result().status_code == (400 if entry == "api" else 401)
+
+
+def test_worker_completion_survives_distinct_fixture_and_request_loops():
+    fixture_loop = asyncio.new_event_loop()
+    request_loop = asyncio.new_event_loop()
+    patch = pytest.MonkeyPatch()
+    fixture = login_probe.__wrapped__(patch)
+    try:
+        probe = fixture_loop.run_until_complete(anext(fixture))
+
+        async def request():
+            async with probe.checkpoint.run(
+                run_in_threadpool(auth.verify_password, PASSWORD, probe.hashed)
+            ) as pending:
+                assert not pending.done()
+            assert pending.result() is True
+            assert probe.stopped.is_set()
+
+        request_loop.run_until_complete(request())
+    finally:
+        try:
+            fixture_loop.run_until_complete(fixture.aclose())
+        finally:
+            patch.undo()
+            for loop in (request_loop, fixture_loop):
+                loop.run_until_complete(loop.shutdown_asyncgens())
+                loop.run_until_complete(loop.shutdown_default_executor())
+                loop.close()
