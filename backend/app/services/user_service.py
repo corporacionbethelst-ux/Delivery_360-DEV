@@ -7,6 +7,7 @@ Public endpoints retain their own role and optimistic-revision policy.
 from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 from app.core.exceptions import NotFoundError, ValidationError
 from app.core.security import get_password_hash
 from app.models.user import User, UserRole
@@ -36,7 +37,9 @@ class UserService:
                 first_name=user_data.first_name,
                 last_name=user_data.last_name,
                 phone=user_data.phone,
-                hashed_password=get_password_hash(user_data.password),
+                hashed_password=await run_in_threadpool(
+                    get_password_hash, user_data.password
+                ),
                 role=UserRole(user_data.role.value),
                 is_active=user_data.is_active,
             )
@@ -67,7 +70,9 @@ class UserService:
             user = await lock_user(db, user_id)
             security_changed = False
             if "password" in values:
-                user.hashed_password = get_password_hash(values.pop("password"))
+                user.hashed_password = await run_in_threadpool(
+                    get_password_hash, values.pop("password")
+                )
                 user.reset_token = user.reset_token_expires = None
                 security_changed = True
             if "role" in values:
