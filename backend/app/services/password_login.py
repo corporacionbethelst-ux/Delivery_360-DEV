@@ -21,6 +21,10 @@ async def verify_login_password(
     email, role, active = user.email, user.role, user.is_active
     if not await run_in_threadpool(verifier, password, hashed):
         return None
+    # populate_existing would otherwise erase the caller's unflushed changes.
+    # Authentication must neither flush them nor silently discard them.
+    if db.is_modified(user):
+        return None
     return await db.scalar(
         select(User)
         .where(

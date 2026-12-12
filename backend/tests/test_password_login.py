@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI, HTTPException
+from fastapi.security import OAuth2PasswordRequestForm
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, update
 
@@ -22,6 +23,8 @@ from tests.test_private_documents import documents  # noqa: F401
 @pytest.fixture
 async def login_db(documents, login_probe):
     _, db, doc, current, _, _, _ = documents
+    # Match the production session contract, including caller-owned pending data.
+    db.autoflush = False
     uid = current[0].id
     user = await db.get(User, uid)
     user.email = "login169@example.com"
@@ -200,3 +203,31 @@ async def test_pending_rider_remains_forbidden_after_worker_verification(
     async with login_probe.checkpoint.run(attempt(login_db, entry)) as pending:
         pass
     assert pending.result().status_code == 403 and await rows(login_db) == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entry", ["api", "facade"])
+async def test_login_does_not_discard_callers_uncommitted_profile(
+    login_db, login_probe, entry
+):
+    f = login_db
+    user = await f.db.get(User, f.uid)
+    user.first_name = "Uncommitted profile"
+
+    async def direct():
+        try:
+            if entry == "api":
+                return await auth.login(
+                    OAuth2PasswordRequestForm(username=f.email, password=PASSWORD), f.db
+                )
+            return await AuthService().login(
+                f.db, LoginRequest(email=f.email, password=PASSWORD)
+            )
+        except HTTPException as error:
+            return error
+
+    async with login_probe.checkpoint.run(direct()) as pending:
+        pass
+    assert user.first_name == "Uncommitted profile" and f.db.in_transaction()
+    assert isinstance(pending.result(), HTTPException)
+    assert pending.result().status_code == (400 if entry == "api" else 401)

@@ -197,3 +197,27 @@ async def test_nonsecurity_profile_edit_during_verification_still_allows_login(
         if entry == "api"
         else result[2].first_name == "Updated"
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("entry", ["api", "facade"])
+async def test_pending_profile_created_while_verifying_is_not_flushed_or_erased(
+    pg_login, login_probe, entry
+):
+    f = pg_login
+    async with f.sessions() as reader:
+        cached = await reader.get(User, f.uid)
+        async with login_probe.checkpoint.run(invoke(reader, f, entry)) as pending:
+            cached.first_name = "Uncommitted during verification"
+        assert (
+            cached.first_name == "Uncommitted during verification"
+            and reader.in_transaction()
+        )
+        assert isinstance(pending.result(), HTTPException)
+        assert pending.result().status_code == (400 if entry == "api" else 401)
+        async with f.sessions() as observer:
+            original = await observer.get(User, f.uid)
+            assert (
+                original.first_name == "Login" and original.last_login == PREVIOUS_LOGIN
+            )
+        await reader.rollback()
