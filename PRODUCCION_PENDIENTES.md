@@ -1,3 +1,15 @@
+<!-- Entrega171: presupuestos locales de tasa con almacenamiento acotado. -->
+
+## Avance de la entrega 171
+
+El fallback de ventanas fija y deslizante limita presupuestos, eventos y longitud
+de identidad, libera historiales vencidos y rechaza saturación sin expulsar
+presupuestos activos. Conserva los contratos de autenticación, HTTP y CORS;
+protege la admisión local entre hilos y evita recargas por retroceso del reloj.
+Añade 49 casos; el control temprano conserva los anteriores y suma 214. No
+certifica capacidad ni aplica un límite distribuido entre procesos. Redis,
+token_bucket y admisión de bcrypt siguen requiriendo revisión. Ver ENTREGA_171.md.
+
 <!-- Entrega170: administración sin bloquear y autorización después de esperas. -->
 
 ## Avance de la entrega 170

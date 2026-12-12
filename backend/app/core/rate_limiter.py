@@ -1,10 +1,12 @@
 """
-Rate Limiter para control de peticiones por IP y usuario
-Implementación con Redis para distribución horizontal
+Rate limiter with bounded per-process fixed/sliding fallback windows.
+Existing Redis adapters keep their separate semantics; they are not activated here.
 """
 
 import time
 from typing import Tuple
+
+from app.core.local_rate_budget import LocalRateBudget
 
 
 class RateLimiter:
@@ -12,9 +14,19 @@ class RateLimiter:
     Limitador de tasa de peticiones con soporte para múltiples estrategias
     """
 
-    def __init__(self, redis_client=None):
+    def __init__(
+        self,
+        redis_client=None,
+        *,
+        max_local_buckets=4096,
+        max_local_events=65536,
+        max_identifier_length=512,
+    ):
         self.redis = redis_client
-        self._local_storage = {}  # Fallback si no hay Redis
+        self._local = LocalRateBudget(
+            max_local_buckets, max_local_events, max_identifier_length
+        )
+        self._local_storage = self._local.entries
 
     def is_allowed(
         self,
@@ -35,6 +47,7 @@ class RateLimiter:
         Returns:
             Tuple[permitido, info_adicional]
         """
+        self._local.validate(identifier, max_requests, window_seconds)
         if strategy == "fixed_window":
             return self._fixed_window(identifier, max_requests, window_seconds)
         elif strategy == "sliding_window":
@@ -197,24 +210,9 @@ class RateLimiter:
     def _local_fixed_window(
         self, identifier: str, max_requests: int, window_seconds: int, current_time: int
     ) -> Tuple[bool, dict]:
-        """Fallback local para fixed window"""
-        window_key = f"{identifier}:{current_time // window_seconds}"
-
-        if window_key not in self._local_storage:
-            self._local_storage[window_key] = {"count": 0, "created": current_time}
-
-        self._local_storage[window_key]["count"] += 1
-        count = self._local_storage[window_key]["count"]
-
-        remaining = max(0, max_requests - count)
-        reset_time = ((current_time // window_seconds) + 1) * window_seconds
-
-        return count <= max_requests, {
-            "limit": max_requests,
-            "remaining": remaining,
-            "reset": reset_time,
-            "retry_after": None if count <= max_requests else reset_time - current_time,
-        }
+        return self._local.take(
+            "fixed_window", identifier, max_requests, window_seconds, current_time
+        )
 
     def _local_sliding_window(
         self,
@@ -223,44 +221,9 @@ class RateLimiter:
         window_seconds: int,
         current_time: float,
     ) -> Tuple[bool, dict]:
-        """Fallback local para sliding window"""
-        key = f"sliding:{identifier}"
-        window_start = current_time - window_seconds
-
-        if key not in self._local_storage:
-            self._local_storage[key] = []
-
-        # Limpiar timestamps antiguos
-        self._local_storage[key] = [
-            ts for ts in self._local_storage[key] if ts > window_start
-        ]
-
-        request_count = len(self._local_storage[key])
-
-        if request_count < max_requests:
-            self._local_storage[key].append(current_time)
-            remaining = max_requests - request_count - 1
-
-            return True, {
-                "limit": max_requests,
-                "remaining": remaining,
-                "reset": int(current_time + window_seconds),
-                "retry_after": None,
-            }
-        else:
-            oldest = (
-                min(self._local_storage[key])
-                if self._local_storage[key]
-                else current_time
-            )
-            retry_after = int(oldest + window_seconds - current_time)
-
-            return False, {
-                "limit": max_requests,
-                "remaining": 0,
-                "reset": int(current_time + window_seconds),
-                "retry_after": max(1, retry_after),
-            }
+        return self._local.take(
+            "sliding_window", identifier, max_requests, window_seconds, current_time
+        )
 
     def get_usage_stats(self, identifier: str, window_seconds: int = 3600) -> dict:
         """
