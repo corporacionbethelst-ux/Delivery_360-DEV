@@ -129,6 +129,9 @@ def test_strategy_and_policy_keys_cannot_collide(clock):
         assert take(limiter, key, strategy, limit, window)[0]
     assert len(limiter._local_storage) == len(limiter._local.expirations) == 5
     assert not take(limiter, "id", limit=1)[0]
+    clock.now += 0.5
+    assert not take(limiter, "id", limit=1)[0]
+    assert take(limiter, "id", "fixed_window", limit=1)[1]["retry_after"] == 20
 
 
 def test_unknown_strategy_keeps_existing_sliding_budget(clock):

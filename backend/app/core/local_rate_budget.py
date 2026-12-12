@@ -97,7 +97,7 @@ class LocalRateBudget:
             if state.events is None:
                 if state.count >= limit:
                     return False, self._info(
-                        limit, 0, int(state.deadline), max(1, int(state.deadline - now))
+                        limit, 0, int(state.deadline), max(1, ceil(state.deadline - now))
                     )
                 state.count += 1
                 return True, self._info(
