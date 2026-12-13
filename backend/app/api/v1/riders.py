@@ -20,7 +20,7 @@ import uuid
 import logging
 import os
 import inspect
-from starlette.concurrency import run_in_threadpool
+from app.core.password_work import run_password_work as run_in_threadpool
 
 from app.services.admin_authorization import AdminAuthorization
 

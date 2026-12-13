@@ -5,7 +5,7 @@ from sqlalchemy import select
 from datetime import datetime, timezone
 from pydantic import BaseModel, EmailStr
 from typing import Optional
-from starlette.concurrency import run_in_threadpool
+from app.core.password_work import run_password_work as run_in_threadpool
 import logging, secrets, uuid
 from app.core.config import settings
 

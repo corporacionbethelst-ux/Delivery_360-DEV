@@ -7,7 +7,7 @@ from datetime import timedelta
 from fastapi import HTTPException
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
+from app.core.password_work import run_password_work as run_in_threadpool
 
 from app.core.security import hash_password
 from app.models.user import User, utc_now_naive
