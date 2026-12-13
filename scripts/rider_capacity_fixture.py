@@ -33,7 +33,6 @@ def validate_context(data, environment):
 SCRIPT = inspect.getsource(validate_context) + r"""
 import asyncio, json, sys
 from uuid import UUID, uuid5
-from decimal import Decimal
 from sqlalchemy import select, delete, text
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
@@ -42,6 +41,7 @@ from app.models.user import User, UserRole
 from app.models.rider import Rider, RiderStatus
 from app.models.vehicle import Vehicle
 from app.models.order import Order, OrderStatus
+from app.services.order_pricing import calculate, apply
 
 
 async def main():
@@ -92,38 +92,26 @@ async def main():
                 ]
             )
             await db.flush()
-            db.add_all(
-                [
-                    Order(
-                        id=oid,
-                        external_id=tags[i],
-                        assigned_rider_id=rid,
-                        customer_name="Capacity fixture",
-                        customer_phone="0000000000",
-                        pickup_address="Laboratory origin",
-                        delivery_address="Laboratory destination",
-                        status=OrderStatus.ASIGNADO,
-                        currency_code="USD",
-                        pricing_version=1,
-                        pricing_revision=1,
-                        subtotal=1.0,
-                        delivery_fee=1.0,
-                        total=2.0,
-                        subtotal_exact=Decimal("1.00"),
-                        delivery_fee_exact=Decimal("1.00"),
-                        total_exact=Decimal("2.00"),
-                        items_exact=[
-                            {
-                                "name": "Fixture",
-                                "quantity": 1,
-                                "unit_price": "1.00",
-                                "subtotal": "1.00",
-                            }
-                        ],
-                    )
-                    for i, (oid, rid) in enumerate(zip(orders, riders))
-                ]
+            price = calculate(
+                [{"name": "Fixture", "quantity": "1", "unit_price": "1.00"}],
+                delivery_fee="1.00",
             )
+            owned_orders = []
+            for i, (oid, rid) in enumerate(zip(orders, riders)):
+                order = Order(
+                    id=oid,
+                    external_id=tags[i],
+                    assigned_rider_id=rid,
+                    customer_name="Capacity fixture",
+                    customer_phone="0000000000",
+                    pickup_address="Laboratory origin",
+                    delivery_address="Laboratory destination",
+                    status=OrderStatus.ASIGNADO,
+                    currency_code="USD",
+                )
+                apply(order, price)
+                owned_orders.append(order)
+            db.add_all(owned_orders)
             await db.commit()
             result = {
                 "sessions": [

@@ -10,7 +10,7 @@ El nuevo paso exige cero fallos de carga, p95 de hasta 2.000 ms por endpoint y
 etapa, limpieza completa y huellas originales iguales en 28 tablas. Conserva los
 cuatro ensayos previos, los 28 escenarios y todos los controles del CI. Su informe
 se liga al artefacto del commit probado; no contiene tokens ni filas de negocio.
-Añade 19 pruebas de herramientas y requiere 171 en total, además de 4.397 backend,
+Añade 19 pruebas de herramientas y requiere 171 en total, además de 4.398 backend,
 4.323 frontend y los controles de seguridad, imágenes, recuperación y revisión visual.
 
 La preparación solo funciona en el laboratorio propio marcado y en modo testing.
@@ -39,4 +39,9 @@ aprobada y la integración en main; las publicaciones anteriores se conservan.
 La preparación importa Vehicle de forma explícita. Un contrato adicional del backend
 arranca un proceso limpio, ejecuta las importaciones reales del auxiliar y exige
 que todas las relaciones ORM se resuelvan sin depender de app.main o de otras
-fixtures. El control temprano suma ese contrato y requiere294casos.
+fixtures. El control temprano suma ese contrato y requiere 295 casos.
+
+Los pedidos se preparan con calculate/apply del servicio oficial de precios, que
+genera tanto los importes exactos como los artículos compatibles. Una regresión
+con PostgreSQL y el trigger real exige 50 sesiones distintas, 50 pedidos válidos,
+limpieza completa y conservación de las filas originales.
