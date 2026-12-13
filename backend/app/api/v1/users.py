@@ -9,7 +9,7 @@ from fastapi import Header, APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
+from app.core.password_work import run_password_work as run_in_threadpool
 
 from app.api.v1.auth import get_current_user
 from app.core.database import get_db

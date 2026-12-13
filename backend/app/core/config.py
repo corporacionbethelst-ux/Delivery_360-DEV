@@ -140,6 +140,8 @@ class Settings(BaseSettings):
 
     # --- CONFIGURACIÓN DE RATE LIMITING ---
     RATE_LIMIT_PER_MINUTE: int = 60
+    # Per-process password CPU reservations, including those awaiting a thread.
+    PASSWORD_WORK_CAPACITY: int = Field(default=4, ge=1, le=32)
 
     # --- CONFIGURACIÓN DE USUARIO INICIAL (SEED) ---
     FIRST_SUPERUSER_EMAIL: str = "admin@delivery360.com"

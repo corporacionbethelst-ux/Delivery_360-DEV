@@ -1,3 +1,17 @@
+<!-- Entrega173: admisión acotada de trabajo de contraseñas. -->
+
+## Avance de la entrega 173
+
+Los ocho sitios asíncronos ya trasladados al pool comparten ahora una cota de
+reservas bcrypt por proceso, incluyendo las que esperan un hilo. La saturación
+rechaza inmediatamente con HTTP503 y Retry-After2, sin ejecutar el cálculo.
+La cancelación de una petición no libera el cupo de un hilo todavía activo;
+una reserva retirada antes de comenzar nunca puede ejecutar trabajo después.
+PASSWORD_WORK_CAPACITY permite1..32 reservas (4 por defecto). No certifica
+capacidad del hardware ni cuota entre procesos. Continúan Redisasync/atomicidad,
+revisión de adaptadores CRUD antiguos, carga/SLO, aceptación e infraestructura.
+Ver ENTREGA_173.md.
+
 <!-- Entrega172: token_bucket local contabilizado y métricas agregadas. -->
 
 ## Avance de la entrega 172
