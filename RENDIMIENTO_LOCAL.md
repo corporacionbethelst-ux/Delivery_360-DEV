@@ -92,3 +92,36 @@ límite conjunto de cinco minutos. Los informes se conservan en el artefacto
 Antes de afirmar capacidad productiva hay que acordar concurrencia, volumen,
 mezcla de operaciones, duración, infraestructura y objetivos de latencia/errores,
 y repetir con datos representativos en un entorno autorizado.
+
+## Entrega 174: cincuenta sesiones distintas de repartidor
+
+El nuevo ensayo complementa los anteriores sin reemplazarlos:
+
+```sh
+python scripts/local_rider_capacity.py --rounds 3 --max-p95-ms 2000 --wait-request-window --output .delivery360-testing/fifty-riders-174.json
+```
+
+Requiere el laboratorio marcado ya iniciado, sin otros usuarios o ensayos que
+modifiquen sus datos. Crea y elimina sus propias 150 filas temporales; no es una
+prueba de solo lectura durante la preparación. Las solicitudes medidas son GET.
+Comprueba 50 cuentas HTTP distintas, 50 perfiles activos/en línea y una orden
+propia no vacía por repartidor; rechaza accesos a órdenes ajenas. Se conservan
+las huellas originales de 28 tablas, incluidos usuarios y auditoría.
+
+No solicita URLs o credenciales arbitrarias. Los JWT se emiten en la preparación
+de los datos dentro de la API de prueba y se verifican por HTTP; no mide logins
+ni altera su cuota por IP. Los informes no incluyen tokens, contraseñas, IDs,
+correos o filas de negocio. Los archivos existentes no se sobrescriben.
+
+`--rounds` admite 1..5: 100 lecturas secuenciales más 100 por ronda concurrente,
+con hasta 50 lectores. El informe separa errores de carga y los 50 rechazos 403
+esperados; conserva percentiles por endpoint y etapa, throughput por tiempo total
+y el máximo de llamadas cliente observado. No equipara lectores a concurrencia
+interna del servidor. El p95 de 2.000 ms es un objetivo técnico del laboratorio.
+
+CI ejecuta este control en un paso separado de hasta cinco minutos y conserva
+`performance/fifty-riders.json` en `local-functional-browser-checks`. El límite
+máximo del trabajo funcional pasa de 45 a 50 minutos para incluirlo; los cuatro
+ensayos anteriores, sus límites, los 28 escenarios y la restauración permanecen.
+Los criterios de aceptación y los límites del resultado están en
+[OBJETIVOS_CAPACIDAD.md](OBJETIVOS_CAPACIDAD.md).
