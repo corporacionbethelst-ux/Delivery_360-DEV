@@ -534,6 +534,10 @@ jobs:
         run: |
           python scripts/local_test.py init
           python scripts/local_test.py up
+      - name: Verify fifty distinct authenticated rider sessions and owned orders
+        id: rider_capacity
+        timeout-minutes: 5
+        run: python scripts/local_rider_capacity.py --rounds 3 --max-p95-ms 2000 --wait-request-window --output browser-real/performance/fifty-riders.json
       - name: Verify real sessions, permissions and restart persistence
         id: sessions
         run: |
@@ -672,10 +676,6 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-delivery-read.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/delivery-reads
-      - name: Verify fifty distinct authenticated rider sessions and owned orders
-        id: rider_capacity
-        timeout-minutes: 5
-        run: python scripts/local_rider_capacity.py --rounds 3 --max-p95-ms 2000 --wait-request-window --output browser-real/performance/fifty-riders.json
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5

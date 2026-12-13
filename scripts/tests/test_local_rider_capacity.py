@@ -282,7 +282,7 @@ class CapacityTests(unittest.TestCase):
             docker=["docker"],
             compose=["docker", "compose", "-p", "owned"],
         )
-        tool.run.return_value = b'{"remaining_fixture_rows":0}'
+        tool.run.return_value = b'CAPACITY174:{"remaining_fixture_rows":0}\n'
         result = cap.fixture_command(tool, "cleanup", uid(1))
         self.assertEqual(result, {"remaining_fixture_rows": 0})
         args = tool.run.call_args
@@ -339,3 +339,29 @@ class CapacityTests(unittest.TestCase):
         self.assertTrue(result["fixtures_removed"])
         self.assertIsNone(result["protected_snapshots"]["after"])
         self.assertNotIn("private-failure", json.dumps(result, default=str))
+
+    def test_fixture_protocol_handles_noise_duplicate_frames_and_safe_errors(self):
+        tool = Mock(
+            source={"instance": "a" * 16},
+            docker=["docker"],
+            compose=["docker", "compose"],
+        )
+        tool.run.return_value = (
+            b'library-noise\nCAPACITY174:{"remaining_fixture_rows":0}\n'
+        )
+        self.assertEqual(
+            cap.fixture_command(tool, "cleanup", uid(1)), {"remaining_fixture_rows": 0}
+        )
+        for raw, code in [
+            (b"not-json", "fixture_output_invalid"),
+            (b"CAPACITY174:{}\nCAPACITY174:{}", "fixture_output_invalid"),
+            (b'CAPACITY174:{"fixture_error":"marker_mismatch"}', "marker_mismatch"),
+            (b'CAPACITY174:{"fixture_error":"private-secret"}', "fixture_failed"),
+        ]:
+            tool.run.return_value = raw
+            with self.subTest(code=code), self.assertRaises(
+                cap.FixtureFailure
+            ) as error:
+                cap.fixture_command(tool, "cleanup", uid(1))
+            self.assertEqual(error.exception.code, code)
+            self.assertNotIn("private-secret", str(error.exception))

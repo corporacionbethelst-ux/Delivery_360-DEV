@@ -10,7 +10,7 @@ El nuevo paso exige cero fallos de carga, p95 de hasta 2.000 ms por endpoint y
 etapa, limpieza completa y huellas originales iguales en 28 tablas. Conserva los
 cuatro ensayos previos, los 28 escenarios y todos los controles del CI. Su informe
 se liga al artefacto del commit probado; no contiene tokens ni filas de negocio.
-Añade 18 pruebas de herramientas y requiere 170 en total, además de 4.396 backend,
+Añade 19 pruebas de herramientas y requiere 171 en total, además de 4.396 backend,
 4.323 frontend y los controles de seguridad, imágenes, recuperación y revisión visual.
 
 La preparación solo funciona en el laboratorio propio marcado y en modo testing.

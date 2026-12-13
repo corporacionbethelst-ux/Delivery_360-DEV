@@ -165,8 +165,25 @@ async def main():
                 )
             result = {"remaining_fixture_rows": remaining}
     await engine.dispose()
-    print(json.dumps(result))
+    return result
 
-
-asyncio.run(main())
+# Private framed protocol: incidental library output never becomes JSON input.
+from contextlib import redirect_stdout
+import re
+_output = sys.stdout
+try:
+    with redirect_stdout(sys.stderr):
+        _result = asyncio.run(main())
+except Exception as error:
+    _known = {'Testing fixture context required': 'invalid_fixture_context',
+        'Laboratory marker mismatch': 'marker_mismatch',
+        'Fixture identity collision': 'identity_collision'}
+    _name = type(error).__name__
+    _allowed = {'IntegrityError','ProgrammingError','OperationalError','DBAPIError',
+        'ValueError','RuntimeError','OSError','JSONDecodeError'}
+    _result = {'fixture_error': _known.get(str(error), _name if _name in _allowed else 'fixture_failed')}
+    _state = getattr(getattr(error, 'orig', None), 'sqlstate', None)
+    if isinstance(_state, str) and re.fullmatch(r'[0-9A-Z]{5}', _state):
+        _result['sqlstate'] = _state
+print('CAPACITY174:' + json.dumps(_result), file=_output)
 """

@@ -34,15 +34,86 @@ def snapshot(tool):
     return {name: tables[name] for name in sorted(PROTECTED)}
 
 
+class FixtureFailure(ValueError):
+    def __init__(self, code):
+        self.code = code
+        super().__init__("Fixture protocol failed")
+
+
 def fixture_command(tool, action, run_id):
     payload = {"action": action, "run_id": run_id, "instance": tool.source["instance"]}
     fixture.validate_context(payload, "testing")
-    raw = tool.run(
-        tool.compose[len(tool.docker) :]
-        + ["exec", "-T", "api", "python", "-c", fixture.SCRIPT],
-        data=json.dumps(payload).encode(),
-    )
-    return json.loads(raw)
+    try:
+        raw = tool.run(
+            tool.compose[len(tool.docker) :]
+            + ["exec", "-T", "api", "python", "-c", fixture.SCRIPT],
+            data=json.dumps(payload).encode(),
+        )
+    except Exception:
+        # Recovery retains stderr privately. Extract only a fixed exception class
+        # for diagnostics; never copy its message, SQL parameters or credentials.
+        import re
+
+        code = "fixture_exec_failed"
+        root = getattr(tool, "root", None)
+        if isinstance(root, Path):
+            paths = sorted(
+                root.glob("backup-diagnostic-*.private"),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+            if paths:
+                raw_error = (
+                    paths[0].read_bytes()[:65536].decode("utf-8", errors="replace")
+                )
+                names = re.findall(
+                    r"(?m)^(?:[A-Za-z_][A-Za-z0-9_]*\.)*([A-Za-z_][A-Za-z0-9_]*(?:Error|Exception)):",
+                    raw_error,
+                )
+                allowed = {
+                    "ModuleNotFoundError",
+                    "ImportError",
+                    "SyntaxError",
+                    "EOFError",
+                    "JSONDecodeError",
+                    "PermissionError",
+                    "ValueError",
+                    "TypeError",
+                }
+                if names and names[-1] in allowed:
+                    code = "fixture_exec_" + names[-1]
+        raise FixtureFailure(code) from None
+    try:
+        lines = [
+            line[len(b"CAPACITY174:") :]
+            for line in raw.splitlines()
+            if line.startswith(b"CAPACITY174:")
+        ]
+        if len(lines) != 1:
+            raise ValueError("Invalid frame count")
+        result = json.loads(lines[0])
+    except (ValueError, TypeError):
+        raise FixtureFailure("fixture_output_invalid") from None
+    if isinstance(result, dict) and "fixture_error" in result:
+        allowed = {
+            "invalid_fixture_context",
+            "marker_mismatch",
+            "identity_collision",
+            "IntegrityError",
+            "ProgrammingError",
+            "OperationalError",
+            "DBAPIError",
+            "ValueError",
+            "RuntimeError",
+            "OSError",
+            "JSONDecodeError",
+            "fixture_failed",
+        }
+        code = result["fixture_error"]
+        if type(code) is not str or code not in allowed:
+            code = "fixture_failed"
+        raise FixtureFailure(code)
+    return result
 
 
 class RiderClient(bench.Client):
@@ -256,6 +327,8 @@ def run(tool, rounds=3, max_p95_ms=None):
     try:
         sessions = fixture_command(tool, "seed", run_id)["sessions"]
         report.update(measure(tool, sessions, rounds, max_p95_ms))
+    except FixtureFailure as error:
+        report.update(passed=False, scenario_error=error.code)
     except Exception:
         # Preserve a safe failure result, then clean up even a seed that committed
         # before its output was lost. No exception text, identities or tokens leak.
@@ -269,8 +342,12 @@ def run(tool, rounds=3, max_p95_ms=None):
                 and type(clean["remaining_fixture_rows"]) is int
                 and clean["remaining_fixture_rows"] == 0
             )
+        except FixtureFailure as error:
+            report["fixtures_removed"] = False
+            report["cleanup_error"] = error.code
         except Exception:
             report["fixtures_removed"] = False
+            report["cleanup_error"] = "cleanup_failed"
         try:
             after = snapshot(tool)
         except Exception:
