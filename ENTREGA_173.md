@@ -7,7 +7,7 @@ que ya empezó; no crea una cola ilimitada de peticiones esperando bcrypt.
 La reserva es inmediata bajo lock, también entre bucles de eventos distintos.
 
 PASSWORD_WORK_CAPACITY acepta1..32, con4 por defecto, y se documenta en ambos
-archivos de entorno de ejemplo. Los valores fuera del intervalo fallan al cargar
+archivos de entorno de ejemplo. Docker Compose transmite la variable del .env raíz al backend. Los valores fuera del intervalo fallan al cargar
 la configuración. Es una cota de seguridad configurable; no una medición del
 hardware ni una garantía de capacidad para50repartidores. Los procesos mantienen
 contadores independientes y comparten el pool existente con otras tareas.

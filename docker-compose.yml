@@ -60,6 +60,7 @@ services:
       SECRET_KEY: DVb1Bx3McB2IkOCcnLjGJfEcuVzbOYvVDMdbr8kEt1E
       ENVIRONMENT: development
       PROJECT_NAME: Delivery360
+      PASSWORD_WORK_CAPACITY: ${PASSWORD_WORK_CAPACITY:-4}
       # Frontend URL para enlaces de recuperación
       FRONTEND_URL: http://localhost:3000
       # Email Configuration (Lote 12.1.3)
