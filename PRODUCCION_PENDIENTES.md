@@ -1,3 +1,16 @@
+<!-- Entrega172: token_bucket local contabilizado y métricas agregadas. -->
+
+## Avance de la entrega 172
+
+El fallback token_bucket consume y repone crédito real, incluso al fallar Redis,
+con deuda entera, almacenamiento acotado y un temporizador por presupuesto.
+La expiración no borra consumos posteriores. Añade siete series Prometheus
+agregadas por proceso, sin etiquetas de identidad ni consumo de cuota al leer.
+40 casos nuevos conservan los de la 171 y elevan el control temprano a 254.
+Redis sano, rutas y políticas del middleware permanecen. No hay continuidad
+de cuota entre backends ni certificación de capacidad. Continúan Redisasync/
+atomicidad, admisiónbcrypt, aceptación e infraestructura. Ver ENTREGA_172.md.
+
 <!-- Entrega171: presupuestos locales de tasa con almacenamiento acotado. -->
 
 ## Avance de la entrega 171
