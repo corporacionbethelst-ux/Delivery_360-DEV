@@ -1,3 +1,16 @@
+<!-- Entrega174: 50 sesiones distintas y criterio de capacidad auditable. -->
+
+## Avance de la entrega 174
+
+Añade un ensayo de 50 identidades HTTP distintas de repartidor con pedidos propios
+no vacíos, rechazo de pedidos ajenos, medición por endpoint y limpieza de sus datos.
+Requiere cero errores, p95 técnico de laboratorio de hasta2.000ms, eliminación de
+las150filas de prueba y conservación de28tablas originales. Mantiene los ensayos
+anteriores. El cierre del segundo control de rendimiento depende del CI aprobado;
+OBJETIVOS_CAPACIDAD.md define los cuatro controles y conserva carga sostenida e
+infraestructura final pendientes. No mide logins ni certifica producción.
+Ver ENTREGA_174.md y RENDIMIENTO_LOCAL.md.
+
 <!-- Entrega173: admisión acotada de trabajo de contraseñas. -->
 
 ## Avance de la entrega 173
