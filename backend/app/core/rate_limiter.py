@@ -1,5 +1,5 @@
 """
-Rate limiter with bounded per-process fixed/sliding fallback windows.
+Rate limiter with bounded per-process fixed/sliding/token fallback budgets.
 Existing Redis adapters keep their separate semantics; they are not activated here.
 """
 
@@ -199,13 +199,12 @@ class RateLimiter:
             except Exception:
                 pass
 
-        # Fallback local simple
-        return True, {
-            "limit": max_requests,
-            "remaining": max_requests,
-            "reset": 0,
-            "retry_after": None,
-        }
+        return self._local.take(
+            "token_bucket", identifier, max_requests, window_seconds, current_time
+        )
+
+    def local_storage_status(self) -> dict[str, int]:
+        return self._local.snapshot()
 
     def _local_fixed_window(
         self, identifier: str, max_requests: int, window_seconds: int, current_time: int
