@@ -100,6 +100,7 @@ def fixture_command(tool, action, run_id):
             "marker_mismatch",
             "identity_collision",
             "IntegrityError",
+            "InvalidRequestError",
             "ProgrammingError",
             "OperationalError",
             "DBAPIError",

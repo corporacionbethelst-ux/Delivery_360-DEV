@@ -40,6 +40,7 @@ from app.core.database import AsyncSessionLocal, engine
 from app.core.security import create_access_token, hash_password
 from app.models.user import User, UserRole
 from app.models.rider import Rider, RiderStatus
+from app.models.vehicle import Vehicle
 from app.models.order import Order, OrderStatus
 
 
@@ -180,7 +181,7 @@ except Exception as error:
         'Fixture identity collision': 'identity_collision'}
     _name = type(error).__name__
     _allowed = {'IntegrityError','ProgrammingError','OperationalError','DBAPIError',
-        'ValueError','RuntimeError','OSError','JSONDecodeError'}
+        'ValueError','RuntimeError','OSError','JSONDecodeError','InvalidRequestError'}
     _result = {'fixture_error': _known.get(str(error), _name if _name in _allowed else 'fixture_failed')}
     _state = getattr(getattr(error, 'orig', None), 'sqlstate', None)
     if isinstance(_state, str) and re.fullmatch(r'[0-9A-Z]{5}', _state):
