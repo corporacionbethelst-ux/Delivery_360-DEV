@@ -77,7 +77,7 @@ class RateLimitMiddleware:
         identifier = f"policy:{policy}:{identity}"
 
         # Verificar rate limit
-        allowed, info = rate_limiter.is_allowed(
+        allowed, info = await rate_limiter.is_allowed_async(
             identifier=identifier,
             max_requests=limit,
             window_seconds=window,

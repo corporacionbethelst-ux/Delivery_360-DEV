@@ -61,6 +61,7 @@ services:
       ENVIRONMENT: development
       PROJECT_NAME: Delivery360
       PASSWORD_WORK_CAPACITY: ${PASSWORD_WORK_CAPACITY:-4}
+      RATE_LIMIT_REDIS_ENABLED: ${RATE_LIMIT_REDIS_ENABLED:-false}
       # Frontend URL para enlaces de recuperación
       FRONTEND_URL: http://localhost:3000
       # Email Configuration (Lote 12.1.3)

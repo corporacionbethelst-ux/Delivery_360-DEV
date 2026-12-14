@@ -1,9 +1,10 @@
 """
 Rate limiter with bounded per-process fixed/sliding/token fallback budgets.
-Existing Redis adapters keep their separate semantics; they are not activated here.
+Legacy synchronous adapters stay separate from the opt-in atomic asyncio HTTP path.
 """
 
 import time
+from contextlib import asynccontextmanager
 from typing import Tuple
 
 from app.core.local_rate_budget import LocalRateBudget
@@ -23,6 +24,7 @@ class RateLimiter:
         max_identifier_length=512,
     ):
         self.redis = redis_client
+        self._async_budget = None
         self._local = LocalRateBudget(
             max_local_buckets, max_local_events, max_identifier_length
         )
@@ -56,6 +58,62 @@ class RateLimiter:
             return self._token_bucket(identifier, max_requests, window_seconds)
         else:
             return self._sliding_window(identifier, max_requests, window_seconds)
+
+    @asynccontextmanager
+    async def redis_session(self, enabled, url):
+        """Own the optional asyncio client inside the application's event loop."""
+        if not enabled:
+            yield
+            return
+        from redis.asyncio import Redis
+        from app.core.async_rate_budget import AsyncRedisSlidingBudget
+
+        client = Redis.from_url(
+            url,
+            socket_connect_timeout=0.2,
+            socket_timeout=0.2,
+            max_connections=64,
+            retry_on_timeout=False,
+        )
+        budget = AsyncRedisSlidingBudget(client)
+        if self._async_budget is not None:
+            await client.aclose()
+            raise RuntimeError("Redis rate budget already started")
+        self._async_budget = budget
+        try:
+            yield
+        finally:
+            self._async_budget = None
+            await client.aclose()
+
+    async def is_allowed_async(
+        self,
+        identifier,
+        max_requests=100,
+        window_seconds=60,
+        strategy="sliding_window",
+    ):
+        """HTTP uses atomic async Redis only when explicitly enabled at startup."""
+        if self._async_budget is not None and strategy == "sliding_window":
+            return await self._async_budget.take(
+                identifier, max_requests, window_seconds
+            )
+        if self.redis is None:
+            return self.is_allowed(identifier, max_requests, window_seconds, strategy)
+        # Legacy synchronous Redis adapters remain available to sync callers.
+        # HTTP must never invoke a blocking client on its event loop.
+        self._local.validate(identifier, max_requests, window_seconds)
+        return self._local.take(
+            (
+                strategy
+                if strategy in {"fixed_window", "token_bucket"}
+                else "sliding_window"
+            ),
+            identifier,
+            max_requests,
+            window_seconds,
+            time.time(),
+        )
 
     def _fixed_window(
         self, identifier: str, max_requests: int, window_seconds: int
