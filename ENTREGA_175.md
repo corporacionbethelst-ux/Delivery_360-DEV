@@ -39,3 +39,9 @@ digest, inventarios AMD64/ARM64 de 73 paquetes y exportaciones GHA verificadas.
 Rendimiento sigue en 2/4 (50%) y el cuadro global en 22/35 (~63%). Esta entrega
 no sustituye carga sostenida, SLO de negocio, hardware definitivo ni aceptación.
 Véase REDIS_LIMITES_HTTP.md para activación y límites operativos. Sin despliegue.
+
+La primera ejecución aprobó las 4.444 pruebas, pero consumió el presupuesto de
+45 minutos al subir cobertura a un servicio externo sin token. El trabajo backend
+dispone ahora de 60 minutos, conserva su XML como artefacto de GitHub y limita a
+dos minutos la subida opcional a Codecov. Esta conserva su carácter no bloqueante;
+ninguna prueba o condición de admisión de la suite se omite.
