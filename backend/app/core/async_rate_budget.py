@@ -1,4 +1,4 @@
-"""Atomic Redis admission for the HTTP sliding window; fail closed on uncertainty."""
+"""Atomic async Redis windows with shared admission; fail closed on uncertainty."""
 
 import asyncio
 from hashlib import sha256
@@ -34,6 +34,40 @@ else
     retry = math.max(1, math.ceil((tonumber(oldest[2]) + window - now) / 1000))
 end
 return {allowed, math.max(0, limit - count), math.floor((now + window) / 1000), retry}
+"""
+
+
+# Fixed windows share the same admission reservation and Redis connection pool.
+# Only admitted requests are counted; the TTL ends at the server-clock boundary.
+FIXED_SCRIPT = """
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local window = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+local period = math.floor(now / window)
+local state = redis.call('HMGET', KEYS[1], 'period', 'count')
+local count = 0
+if state[1] or state[2] then
+    local previous = tonumber(state[1])
+    local retained = tonumber(state[2])
+    if not previous or not retained or previous < 0 or previous ~= math.floor(previous)
+        or retained < 1 or retained > limit or retained ~= math.floor(retained) then
+        return {-1, 0, math.floor(now / 1000) + 1, 1}
+    end
+    if previous > period then
+        return {0, 0, math.floor(now / 1000) + 1, 1}
+    end
+    if previous == period then count = retained end
+end
+local deadline = (period + 1) * window
+local reset = math.floor(deadline / 1000)
+if count >= limit then
+    return {0, 0, reset, math.max(1, math.ceil((deadline - now) / 1000))}
+end
+count = count + 1
+redis.call('HSET', KEYS[1], 'period', period, 'count', count)
+redis.call('PEXPIRE', KEYS[1], deadline - now)
+return {1, limit - count, reset, 0}
 """
 
 
@@ -80,7 +114,18 @@ class AsyncRedisSlidingBudget:
             limit=limit, remaining=0, reset=int(time.time()) + 1, retry_after=1
         )
 
+    def fixed_key(self, identifier, limit, window):
+        # Sliding keys always end with a hex digest. A non-hex suffix also
+        # isolates fixed keys from callers using a different valid namespace.
+        return self.key(identifier, limit, window) + ":fixed"
+
     async def take(self, identifier, limit, window):
+        return await self._take(identifier, limit, window, fixed=False)
+
+    async def take_fixed(self, identifier, limit, window):
+        return await self._take(identifier, limit, window, fixed=True)
+
+    async def _take(self, identifier, limit, window, *, fixed):
         LocalRateBudget.validate(identifier, limit, window)
         # No await between checking/reserving: one event loop owns this instance.
         # No queue of waiting callers or detached work survives cancellation.
@@ -93,9 +138,13 @@ class AsyncRedisSlidingBudget:
         try:
             async with asyncio.timeout(self.timeout_seconds):
                 values = await self.client.eval(
-                    SLIDING_SCRIPT,
+                    FIXED_SCRIPT if fixed else SLIDING_SCRIPT,
                     1,
-                    self.key(identifier, limit, window),
+                    (
+                        self.fixed_key(identifier, limit, window)
+                        if fixed
+                        else self.key(identifier, limit, window)
+                    ),
                     window * 1000,
                     limit,
                     uuid4().hex,
