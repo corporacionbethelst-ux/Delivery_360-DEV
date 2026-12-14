@@ -115,9 +115,9 @@ class AsyncRedisSlidingBudget:
         )
 
     def fixed_key(self, identifier, limit, window):
-        # A separate segment cannot collide with the existing sliding hash.
-        digest = self.key(identifier, limit, window).rsplit(":", 1)[-1]
-        return self.namespace + ":fixed:" + digest
+        # Sliding keys always end with a hex digest. A non-hex suffix also
+        # isolates fixed keys from callers using a different valid namespace.
+        return self.key(identifier, limit, window) + ":fixed"
 
     async def take(self, identifier, limit, window):
         return await self._take(identifier, limit, window, fixed=False)

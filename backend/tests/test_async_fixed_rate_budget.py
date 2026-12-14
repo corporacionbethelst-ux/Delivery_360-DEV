@@ -398,3 +398,19 @@ async def test_async_fixed_real_redis_http_contract_when_caller_selects_fixed(
         )
         assert (await client.get("/health")).status_code == 200
         assert calls.count("/api/v1/auth/login") == 13 and not limiter._local.entries
+
+
+@pytest.mark.asyncio
+async def test_async_fixed_real_redis_cannot_alias_another_sliding_namespace(
+    native_budget,
+):
+    clients, clock, budgets = fixed_fixture(native_budget)
+    base = budgets[0]
+    other = AsyncRedisSlidingBudget(
+        ClockRedis(clients[1], clock), namespace=base.namespace + ":fixed"
+    )
+    assert base.fixed_key("one", 1, 60) != other.key("one", 1, 60)
+    assert (await base.take_fixed("one", 1, 60))[0]
+    assert (await other.take("one", 1, 60))[0]
+    assert await clients[0].type(base.fixed_key("one", 1, 60)) == b"hash"
+    assert await clients[1].type(other.key("one", 1, 60)) == b"zset"

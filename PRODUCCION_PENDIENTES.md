@@ -6,8 +6,8 @@ La ruta asíncrona admite también ventanas fijas, con lectura, decisión, conte
 caducidad en una operación Lua. Conserva las claves y el script deslizante de 175,
 y ambas estrategias comparten 64 operaciones pendientes y el plazo de 250 ms.
 Rechazos no renuevan la caducidad ni aumentan el contador; el retroceso del reloj
-o estado dañado rechaza sin reiniciar crédito. Añade 32 contratos, 18 con Redis
-real, conservando los anteriores: 373 tempranos y 4.476 backend requeridos.
+o estado dañado rechaza sin reiniciar crédito. Añade 33 contratos, 19 con Redis
+real, conservando los anteriores: 374 tempranos y 4.477 backend requeridos.
 El middleware continúa usando ventana deslizante y el modo local por defecto.
 Los adaptadores síncronos y token_bucket siguen pendientes; no cierra carga
 sostenida, hardware ni aceptación. Ver ENTREGA_176.md y REDIS_LIMITES_HTTP.md.

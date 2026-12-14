@@ -17,7 +17,7 @@ siguiente período empieza una cuota nueva; el retroceso del reloj rechaza sin
 reiniciar crédito. Un estado parcial, corrupto o de otro tipo rechaza sin repararse.
 La aritmética de contador/período admite las políticas enteras positivas de 32 bits.
 
-Añade 32 contratos, incluidos 18 con Redis real seleccionado expresamente en
+Añade 33 contratos, incluidos 19 con Redis real seleccionado expresamente en
 loopback/base15 y claves exclusivas. Cubren 50 llamadas desde dos clientes, límite
 exacto, frontera temporal y Retry-After fraccional, reloj atrás, expiración sin
 renovación, separación frente a deslizante, estados corruptos, confirmación perdida,
@@ -25,7 +25,7 @@ límites enteros y contrato HTTP/CORS para un consumidor que selecciona ventana 
 Los casos de tiempo controlado conservan almacenamiento y Lua reales; otro usa
 TIME del servidor sin sustituirlo. No usa FLUSHDB ni datos originales.
 
-Se requieren 4.476 pruebas backend y 373 controles tempranos, conservando las
+Se requieren 4.477 pruebas backend y 374 controles tempranos, conservando las
 4.323 frontend, 171 herramientas, 28 escenarios, ensayo de 50 repartidores, restauración,
 seguridad e inventarios. La evidencia se vincula al commit probado antes de integrar.
 
@@ -35,3 +35,8 @@ fijos no migran cuotas locales/síncronas antiguas. Los adaptadores síncronos y
 token_bucket siguen pendientes, además de carga sostenida, SLO, hardware final
 y aceptación. Rendimiento conserva 2/4 y el cuadro global 22/35: esta mejora no
 inventa cierres externos. Ver REDIS_LIMITES_HTTP.md.
+
+Una regresión adicional reproduce una colisión real con otro espacio de nombres
+deslizante válido. La etiqueta fija se coloca como sufijo no hexadecimal: no
+puede confundirse con el digest final de ninguna clave deslizante, conservando
+las claves anteriores de 175. El caso exige que ambos tipos coexistan en Redis.
