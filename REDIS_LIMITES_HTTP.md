@@ -50,3 +50,41 @@ un prefijo aleatorio; no ejecutan FLUSHDB ni borran presupuestos compartidos.
 El CI selecciona su servicio Redis aislado. El laboratorio de negocio y sus
 ensayos de 50 repartidores conservan el modo local por defecto; no se confunden
 sus métricas con una medición de este nuevo modo.
+
+
+## Ventana fija asíncrona — entrega 176
+
+Los consumidores de `RateLimiter.is_allowed_async` pueden seleccionar
+`strategy="fixed_window"`. Con el cliente Redis opcional activo, la decisión
+fija se realiza en un EVAL atómico; con el modo local se conserva el presupuesto
+local anterior. El middleware HTTP sigue seleccionando `sliding_window`, de
+modo que no se modifican las cuotas ni la estrategia de las rutas existentes.
+
+Las ventanas fijas se alinean a múltiplos de su duración según TIME de Redis.
+Usan claves separadas `:fixed:` y conservan intactas las claves deslizantes.
+El hash retiene solo período y contador: los rechazos no incrementan el consumo
+ni prolongan la vida de la clave. Al llegar al siguiente período empieza una
+cuota nueva; un retroceso del reloj al período anterior rechaza sin reiniciarla.
+El estado incompleto, incorrecto o de tipo inesperado rechaza y se conserva.
+
+Fija y deslizante comparten el mismo cliente, el máximo de 64 operaciones
+pendientes y el plazo de 250 ms. Una confirmación perdida no se reintenta ni
+consume un presupuesto local alternativo; cancelar no devuelve un crédito
+que Redis podría haber confirmado.
+
+El nuevo presupuesto fijo no migra consumos locales o de los adaptadores
+síncronos anteriores. Coordina la actualización de los consumidores antes de
+adoptarlo en un entorno compartido. Los adaptadores síncronos y token_bucket
+no quedan migrados por esta entrega. No se activa Redis automáticamente.
+
+Las 32 pruebas nuevas incluyen 18 casos con Redis real, usando el mismo requisito
+explícito de loopback/base15 y prefijos exclusivos. Algunas controlan únicamente
+TIME dentro del script para verificar límites exactos; el almacenamiento, Lua
+y las operaciones son reales. Otra comprueba el reloj del servidor sin sustituirlo.
+Desde `backend`, con `TEST_RATE_REDIS_URL` del laboratorio:
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 pytest tests/test_async_fixed_rate_budget.py -v
+```
+
+No constituye carga sostenida ni certificación del servidor definitivo.

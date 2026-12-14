@@ -94,6 +94,10 @@ class RateLimiter:
         strategy="sliding_window",
     ):
         """HTTP uses atomic async Redis only when explicitly enabled at startup."""
+        if self._async_budget is not None and strategy == "fixed_window":
+            return await self._async_budget.take_fixed(
+                identifier, max_requests, window_seconds
+            )
         if self._async_budget is not None and strategy == "sliding_window":
             return await self._async_budget.take(
                 identifier, max_requests, window_seconds
