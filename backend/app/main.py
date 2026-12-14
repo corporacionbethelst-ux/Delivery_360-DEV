@@ -87,7 +87,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.warning("Fase 8 scheduler no pudo iniciarse: %s", exc)
 
     logger.info("Delivery360 API started successfully")
-    yield
+    from app.core.rate_limiter import rate_limiter
+
+    async with rate_limiter.redis_session(
+        settings.RATE_LIMIT_REDIS_ENABLED, settings.REDIS_URL
+    ):
+        yield
 
     if fase8_scheduler_started:
         try:

@@ -1,3 +1,18 @@
+<!-- Entrega175: presupuesto HTTP Redis asíncrono y atómico opcional. -->
+
+## Avance de la entrega 175
+
+El middleware ofrece una ventana deslizante compartida mediante asyncio y una
+operación Lua atómica. Conserva el modo local por defecto; el opt-in crea/cierra
+su cliente dentro de la aplicación. La caída o resultado incierto de Redis
+rechaza sin reintento ni cuota local alternativa. Admisión acotada a 64 operaciones
+y plazo de 250 ms; claves opacas con caducidad y eventos simultáneos distintos.
+Añade 46 contratos, siete con Redis real, preservando los anteriores (341 tempranos,
+4.444 backend). La publicación 174 está verificada completamente.
+Rendimiento permanece 2/4 y global22/35; siguen carga sostenida, SLO, hardware y
+aceptación. Los adaptadores síncronos de otras estrategias no se declaran migrados.
+Ver ENTREGA_175.md y REDIS_LIMITES_HTTP.md. Sin despliegue ni activación automática.
+
 <!-- Entrega174: 50 sesiones distintas y criterio de capacidad auditable. -->
 
 ## Avance de la entrega 174
