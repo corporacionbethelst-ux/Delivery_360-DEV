@@ -1,3 +1,11 @@
+## Entrega 177 — débito Redis atómico con reposición exacta
+
+Ruta asíncrona token_bucket con TIME de Redis, débito entero exacto, plazo y
+admisión compartidos. 43 contratos nuevos/28 nativos; comparación contra modelo
+Python, frontera grande y cancelación tras commit. Redis síncrono sigue pendiente.
+Modo local predeterminado y rutas HTTP deslizantes conservados. Sin despliegue.
+Rendimiento 2/4; global 22/35. Ver ENTREGA_177.md y REDIS_LIMITES_HTTP.md.
+
 <!-- Entrega176: ventana fija Redis asíncrona con admisión compartida. -->
 
 ## Avance de la entrega 176
