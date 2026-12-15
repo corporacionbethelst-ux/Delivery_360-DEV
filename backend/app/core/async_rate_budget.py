@@ -71,6 +71,116 @@ return {1, limit - count, reset, 0}
 """
 
 
+# Integer limbs keep debt = milliseconds * tokens exact up to 32-bit policies.
+# Each multiplication/division intermediate stays below 2^51 in Lua's double.
+TOKEN_SCRIPT = """
+local BASE = 1000000
+local function trim(a)
+    while #a > 1 and a[#a] == 0 do table.remove(a) end
+    return a
+end
+local function parse(s)
+    if not s or #s > 22 or not string.match(s, '^%d+$')
+        or (#s > 1 and string.sub(s, 1, 1) == '0') then return nil end
+    local a = {}
+    for right = #s, 1, -6 do
+        a[#a + 1] = tonumber(string.sub(s, math.max(1, right - 5), right))
+    end
+    return trim(a)
+end
+local function number(n) return parse(string.format('%.0f', n)) end
+local function encode(a)
+    local s = tostring(a[#a])
+    for i = #a - 1, 1, -1 do s = s .. string.format('%06d', a[i]) end
+    return s
+end
+local function compare(a, b)
+    if #a ~= #b then return #a < #b and -1 or 1 end
+    for i = #a, 1, -1 do
+        if a[i] ~= b[i] then return a[i] < b[i] and -1 or 1 end
+    end
+    return 0
+end
+local function add(a, b)
+    local out, carry = {}, 0
+    for i = 1, math.max(#a, #b) do
+        local value = (a[i] or 0) + (b[i] or 0) + carry
+        out[i], carry = value % BASE, math.floor(value / BASE)
+    end
+    if carry > 0 then out[#out + 1] = carry end
+    return trim(out)
+end
+local function subtract(a, b)
+    local out, borrow = {}, 0
+    for i = 1, #a do
+        local value = a[i] - (b[i] or 0) - borrow
+        borrow = value < 0 and 1 or 0
+        out[i] = value + borrow * BASE
+    end
+    return trim(out)
+end
+local function multiply(a, factor)
+    local out, carry = {}, 0
+    for i = 1, #a do
+        local value = a[i] * factor + carry
+        out[i], carry = value % BASE, math.floor(value / BASE)
+    end
+    while carry > 0 do
+        out[#out + 1], carry = carry % BASE, math.floor(carry / BASE)
+    end
+    return trim(out)
+end
+local function ceil_small(a, divisor)
+    local out, remainder = {}, 0
+    for i = #a, 1, -1 do
+        local value = remainder * BASE + a[i]
+        out[i] = math.floor(value / divisor)
+        remainder = value - out[i] * divisor
+    end
+    local result = 0
+    for i = #out, 1, -1 do result = result * BASE + out[i] end
+    return result + (remainder > 0 and 1 or 0)
+end
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local window, limit = tonumber(ARGV[1]), tonumber(ARGV[2])
+local cost = number(window)
+local capacity = multiply(cost, limit)
+local state = redis.call('HMGET', KEYS[1], 'debt', 'checked_ms')
+local debt = {0}
+if redis.call('EXISTS', KEYS[1]) == 1 then
+    debt = parse(state[1])
+    local previous = state[2] and tonumber(state[2])
+    if not debt or not previous or redis.call('HLEN', KEYS[1]) ~= 2
+        or not string.match(state[2], '^%d+$') or #state[2] > 16
+        or previous < 0 or previous > 9007199254740991
+        or previous ~= math.floor(previous) or compare(debt, capacity) > 0 then
+        return {-1, 0, math.floor(now / 1000) + 1, 1}
+    end
+    if previous > now then return {0, 0, math.floor(now / 1000) + 1, 1} end
+    local repaid = multiply(number(math.min(window, now - previous)), limit)
+    debt = compare(repaid, debt) >= 0 and {0} or subtract(debt, repaid)
+end
+local charged = add(debt, cost)
+if compare(charged, capacity) > 0 then
+    local needed = subtract(charged, capacity)
+    return {0, 0, math.ceil((now + ceil_small(debt, limit)) / 1000),
+        math.max(1, math.ceil(ceil_small(needed, limit) / 1000))}
+end
+debt = charged
+local recovery_ms = ceil_small(debt, limit)
+redis.call('HSET', KEYS[1], 'debt', encode(debt), 'checked_ms', string.format('%.0f', now))
+redis.call('PEXPIRE', KEYS[1], recovery_ms)
+-- Remaining whole tokens: binary search avoids multiplying two 41-bit values.
+local free, low, high = subtract(capacity, debt), 0, limit
+while low < high do
+    local mid = math.floor((low + high + 1) / 2)
+    if compare(multiply(cost, mid), free) <= 0 then low = mid else high = mid - 1 end
+end
+return {1, low, math.ceil((now + recovery_ms) / 1000), 0}
+"""
+
+
 class AsyncRedisSlidingBudget:
     def __init__(
         self,
@@ -125,7 +235,13 @@ class AsyncRedisSlidingBudget:
     async def take_fixed(self, identifier, limit, window):
         return await self._take(identifier, limit, window, fixed=True)
 
-    async def _take(self, identifier, limit, window, *, fixed):
+    def token_key(self, identifier, limit, window):
+        return self.key(identifier, limit, window) + ":token"
+
+    async def take_token(self, identifier, limit, window):
+        return await self._take(identifier, limit, window, fixed=False, token=True)
+
+    async def _take(self, identifier, limit, window, *, fixed, token=False):
         LocalRateBudget.validate(identifier, limit, window)
         # No await between checking/reserving: one event loop owns this instance.
         # No queue of waiting callers or detached work survives cancellation.
@@ -138,12 +254,20 @@ class AsyncRedisSlidingBudget:
         try:
             async with asyncio.timeout(self.timeout_seconds):
                 values = await self.client.eval(
-                    FIXED_SCRIPT if fixed else SLIDING_SCRIPT,
+                    (
+                        TOKEN_SCRIPT
+                        if token
+                        else FIXED_SCRIPT if fixed else SLIDING_SCRIPT
+                    ),
                     1,
                     (
-                        self.fixed_key(identifier, limit, window)
-                        if fixed
-                        else self.key(identifier, limit, window)
+                        self.token_key(identifier, limit, window)
+                        if token
+                        else (
+                            self.fixed_key(identifier, limit, window)
+                            if fixed
+                            else self.key(identifier, limit, window)
+                        )
                     ),
                     window * 1000,
                     limit,
