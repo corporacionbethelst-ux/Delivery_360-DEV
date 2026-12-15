@@ -146,7 +146,7 @@ jobs:
         if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' }}
         run: |
           cd backend
-          pytest tests/ -v --cov=app --cov-report=xml --cov-report=html
+          pytest tests/ -v --cov=app --cov-report=xml --cov-report=html --durations=20
         env:
           DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
           TEST_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
@@ -531,7 +531,7 @@ jobs:
 
   local-functional-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 56
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -553,6 +553,10 @@ jobs:
         id: rider_capacity
         timeout-minutes: 5
         run: python scripts/local_rider_capacity.py --rounds 3 --max-p95-ms 2000 --wait-request-window --output browser-real/performance/fifty-riders.json
+      - name: Verify paced sustained reads by fifty distinct riders
+        id: rider_sustained
+        timeout-minutes: 6
+        run: python scripts/local_rider_sustained.py --duration-seconds 120 --interval-seconds 10 --max-p95-ms 2000 --wait-request-window --output browser-real/performance/sustained-riders.json
       - name: Verify real sessions, permissions and restart persistence
         id: sessions
         run: |

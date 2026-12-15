@@ -130,14 +130,20 @@ def client(db_session, monkeypatch, tmp_path) -> Generator[TestClient, None, Non
     app.dependency_overrides.clear()
 
 
-@pytest.fixture(scope="function")
-async def test_user(db_session: AsyncSession) -> User:
-    """Create a test user for authentication tests."""
+@pytest.fixture(scope="session")
+def seeded_user_password_hash() -> str:
+    """Reuse only the fixed seed credential; production hashing stays real."""
     from app.core.security import get_password_hash as hash_pwd
-    
+
+    return hash_pwd("testpassword123")
+
+
+@pytest.fixture(scope="function")
+async def test_user(db_session: AsyncSession, seeded_user_password_hash: str) -> User:
+    """Create an independent account with the real, session-scoped seed hash."""
     user = User(
         email="testuser@example.com",
-        hashed_password=hash_pwd("testpassword123"),
+        hashed_password=seeded_user_password_hash,
         first_name="Test",
         last_name="User",
         role=UserRole.OPERADOR,

@@ -125,3 +125,32 @@ máximo del trabajo funcional pasa de 45 a 50 minutos para incluirlo; los cuatro
 ensayos anteriores, sus límites, los 28 escenarios y la restauración permanecen.
 Los criterios de aceptación y los límites del resultado están en
 [OBJETIVOS_CAPACIDAD.md](OBJETIVOS_CAPACIDAD.md).
+
+## Entrega 180: lecturas sostenidas de 50 cuentas distintas
+
+Con el laboratorio propio marcado ya iniciado mediante scripts/local_test.py:
+
+```sh
+python scripts/local_rider_sustained.py --duration-seconds 120 --interval-seconds 10 --max-p95-ms 2000 --wait-request-window --output /tmp/lecturas-sostenidas-180.json
+```
+
+No sobrescribe informes. Solo admite el laboratorio marcado en loopback y usa
+sus credenciales efímeras exclusivas; no admite una URL productiva arbitraria.
+Crea 50 usuarios/perfiles/órdenes de prueba, verifica sus identidades y 50 rechazos de
+órdenes ajenas y mide13 rondas/1.300 lecturas. Los inicios se separan al menos10 s;
+la última ronda comienza después de120 s medidos. Preflight/seed y limpieza no se
+cuentan como latencia de login o lecturas medidas. La espera previa de 61 s respeta
+las cuotas actuales; no modifica la identidad por IP ni reduce controles.
+
+El transporte conserva timeout de 5 s por operación de socket del lector existente.
+La admisión de rondas se revisa entre ellas: no se promete un límite total estricto
+para una petición que ya está en curso. No se lanzan tareas sueltas ni reintentos.
+Una ronda fallida o lenta detiene las siguientes. El informe conserva muestras
+parciales, clasificaciones seguras, latencias por endpoint/ronda, tiempos reales
+y limpieza; un reloj sin avance no produce una tasa inventada.
+
+Se limpian solo las 150 filas exclusivas de esta ejecución y se comparan28 tablas
+originales. Fallos de limpieza o diferencias impiden aprobar. Los JWT y las filas
+HTTP permanecen en memoria y no se copian al informe. Este es un control de
+lecturas prolongadas de laboratorio: no certifica GPS, escrituras, login bajo
+carga, conexiones WebSocket ni capacidad productiva. R3/R4 siguen abiertos.
