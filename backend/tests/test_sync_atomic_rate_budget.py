@@ -447,3 +447,30 @@ async def test_sync_atomic_owner_starting_inside_http_callback_cannot_block(
     for c in clients:
         c.eval.assert_not_called()
         c.close.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_sync_atomic_copied_http_context_does_not_bypass_worker_redis(
+    monkeypatch,
+):
+    from contextvars import copy_context
+
+    c = client()
+    monkeypatch.setattr(Redis, "from_url", Mock(return_value=c))
+    limiter = RateLimiter()
+    original = limiter.is_allowed
+
+    def callback(identifier, maximum, window, strategy):
+        copied = copy_context()
+        with limiter.sync_redis_session(True, "redis://unused/15"):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                worker = pool.submit(
+                    copied.run, original, "worker", 5, 60, "token_bucket"
+                )
+                assert worker.result(timeout=1)[0]
+        return original(identifier, maximum, window, strategy)
+
+    monkeypatch.setattr(limiter, "is_allowed", callback)
+    assert (await limiter.is_allowed_async("http", 1, 60))[0]
+    c.eval.assert_called_once()
+    assert limiter._local.snapshot()["retained_budgets"] == 1

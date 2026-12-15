@@ -6,7 +6,7 @@ Legacy synchronous adapters stay separate from the opt-in atomic asyncio HTTP pa
 import time
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
-from threading import Lock
+from threading import Lock, current_thread
 from typing import Tuple
 
 from app.core.local_rate_budget import LocalRateBudget
@@ -29,7 +29,7 @@ class RateLimiter:
         self._async_budget = None
         self._sync_budget = None
         self._async_local_only = ContextVar(
-            "delivery360_rate_local_async", default=False
+            "delivery360_rate_local_async", default=None
         )
         self._sync_owner_lock = Lock()
         self._local = LocalRateBudget(
@@ -57,7 +57,7 @@ class RateLimiter:
             Tuple[permitido, info_adicional]
         """
         self._local.validate(identifier, max_requests, window_seconds)
-        if self._async_local_only.get():
+        if self._async_local_only.get() is current_thread():
             now = time.time()
             return self._local.take(
                 (
@@ -176,7 +176,7 @@ class RateLimiter:
         if self.redis is None:
             # Preserve the public local strategy callback, even if a synchronous
             # owner starts during that callback. Context is isolated per task.
-            token = self._async_local_only.set(True)
+            token = self._async_local_only.set(current_thread())
             try:
                 return self.is_allowed(
                     identifier, max_requests, window_seconds, strategy
