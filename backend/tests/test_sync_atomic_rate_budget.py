@@ -17,6 +17,25 @@ from tests.test_async_fixed_rate_budget import ClockRedis
 STRATEGIES = ["sliding_window", "fixed_window", "token_bucket"]
 
 
+@pytest.fixture(autouse=True)
+def owned_rate_test_loop(event_loop):
+    """Keep async Redis fixtures and test calls on the same declared loop.
+
+    Earlier synchronous integration helpers may install another policy loop.
+    Restore that caller-owned association after all per-test fixture cleanup.
+    """
+    policy = asyncio.get_event_loop_policy()
+    try:
+        previous = policy.get_event_loop()
+    except RuntimeError:
+        previous = None
+    policy.set_event_loop(event_loop)
+    try:
+        yield
+    finally:
+        policy.set_event_loop(previous)
+
+
 def client(**kwargs):
     return SimpleNamespace(
         eval=Mock(return_value=[1, 4, 660, 0]), close=Mock(), **kwargs
@@ -474,3 +493,12 @@ async def test_sync_atomic_copied_http_context_does_not_bypass_worker_redis(
     assert (await limiter.is_allowed_async("http", 1, 60))[0]
     c.eval.assert_called_once()
     assert limiter._local.snapshot()["retained_budgets"] == 1
+
+
+@pytest.mark.asyncio
+async def test_sync_atomic_real_redis_fixture_and_test_share_declared_loop(
+    native_budget, event_loop
+):
+    assert asyncio.get_running_loop() is event_loop
+    clients, namespace = native_budget
+    assert await clients[0].ping()

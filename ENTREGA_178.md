@@ -26,14 +26,14 @@ una sesión síncrona. El contexto se restaura en finally y no afecta las llamad
 síncronas siguientes. El modo local, los adaptadores legados, los scripts/claves
 asíncronos, las rutas, las cuotas y los contratos anteriores se conservan.
 
-Añade 45 contratos, 11 con Redis real loopback/base15 y claves exclusivas. Incluyen
+Añade 46 contratos, 12 con Redis real loopback/base15 y claves exclusivas. Incluyen
 50 llamadas mixtas con cuota exacta en las tres estrategias, pérdida de confirmación,
 tipo Redis incorrecto conservado, reposición fraccional compartida, sesión real,
 propiedad/cierre/drenaje concurrente, sobrecarga sin cola, liberación ante excepción,
 respuestas inválidas y aislamiento HTTP/callback. No usan FLUSHDB ni datos originales.
-Local: 274 contratos de cuotas aprobados, incluidos todos los anteriores.
+Local: 275 contratos de cuotas aprobados, incluidos todos los anteriores.
 
-El CI exige 4.565 backend, 462 controles tempranos, 4.323 frontend y 171 herramientas,
+El CI exige 4.566 backend, 463 controles tempranos, 4.323 frontend y 171 herramientas,
 además de 28 escenarios, 50 repartidores, restauración, cobertura, seguridad,
 inventarios AMD64/ARM64 y revisión visual antes de integrar el commit probado.
 
@@ -52,3 +52,10 @@ Rendimiento permanece 2/4 y el cuadro global 22/35; no certifica capacidad produ
 Una regresión reproduce un contexto HTTP copiado a un trabajador. La marca lleva
 la identidad del hilo del callback: el trabajador conserva su cuota Redis y no
 consume crédito local por heredar ese contexto. El caso falla antes de corregirse.
+
+Las pruebas nuevas fijan temporalmente el loop de sesión declarado por pytest y
+restauran la asociación anterior después de limpiar sus fixtures. Una regresión
+ejecuta primero la integración que cambia el loop global, reproduciendo el fallo
+de la suite completa; la secuencia corregida pasa sin modificar fixtures antiguas
+ni código de aplicación. Se comprueba explícitamente que Redis y la prueba
+utilizan el mismo loop.
