@@ -21,7 +21,7 @@ class SyncRedisRateBudget:
         *,
         namespace="delivery360:rate:v1",
         max_pending=64,
-        max_identifier_length=512
+        max_identifier_length=512,
     ):
         self._keys = AsyncRedisSlidingBudget(
             None,
