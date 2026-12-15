@@ -1,8 +1,8 @@
 # Entrega 180 — preparación de pruebas y lecturas sostenidas de cincuenta cuentas
 
-La entrega179 se cerró antes de desarrollar: main `4151c30`, CI 49644282281 aprobado,
+La entrega 179 se cerró antes de desarrollar: main `4151c30`, CI 49644282281 aprobado,
 imágenes por digest e inventarios AMD64/ARM64 de 73 paquetes verificados y ambas
-exportaciones GHA completadas. Las pruebas previas del source `06cb7f2` permanecen.
+exportaciones GHA completadas. Las pruebas previas de la fuente `06cb7f2` permanecen.
 
 ## Preparación de credenciales
 
@@ -14,7 +14,7 @@ recuperación y pruebas criptográficas siguen ejecutando sus operaciones reales
 La colección previa encontró785 consumidores de test_user entre 4.615 casos.
 
 Comparación local de los mismos 31 casos de documentos:29 cálculos de preparación
-frente a 1;6,84 s frente a0,25 s dentro de esos cálculos, y 9,54 s frente a3,04 s de
+frente a 1;6,84 s frente a 0,25 s dentro de esos cálculos, y 9,54 s frente a3,04 s de
 pared. Es una medición local controlada, no una predicción del tiempo completo
 ni de capacidad productiva. Un control con una credencial de preparación distinta
 debe hacer fallar el login positivo. CI conserva todos los casos y su orden y
@@ -25,8 +25,8 @@ publica 20 duraciones lentas para observar el costo restante.
 scripts/local_rider_sustained.py verifica 50 JWT de usuarios persistidos distintos,
 sus perfiles y órdenes propias no vacías y50 denegaciones de órdenes ajenas.
 Después programa13 rondas de 100 lecturas con al menos10 s entre sus inicios:
-1.300 lecturas medidas durante al menos120 s. Cada ronda verifica ambos endpoints
-para las50identidades y registra muestras sin tokens, identidades o filas privadas.
+1.300 lecturas medidas durante al menos 120 s. Cada ronda verifica ambos endpoints
+para las50 identidades y registra muestras sin tokens, identidades o filas privadas.
 
 No lanza rondas para recuperar retrasos. Fallos,429, propietario incorrecto,
 latencia fuera del objetivo, ronda demasiado larga o presupuesto de admisión

@@ -19,8 +19,8 @@ preparación equivocada debe hacerlas fallar.
 
 La medición local compara los mismos 31 casos y registra llamadas y tiempo de
 preparación sin imprimir contraseñas ni hashes. Resultado:29 cálculos frente a 1;
-6,84 s frente a0,25 s en hashing y 9,54 s frente a3,04 s de pared. No extrapoles ese
-porcentaje a toda la suite ni a usuarios reales. El CI completo conserva4615
+6,84 s frente a 0,25 s en hashing y 9,54 s frente a3,04 s de pared. No extrapoles ese
+porcentaje a toda la suite ni a usuarios reales. El CI completo conserva 4.615
 casos recogidos, con las dos omisiones opcionales anteriores, y muestra las 20
 fases más lentas mediante --durations=20 para orientar el trabajo siguiente.
 

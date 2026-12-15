@@ -69,12 +69,12 @@ No se truncan tablas, vacía Redis, desactiva autenticación ni cambian cuotas.
 El ensayo de laboratorio aporta evidencia para esa decisión; conserva explícitamente
 `production_capacity_verified=false`.
 
-## Preparación de R3 en la entrega180
+## Preparación de R3 en la entrega 180
 
-Un control adicional mide lecturas de 50 cuentas durante al menos120 s:13 rondas,
-1.300 lecturas,50 denegaciones ajenas y cadencia sin ráfagas de recuperación. Aplica
-el umbral técnico local de 2.000 ms por endpoint/ronda y protege28 tablas originales.
+Un control adicional mide lecturas de 50 cuentas durante al menos 120 s:13 rondas,
+1.300 lecturas, 50 denegaciones ajenas y cadencia sin ráfagas de recuperación. Aplica
+el umbral técnico local de 2.000 ms por endpoint/ronda y protege 28 tablas originales.
 Se conserva el control R2 anterior de 400 lecturas. No mide GPS, escrituras, login o
-WebSocket ni una mezcla aceptada de negocio; no cierraR3. Mantiene explícitos
+WebSocket ni una mezcla aceptada de negocio; no cierra R3. Mantiene explícitos
 production_capacity_verified=false y sustained_business_load_verified=false.
 Los resultados y la limpieza deben verificarse en el CI del commit que se integre.

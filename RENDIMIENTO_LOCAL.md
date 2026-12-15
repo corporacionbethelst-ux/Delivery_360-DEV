@@ -137,7 +137,7 @@ python scripts/local_rider_sustained.py --duration-seconds 120 --interval-second
 No sobrescribe informes. Solo admite el laboratorio marcado en loopback y usa
 sus credenciales efímeras exclusivas; no admite una URL productiva arbitraria.
 Crea 50 usuarios/perfiles/órdenes de prueba, verifica sus identidades y 50 rechazos de
-órdenes ajenas y mide13 rondas/1.300 lecturas. Los inicios se separan al menos10 s;
+órdenes ajenas y mide 13 rondas/1.300 lecturas. Los inicios se separan al menos10 s;
 la última ronda comienza después de120 s medidos. Preflight/seed y limpieza no se
 cuentan como latencia de login o lecturas medidas. La espera previa de 61 s respeta
 las cuotas actuales; no modifica la identidad por IP ni reduce controles.
