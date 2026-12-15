@@ -1,7 +1,9 @@
 # Adaptador interno de credenciales compatible
 
 `app.crud.user.user` conserva `create_with_password`, `update_password` y
-`deactivate`. Son operaciones internas confiadas: el consumidor debe autorizar
+`deactivate`. `get_by_email` usa el lector canónico compartido, con búsqueda
+independiente de mayúsculas/espacios y sin elegir entre duplicados históricos.
+Son operaciones internas confiadas: el consumidor debe autorizar
 la acción. No sustituyen los endpoints de administración ni añaden permisos al
 CRUD genérico heredado de CRUDBase. No se localizaron consumidores de estos tres
 métodos en rutas/servicios del repositorio; se conserva la prueba compatible de

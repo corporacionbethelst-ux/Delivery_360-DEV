@@ -12,7 +12,7 @@ from app.schemas.user import UserCreate, UserUpdate
 from app.core.security import get_password_hash
 from app.core.password_work import run_password_work
 from app.services.token_revocation import revoke_user_tokens
-from app.services.user_emails import claim_email, flush_email_change
+from app.services.user_emails import claim_email, find_email_account, flush_email_change
 from app.services.user_revision import lock_user
 
 
@@ -45,9 +45,8 @@ class CRUDUser(CRUDBase[User, UserCreate, UserUpdate]):
         super().__init__(User)
 
     async def get_by_email(self, db: AsyncSession, email: str) -> Optional[User]:
-        """Get user by email"""
-        result = await db.execute(select(User).where(User.email == email))
-        return result.scalar_one_or_none()
+        """Resolve canonical email without guessing among historical duplicates."""
+        return await find_email_account(db, email)
 
     async def get_by_role(
         self, db: AsyncSession, role: UserRole, skip: int = 0, limit: int = 100

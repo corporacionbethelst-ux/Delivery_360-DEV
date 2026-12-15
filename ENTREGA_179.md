@@ -3,8 +3,11 @@
 La revisión de consumidores encontró dos cálculos bcrypt directos en métodos
 asíncronos de `CRUDUser` y una desactivación sin incremento de versión de tokens.
 Las rutas públicas ya usan servicios protegidos; esta entrega cierra esos tres
-métodos del adaptador interno, sin redirigir rutas ni inventar autorización.
+métodos del adaptador interno y su búsqueda de correo, sin redirigir rutas
+ni inventar autorización.
 
+- `get_by_email` comparte el lector canónico: encuentra las nuevas cuentas ante
+  mayúsculas o espacios y no elige una identidad si hay duplicados históricos.
 - `create_with_password` usa la reclamación canónica de correo y el pool acotado
   de contraseñas. Conserva nombres, rol, teléfono y el contrato histórico de
   creación activa de este adaptador. El bloqueo de correo dura hasta el commit;
@@ -23,13 +26,13 @@ permite recargar atributos expirados sin IO implícito. Los errores de los méto
 iniciados, incluida cancelación, hacen rollback. El pool existente conserva su
 cota por proceso y el rechazo 503/Retry-After2 por saturación.
 
-Añade 32 contratos locales y nueve PostgreSQL, incluidos progreso de otra petición,
+Añade 38 contratos locales y nueve PostgreSQL, incluidos progreso de otra petición,
 hash compatible, rollback/cancelación, sobrecarga, cambios pendientes, objetos
 ajenos/desasociados, expiración, duplicados, bloqueos reales, dos bajas simultáneas,
 revocación concurrente, datos antiguos y agotamiento de versión. La prueba de dos
 bajas contempla que PostgreSQL puede poner al segundo detrás del primer esperador.
-Las pruebas originales se conservan; el control temprano suma 504 y la suite
-completa 4.607 backend (dos omisiones de SDK opcionales), 4.323 frontend y 171 de
+Las pruebas originales se conservan; el control temprano suma 510 y la suite
+completa 4.613 backend (dos omisiones de SDK opcionales), 4.323 frontend y 171 de
 herramientas. Estos resultados se deben verificar en el commit que se integre.
 
 La publicación de 178 quedó cerrada: main29c681f, CI49599064929 aprobado,

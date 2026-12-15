@@ -294,3 +294,47 @@ async def test_crud_credential_work_expired_target_uses_identity_without_lazy_io
     assert result.hashed_password == (
         "worker-hash" if kind == "password" else "original-hash"
     )
+
+
+@pytest.mark.parametrize(
+    "email", ["new179@example.com", "NEW179@EXAMPLE.COM", " New179@Example.Com "]
+)
+async def test_crud_credential_work_lookup_finds_canonical_creation(
+    credential_db, monkeypatch, email
+):
+    from unittest.mock import Mock
+
+    db, row = credential_db
+    monkeypatch.setattr(crud, "get_password_hash", Mock(return_value="worker-hash179"))
+    created = await act(db, row, "create")
+    before = await snapshot(db)
+    found = await crud.user.get_by_email(db, email)
+    assert found.id == created.id and await snapshot(db) == before
+
+
+@pytest.mark.parametrize("email", ["", "missing179@example.com"])
+async def test_crud_credential_work_lookup_absence_does_not_write(credential_db, email):
+    db, _ = credential_db
+    before = await snapshot(db)
+    assert await crud.user.get_by_email(db, email) is None
+    assert await snapshot(db) == before
+
+
+async def test_crud_credential_work_lookup_historical_ambiguity_never_selects_identity(
+    credential_db,
+):
+    db, row = credential_db
+    row.email = "Ambiguous179@example.com"
+    db.add(
+        User(
+            email="ambiguous179@example.com",
+            first_name="Historical",
+            last_name="Duplicate",
+            hashed_password="historical-hash",
+            role=UserRole.CLIENTE,
+        )
+    )
+    await db.commit()
+    before = await snapshot(db)
+    assert await crud.user.get_by_email(db, "AMBIGUOUS179@example.com") is None
+    assert await snapshot(db) == before
