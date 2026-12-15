@@ -1,3 +1,14 @@
+## Entrega 179 — tres operaciones del CRUD de credenciales protegidas
+
+Dos hashes asíncronos pasan por el pool acotado; la creación reclama correo
+canónico y la actualización bloquea la cuenta vigente. Desactivar invalida
+credenciales una sola vez y no rehabilita JWT antiguos tras reactivar. Los tres
+métodos conservan cambios pendientes del llamante al rechazarlos antes de SQL.
+32 contratos locales y nueve PostgreSQL; CI temprano504/completo4607 requeridos.
+No se cambian rutas públicas. Ver ENTREGA_179.md y CREDENCIALES_CRUD.md.
+Continúan carga mixta/SLO, infraestructura y aceptación; rendimiento2/4/global22/35.
+La publicación178 se verificó con CI49599064929 e inventarios por digest.
+
 ## Entrega 178 — sesión síncrona optativa con Lua y cuota compartida
 
 Adaptador propietario para trabajadores, tres estrategias compartidas con async,
