@@ -4,7 +4,9 @@ Legacy synchronous adapters stay separate from the opt-in atomic asyncio HTTP pa
 """
 
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
+from contextvars import ContextVar
+from threading import Lock, current_thread
 from typing import Tuple
 
 from app.core.local_rate_budget import LocalRateBudget
@@ -25,6 +27,11 @@ class RateLimiter:
     ):
         self.redis = redis_client
         self._async_budget = None
+        self._sync_budget = None
+        self._async_local_only = ContextVar(
+            "delivery360_rate_local_async", default=None
+        )
+        self._sync_owner_lock = Lock()
         self._local = LocalRateBudget(
             max_local_buckets, max_local_events, max_identifier_length
         )
@@ -50,6 +57,22 @@ class RateLimiter:
             Tuple[permitido, info_adicional]
         """
         self._local.validate(identifier, max_requests, window_seconds)
+        if self._async_local_only.get() is current_thread():
+            now = time.time()
+            return self._local.take(
+                (
+                    strategy
+                    if strategy in {"fixed_window", "token_bucket"}
+                    else "sliding_window"
+                ),
+                identifier,
+                max_requests,
+                window_seconds,
+                int(now) if strategy == "fixed_window" else now,
+            )
+        sync_budget = self._sync_budget
+        if sync_budget is not None:
+            return sync_budget.take(identifier, max_requests, window_seconds, strategy)
         if strategy == "fixed_window":
             return self._fixed_window(identifier, max_requests, window_seconds)
         elif strategy == "sliding_window":
@@ -58,6 +81,50 @@ class RateLimiter:
             return self._token_bucket(identifier, max_requests, window_seconds)
         else:
             return self._sliding_window(identifier, max_requests, window_seconds)
+
+    @contextmanager
+    def sync_redis_session(self, enabled, url, *, namespace="delivery360:rate:v1"):
+        """Opt-in worker-only client; never changes the async HTTP backend."""
+        if not enabled:
+            yield
+            return
+        if not self._sync_owner_lock.acquire(blocking=False):
+            raise RuntimeError("Synchronous Redis rate budget already started")
+        budget = None
+        client = None
+        try:
+            from redis import Redis
+            from redis.backoff import NoBackoff
+            from redis.retry import Retry
+            from app.core.sync_rate_budget import SyncRedisRateBudget
+
+            client = Redis.from_url(
+                url,
+                socket_connect_timeout=0.2,
+                socket_timeout=0.2,
+                max_connections=64,
+                retry=Retry(NoBackoff(), 0),
+                retry_on_timeout=False,
+                retry_on_error=[],
+                health_check_interval=0,
+                decode_responses=False,
+            )
+            budget = SyncRedisRateBudget(
+                client,
+                namespace=namespace,
+                max_identifier_length=self._local.max_identifier_length,
+            )
+            self._sync_budget = budget
+            yield
+        finally:
+            self._sync_budget = None
+            try:
+                if budget is not None:
+                    budget.close()
+                elif client is not None:
+                    client.close()
+            finally:
+                self._sync_owner_lock.release()
 
     @asynccontextmanager
     async def redis_session(self, enabled, url):
@@ -107,7 +174,15 @@ class RateLimiter:
                 identifier, max_requests, window_seconds
             )
         if self.redis is None:
-            return self.is_allowed(identifier, max_requests, window_seconds, strategy)
+            # Preserve the public local strategy callback, even if a synchronous
+            # owner starts during that callback. Context is isolated per task.
+            token = self._async_local_only.set(current_thread())
+            try:
+                return self.is_allowed(
+                    identifier, max_requests, window_seconds, strategy
+                )
+            finally:
+                self._async_local_only.reset(token)
         # Legacy synchronous Redis adapters remain available to sync callers.
         # HTTP must never invoke a blocking client on its event loop.
         self._local.validate(identifier, max_requests, window_seconds)

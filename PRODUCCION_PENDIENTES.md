@@ -1,3 +1,18 @@
+## Entrega 178 — sesión síncrona optativa con Lua y cuota compartida
+
+Adaptador propietario para trabajadores, tres estrategias compartidas con async,
+admisión acotada, sin reintentos/fallback y cierre que drena reservas. Contexto
+local HTTP conservado incluso ante inicio de sesión dentro de su callback.
+46 contratos nuevos/12 Redis nativos, 275 pruebas locales de cuotas aprobadas.
+Restan migración/retiro explícitos del legado, carga sostenida, SLO e infraestructura.
+Rendimiento 2/4; global22/35. Ver ENTREGA_178.md y REDIS_LIMITES_HTTP.md.
+
+La marca HTTP identifica su hilo para que un contexto copiado no omita Redis en
+un trabajador; regresión reproducida y corregida antes de integrar.
+
+Aislamiento de loop limitado a las pruebas nuevas, con regresión de orden entre
+módulos y restauración del loop previo; adaptador de aplicación conservado.
+
 ## Entrega 177 — débito Redis atómico con reposición exacta
 
 Ruta asíncrona token_bucket con TIME de Redis, débito entero exacto, plazo y
