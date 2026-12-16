@@ -516,6 +516,7 @@ jobs:
           python frontend/e2e/notification-preferences.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/notification-preferences
           python frontend/e2e/notification-preferences.browser.py --operator-settings --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/operator-settings
           python frontend/e2e/rider-self-profile.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/rider-self-profile
+          python frontend/e2e/rider-presence.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/rider-presence
           python frontend/e2e/user-administration.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/users
           python frontend/e2e/system-audit.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/system-audit
           python frontend/e2e/role-catalog.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/role-catalog

@@ -1,3 +1,15 @@
+## Entrega 181 — GPS sin envíos simultáneos y desconexión verificable
+
+Corrige seis regresiones reproducidas y añade 61 controles de presencia, sesión y
+pantalla. Retira callbacks antiguos, usa cadencia monotónica, espera el GPS pendiente
+antes de offline y conserva incertidumbre ante un ACK perdido o contradictorio.
+Mensajes en modal central/avisos inferiores derechos y controles móviles verificables.
+Conserva finanzas, backend y todos los ensayos previos; añade Chromium sobre el
+frontend compilado con API/GPS sintéticos. Publicación 180 cerrada por CI 49683456830,
+digests, inventarios y cachés. Continúan aceptación en dispositivos, carga mixta,
+SLO, hardware e infraestructura. Rendimiento 2/4 y global 22/35 sin inflarlos.
+Ver ENTREGA_181.md y PRESENCIA_REPARTIDOR.md.
+
 ## Entrega 180 — preparación eficiente y lecturas prolongadas de 50 cuentas
 
 Reutiliza solo el hash real de la contraseña fija de preparación entre pruebas;

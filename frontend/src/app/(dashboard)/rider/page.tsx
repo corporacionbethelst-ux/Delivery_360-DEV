@@ -27,6 +27,7 @@ import { cashText } from "@/lib/customer-cashbook";
 import { capturePrivateTask } from "@/lib/private-task";
 import { PayoutSessionBoundary } from "@/components/financial/PayoutSessionBoundary";
 import { payoutAmountLabel } from "@/lib/payout-contract";
+import { useRiderPresence } from "@/hooks/useRiderPresence";
 
 import { orderService, Order } from "@/services/order.service";
 import { resolveOrderCollectAmount } from "@/lib/order-amount";
@@ -38,7 +39,6 @@ const ACTIVE_DELIVERY_STATUSES = [
   "RECOLECTADO",
   "EN_RUTA",
 ];
-const HEARTBEAT_INTERVAL_MS = 15000;
 
 const collectLabel = (order: Order): string =>
   order.pricing
@@ -47,35 +47,6 @@ const collectLabel = (order: Order): string =>
         resolveOrderCollectAmount(order),
         order.currency ?? undefined,
       );
-
-// Opciones de Geolocalización
-const INITIAL_GEOLOCATION_OPTIONS: PositionOptions = {
-  enableHighAccuracy: true,
-  timeout: 20000,
-  maximumAge: 30000,
-};
-
-const FALLBACK_GEOLOCATION_OPTIONS: PositionOptions = {
-  enableHighAccuracy: false,
-  timeout: 15000,
-  maximumAge: 120000,
-};
-
-const WATCH_GEOLOCATION_OPTIONS: PositionOptions = {
-  enableHighAccuracy: true,
-  timeout: 20000,
-  maximumAge: 30000,
-};
-
-const getGeolocationErrorMessage = (err: GeolocationPositionError): string => {
-  if (err.code === 1)
-    return "Permiso de ubicación denegado. Actívalo para conectarte.";
-  if (err.code === 2)
-    return "No se pudo obtener ubicación. Verifica GPS o datos.";
-  if (err.code === 3)
-    return "La ubicación tardó demasiado. Intenta nuevamente.";
-  return "Error al obtener ubicación.";
-};
 
 export default function RiderDashboard() {
   return (
@@ -114,12 +85,10 @@ function PrivateRiderDashboard() {
 
   // Estados de Geolocalización
   const [riderId, setRiderId] = useState<string | null>(null);
-  const [isOnline, setIsOnline] = useState(false);
-  const [locationError, setLocationError] = useState<string | null>(null);
-  const [sendingLocation, setSendingLocation] = useState(false);
-
-  const watchIdRef = useRef<number | null>(null);
-  const lastHeartbeatSentAtRef = useRef(0);
+  const [serverOnline, setServerOnline] = useState(false);
+  const { phase, locationError, toggleOnlineMode, disconnectOnlineMode } = useRiderPresence(riderId, serverOnline);
+  const isOnline = phase === "online" || phase === "disconnecting" || phase === "unconfirmed";
+  const sendingLocation = phase === "connecting" || phase === "disconnecting";
 
   useEffect(() => {
     setIsMounted(true);
@@ -151,8 +120,8 @@ function PrivateRiderDashboard() {
       if (profileResult.status === "rejected") throw profileResult.reason;
       const profile = profileResult.value,
         orders = ordersResult.status === "fulfilled" ? ordersResult.value : [];
-      setRiderId(profile.id);
-      setIsOnline(Boolean(profile.is_online));
+      if (profile.user_id != null && profile.user_id !== user!.id)
+        throw new Error("El perfil pertenece a otra cuenta");
       const report =
         earningsResult.status === "fulfilled" ? earningsResult.value : null;
       const balance =
@@ -162,6 +131,8 @@ function PrivateRiderDashboard() {
         (balance && balance.rider_id !== profile.id)
       )
         throw new Error("La respuesta financiera pertenece a otra cuenta");
+      setRiderId(profile.user_id === user!.id ? profile.id : null);
+      setServerOnline(profile.user_id === user!.id && Boolean(profile.is_online));
       setEarnings({
         today: report?.day.credit_usd ?? null,
         week: report?.week.credit_usd ?? null,
@@ -203,139 +174,12 @@ function PrivateRiderDashboard() {
 
     loadDashboardData();
 
-    return () => {
-      if (watchIdRef.current !== null && navigator.geolocation) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-      }
-    };
   }, [user?.id, user?.role, isAuthenticated, router, isMounted]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
     await loadDashboardData();
     setIsRefreshing(false);
-  };
-
-  const forceOffline = async () => {
-    setIsOnline(false);
-    if (watchIdRef.current !== null && navigator.geolocation) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
-    }
-    if (riderId) {
-      try {
-        await riderService.toggleOnline(riderId, false);
-      } catch (e) {
-        console.error(e);
-      }
-    }
-  };
-
-  const sendLocation = async (
-    lat: number,
-    lng: number,
-    options: { force?: boolean; showLoading?: boolean } = {},
-  ): Promise<boolean> => {
-    if (!riderId) return false;
-    const now = Date.now();
-    if (
-      !options.force &&
-      now - lastHeartbeatSentAtRef.current < HEARTBEAT_INTERVAL_MS
-    )
-      return true;
-
-    try {
-      if (options.showLoading) setSendingLocation(true);
-      await riderService.sendHeartbeat(riderId, lat, lng);
-      lastHeartbeatSentAtRef.current = now;
-      setLocationError(null);
-      return true;
-    } catch (error: any) {
-      const status = error?.response?.status;
-      setLocationError(
-        status === 429
-          ? "Demasiadas solicitudes. Espera."
-          : "Error al actualizar ubicación.",
-      );
-      if (status !== 429) await forceOffline();
-      return false;
-    } finally {
-      if (options.showLoading) setSendingLocation(false);
-    }
-  };
-
-  const toggleOnlineMode = async () => {
-    if (isOnline) {
-      if (watchIdRef.current !== null && navigator.geolocation) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-        watchIdRef.current = null;
-      }
-      setIsOnline(false);
-      if (riderId)
-        riderService.toggleOnline(riderId, false).catch(console.error);
-      return;
-    }
-
-    if (!navigator.geolocation) {
-      setLocationError("Geolocalización no soportada");
-      void forceOffline();
-      return;
-    }
-    if (!riderId) {
-      setLocationError("Cargando perfil...");
-      return;
-    }
-
-    setLocationError(null);
-    setSendingLocation(true);
-
-    try {
-      let position: GeolocationPosition;
-      try {
-        position = await new Promise((resolve, reject) =>
-          navigator.geolocation.getCurrentPosition(
-            resolve,
-            reject,
-            INITIAL_GEOLOCATION_OPTIONS,
-          ),
-        );
-      } catch (firstError) {
-        const geolocationError = firstError as GeolocationPositionError;
-        if (geolocationError.code !== 3) throw geolocationError;
-        position = await new Promise((resolve, reject) =>
-          navigator.geolocation.getCurrentPosition(
-            resolve,
-            reject,
-            FALLBACK_GEOLOCATION_OPTIONS,
-          ),
-        );
-      }
-
-      const { latitude, longitude } = position.coords;
-      const canGoOnline = await sendLocation(latitude, longitude, {
-        force: true,
-        showLoading: true,
-      });
-      if (!canGoOnline) return;
-
-      setIsOnline(true);
-      const id = navigator.geolocation.watchPosition(
-        (pos) => sendLocation(pos.coords.latitude, pos.coords.longitude),
-        (err) => {
-          setLocationError(getGeolocationErrorMessage(err));
-          void forceOffline();
-        },
-        WATCH_GEOLOCATION_OPTIONS,
-      );
-      watchIdRef.current = id;
-    } catch (error) {
-      setLocationError(
-        getGeolocationErrorMessage(error as GeolocationPositionError),
-      );
-      await forceOffline();
-    } finally {
-      setSendingLocation(false);
-    }
   };
 
   const nextDeliveryCode = useMemo(() => {
@@ -360,8 +204,16 @@ function PrivateRiderDashboard() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-xl border shadow-sm">
         <div>
           <h2 className="text-lg font-bold text-gray-900">Panel de Control</h2>
-          <p className="text-sm text-gray-500 flex items-center gap-2 mt-1">
-            {isOnline ? (
+          <p role="status" className="text-sm text-gray-500 flex items-center gap-2 mt-1">
+            {!riderId ? (
+              <span className="text-amber-700 font-medium">Perfil de ubicación por confirmar</span>
+            ) : phase === "paused" ? (
+              <span className="text-amber-700 font-medium">En línea; ubicación pausada</span>
+            ) : phase === "connecting" || phase === "disconnecting" || phase === "unconfirmed" ? (
+              <span className="text-amber-700 font-medium">
+                {phase === "connecting" ? "Confirmando ubicación..." : phase === "disconnecting" ? "Confirmando desconexión..." : "Desconexión sin confirmar"}
+              </span>
+            ) : isOnline ? (
               <>
                 <span className="relative flex h-2.5 w-2.5">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
@@ -380,12 +232,12 @@ function PrivateRiderDashboard() {
           </p>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <Button
             variant="outline"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="gap-2 bg-white"
+            className="flex-1 sm:flex-none min-w-0 whitespace-normal h-auto min-h-10 py-2 gap-2 bg-white"
           >
             <RefreshCw
               className={`w-4 h-4 ${isRefreshing ? "animate-spin" : ""}`}
@@ -397,9 +249,9 @@ function PrivateRiderDashboard() {
             variant={isOnline ? "destructive" : "default"}
             disabled={sendingLocation || !riderId}
             className={
-              isOnline
+              "flex-1 sm:flex-none min-w-0 whitespace-normal h-auto min-h-10 py-2 " + (isOnline
                 ? "bg-red-600 hover:bg-red-700"
-                : "bg-green-600 hover:bg-green-700"
+                : "bg-green-600 hover:bg-green-700")
             }
           >
             {sendingLocation ? (
@@ -409,12 +261,23 @@ function PrivateRiderDashboard() {
             ) : (
               <Wifi className="w-4 h-4 mr-2" />
             )}
-            {sendingLocation
-              ? "Obteniendo ubicación..."
-              : isOnline
-                ? "Desconectarse"
-                : "Conectarse"}
+            {phase === "disconnecting"
+              ? "Desconectando..."
+              : phase === "unconfirmed"
+                ? "Reintentar desconexión"
+                : sendingLocation
+                  ? "Obteniendo ubicación..."
+                  : phase === "paused"
+                    ? "Activar ubicación"
+                  : isOnline
+                    ? "Desconectarse"
+                    : "Conectarse"}
           </Button>
+          {phase === "paused" && (
+            <Button onClick={disconnectOnlineMode} variant="destructive" className="min-w-0 whitespace-normal h-auto min-h-10 py-2 bg-red-600 hover:bg-red-700">
+              <WifiOff className="w-4 h-4 mr-2" /> Desconectarse
+            </Button>
+          )}
         </div>
       </div>
 
