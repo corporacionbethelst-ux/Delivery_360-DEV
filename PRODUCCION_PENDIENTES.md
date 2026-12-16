@@ -1,3 +1,17 @@
+## Entrega 180 — preparación eficiente y lecturas prolongadas de 50 cuentas
+
+Reutiliza solo el hash real de la contraseña fija de preparación entre pruebas;
+conserva cuentas aisladas, operaciones criptográficas reales y todos los casos.
+Añade un ensayo de 13 rondas y 1.300 lecturas durante al menos 120 segundos, con
+50 identidades, propietarios verificados, cadencia sin recuperación de retrasos y
+limpieza de sus filas exclusivas. Controla p95 local por endpoint y ronda y protege
+28 tablas originales. Los 23 contratos nuevos elevan herramientas a 194;
+conserva 4.613 backend y 510 controles tempranos requeridos antes de integrar.
+La publicación 179 está cerrada por CI 49644282281, digests, inventarios y cachés.
+Las lecturas prolongadas preparan R3: faltan mezcla de negocio, SLO, hardware,
+infraestructura y aceptación. Rendimiento 2/4; global 22/35.
+Ver ENTREGA_180.md, PREPARACION_PRUEBAS.md y RENDIMIENTO_LOCAL.md.
+
 ## Entrega 179 — tres operaciones del CRUD de credenciales protegidas
 
 Dos hashes asíncronos pasan por el pool acotado; la creación reclama correo

@@ -12,11 +12,11 @@ el volumen diario y los objetivos de servicio productivos siguen por definir.
 | Control | Evidencia necesaria | Situación |
 | --- | --- | --- |
 | R1. Referencia local reproducible | Lecturas acotadas, métricas y datos originales conservados | Cerrado antes de 174 |
-| R2. Concurrencia local de repartidores | 50 identidades HTTP distintas, pedidos propios no vacíos, denegaciones ajenas, cero fallos y objetivo técnico de laboratorio cumplido | Cierre condicionado al CI de 174 |
+| R2. Concurrencia local de repartidores | 50 identidades HTTP distintas, pedidos propios no vacíos, denegaciones ajenas, cero fallos y objetivo técnico de laboratorio cumplido | Cerrado; repetido y verificado en179 |
 | R3. Carga sostenida del negocio | Mezcla acordada de lecturas, GPS, escrituras, workers y sesiones, con duración y SLO aceptados | Pendiente |
 | R4. Infraestructura definitiva | Repetir en el servidor objetivo, con datos representativos, recursos, alertas y margen de capacidad medidos | Pendiente |
 
-Al aprobar R2, el frente pasa de **1/4 (25%) a 2/4 (50%)**. R3 y R4 conservan
+R2 quedó aprobado; el frente está en **2/4 (50%)**. R3 y R4 conservan
 sus pendientes; la cantidad de pruebas o líneas de código no cierra esos controles.
 El PR y el informe del commit exacto son la evidencia de aprobación de R2.
 
@@ -68,3 +68,13 @@ No se truncan tablas, vacía Redis, desactiva autenticación ni cambian cuotas.
 
 El ensayo de laboratorio aporta evidencia para esa decisión; conserva explícitamente
 `production_capacity_verified=false`.
+
+## Preparación de R3 en la entrega 180
+
+Un control adicional mide lecturas de 50 cuentas durante al menos 120 s:13 rondas,
+1.300 lecturas, 50 denegaciones ajenas y cadencia sin ráfagas de recuperación. Aplica
+el umbral técnico local de 2.000 ms por endpoint/ronda y protege 28 tablas originales.
+Se conserva el control R2 anterior de 400 lecturas. No mide GPS, escrituras, login o
+WebSocket ni una mezcla aceptada de negocio; no cierra R3. Mantiene explícitos
+production_capacity_verified=false y sustained_business_load_verified=false.
+Los resultados y la limpieza deben verificarse en el CI del commit que se integre.
