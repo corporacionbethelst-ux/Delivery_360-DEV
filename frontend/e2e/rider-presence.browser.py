@@ -152,6 +152,13 @@ def main():
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.clock.install()
+
+        def elapse_heartbeat_interval():
+            # Advance elapsed time explicitly; a wall-clock jump is not the contract.
+            before = page.evaluate("performance.now()")
+            page.clock.run_for(15000)
+            assert page.evaluate("performance.now()") - before >= 15000
+
         page.goto(base + "/rider", wait_until="domcontentloaded")
         connect = page.get_by_role("button", name="Conectarse", exact=True)
         activate = page.get_by_role("button", name="Activar ubicación", exact=True)
@@ -184,7 +191,7 @@ def main():
         passed("confirmed_zero_coordinates_and_watch_zero")
 
         state["hold"] = True
-        page.clock.fast_forward(15000)
+        elapse_heartbeat_interval()
         page.evaluate("window.__presenceGPS.emit();window.__presenceGPS.emit()")
         deadline = time.monotonic() + 15
         while not pending and time.monotonic() < deadline:
@@ -207,7 +214,7 @@ def main():
         connect.click()
         expect(disconnect).to_be_enabled()
         state["heartbeat_status"] = 429
-        page.clock.fast_forward(15000)
+        elapse_heartbeat_interval()
         count = len(writes)
         page.evaluate("window.__presenceGPS.emit()")
         modal = page.get_by_role(
@@ -219,11 +226,18 @@ def main():
         page.wait_for_timeout(20)
         assert len(writes) == count + 1
         modal.get_by_role("button", name="Entendido").click()
+        expect(modal).not_to_be_visible()
         state["heartbeat_status"] = 200
-        page.clock.fast_forward(15000)
-        page.evaluate("window.__presenceGPS.emit()")
+        with page.expect_response(
+            lambda response: urlparse(response.url).path
+            == f"/api/v1/riders/{rider}/heartbeat"
+            and response.request.method == "PATCH"
+            and response.status == 200
+        ):
+            elapse_heartbeat_interval()
+            page.evaluate("window.__presenceGPS.emit()")
         expect(
-            page.get_by_text("Demasiadas solicitudes. Espera.", exact=True)
+            page.locator("p:visible").filter(has_text="Demasiadas solicitudes. Espera.")
         ).to_have_count(0)
         passed("429_reserves_cadence_without_callback_replays")
 
@@ -287,7 +301,7 @@ def main():
         connect.click()
         expect(disconnect).to_be_enabled()
         before = len(writes)
-        page.clock.fast_forward(15000)
+        elapse_heartbeat_interval()
         page.evaluate(
             "localStorage.setItem('access_token','new-account181');localStorage.setItem('refresh_token','new-refresh181');window.__presenceGPS.late();window.__presenceGPS.emit();"
         )
