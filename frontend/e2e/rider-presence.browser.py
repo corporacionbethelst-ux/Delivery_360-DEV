@@ -86,9 +86,7 @@ def main():
                 )
             elif path == "/api/v1/riders/me":
                 route.fulfill(
-                    json=dict(
-                        id=rider, user_id=owner, status="ACTIVO", is_online=False
-                    ),
+                    json=dict(id=rider, user_id=owner, status="ACTIVO", is_online=True),
                     headers=headers,
                 )
             elif path == "/api/v1/financial/riders/me/report":
@@ -156,9 +154,21 @@ def main():
         page.clock.install()
         page.goto(base + "/rider", wait_until="domcontentloaded")
         connect = page.get_by_role("button", name="Conectarse", exact=True)
-        expect(connect).to_be_enabled()
+        activate = page.get_by_role("button", name="Activar ubicación", exact=True)
+        expect(activate).to_be_enabled()
         passed("verified_profile_before_location")
-        connect.click()
+        assert not writes and page.evaluate("window.__presenceGPS.created") == []
+        for width in (320, 390):
+            page.set_viewport_size({"width": width, "height": 844})
+            expect(activate).to_be_enabled()
+            page.screenshot(
+                path=str(args.artifacts_dir / f"paused-{width}.png"),
+                full_page=True,
+                animations="disabled",
+            )
+        assert not writes and page.evaluate("window.__presenceGPS.created") == []
+        passed("online_profile_observed_without_gps_or_writes")
+        activate.click()
         disconnect = page.get_by_role("button", name="Desconectarse", exact=True)
         expect(disconnect).to_be_enabled()
         assert page.evaluate("window.__presenceGPS.created") == [0]

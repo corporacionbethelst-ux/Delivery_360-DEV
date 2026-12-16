@@ -4,8 +4,9 @@ Usa una cuenta de repartidor activa con sus documentos aprobados. La autorizaci�
 del servidor sigue siendo obligatoria; esta entrega no permite saltarse su revisión.
 
 1. En `/rider`, permite ubicación y pulsa **Conectarse**. Debe confirmar ubicación
-   antes de anunciar que estás en línea. Si el perfil ya estaba en línea, el panel
-   intenta reanudar su GPS al abrirse. Un error muestra un modal central.
+   antes de anunciar que estás en línea. Si el perfil ya estaba en línea, muestra
+   **En línea; ubicación pausada**: pulsa **Activar ubicación** o **Desconectarse**.
+   Abrir el panel no recoge GPS ni cambia disponibilidad. Un error usa modal central.
 2. En una conexión lenta, pulsa **Desconectarse** mientras haya un heartbeat
    pendiente. El botón queda ocupado y anuncia confirmación de desconexión. La
    petición offline se envía después de terminar el transporte GPS pendiente.
@@ -29,7 +30,7 @@ retirada por cambio de sesión. Actualizar las cifras no reabre el GPS desconect
 La prueba Chromium `frontend/e2e/rider-presence.browser.py` sirve exclusivamente
 contra localhost y usa API/GPS sintéticos. Cubre el frontend de producción y
 publica resultados y capturas; no constituye un ensayo de GPS real ni de carga
-productiva. Los 57 contratos Jest comprueban además fallos, fallback, reloj monotónico,
+productiva. Los 61 contratos Jest comprueban además fallos, fallback, reloj monotónico,
 retiro de cuenta, renovación de tokens y desmontaje/StrictMode.
 
 Continúan pendientes la aceptación en teléfonos/navegadores habituales, la carga

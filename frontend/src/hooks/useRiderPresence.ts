@@ -18,7 +18,9 @@ export function useRiderPresence(riderId: string | null, initiallyOnline: boolea
     if (!riderId) return;
     let task: ReturnType<typeof capturePrivateTask>;
     try { task = capturePrivateTask(); } catch { return; }
-    let previous = initial;
+    const bootstrap: PresenceState = { phase: bootstrapOnline.current ? "paused" : "offline", locationError: null };
+    setState(bootstrap);
+    let previous = bootstrap;
     const presence = new RiderPresence({
       geolocation: navigator.geolocation,
       now: () => performance.now(),
@@ -39,11 +41,11 @@ export function useRiderPresence(riderId: string | null, initiallyOnline: boolea
         }
         previous = next;
       },
-    });
+    }, bootstrapOnline.current);
     controller.current = presence;
     const unsubscribe = onCredentialsChanged(() => presence.dispose());
-    // A later refresh of the same profile cannot overwrite a local connection intent.
-    if (bootstrapOnline.current) void presence.connect();
+    // Observing an online profile never prompts for GPS or changes server state.
+    // A later refresh cannot overwrite the local connection intent.
     return () => {
       unsubscribe();
       presence.dispose();
@@ -52,5 +54,6 @@ export function useRiderPresence(riderId: string | null, initiallyOnline: boolea
   }, [riderId]);
 
   const toggleOnlineMode = useCallback(() => controller.current?.toggle(), []);
-  return { ...state, toggleOnlineMode };
+  const disconnectOnlineMode = useCallback(() => controller.current?.goOffline(), []);
+  return { ...state, toggleOnlineMode, disconnectOnlineMode };
 }

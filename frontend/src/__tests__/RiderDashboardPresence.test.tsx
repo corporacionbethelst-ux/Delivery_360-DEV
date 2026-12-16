@@ -116,3 +116,14 @@ it('keeps verified financial reads while disabling GPS for a historical profile 
   expect(geo.getCurrentPosition).not.toHaveBeenCalled();
   expect(riderService.sendHeartbeat).not.toHaveBeenCalled();
 });
+it('shows online availability with GPS paused and allows explicit offline without collecting location', async () => {
+  jest.mocked(riderService.getProfile).mockResolvedValue({ id: mockFixture.report.rider_id, user_id: mockFixture.report.user_id, is_online: true } as any);
+  render(<Page />);
+  await screen.findByText('En línea; ubicación pausada');
+  expect(screen.getByRole('button', { name: 'Activar ubicación' })).toBeEnabled();
+  expect(geo.getCurrentPosition).not.toHaveBeenCalled(); expect(riderService.toggleOnline).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Desconectarse' })); });
+  expect(screen.getByRole('button', { name: 'Conectarse' })).toBeEnabled();
+  expect(geo.getCurrentPosition).not.toHaveBeenCalled(); expect(riderService.sendHeartbeat).not.toHaveBeenCalled();
+  expect(riderService.toggleOnline).toHaveBeenCalledWith(mockFixture.report.rider_id, false);
+});

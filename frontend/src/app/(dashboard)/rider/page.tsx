@@ -86,7 +86,7 @@ function PrivateRiderDashboard() {
   // Estados de Geolocalización
   const [riderId, setRiderId] = useState<string | null>(null);
   const [serverOnline, setServerOnline] = useState(false);
-  const { phase, locationError, toggleOnlineMode } = useRiderPresence(riderId, serverOnline);
+  const { phase, locationError, toggleOnlineMode, disconnectOnlineMode } = useRiderPresence(riderId, serverOnline);
   const isOnline = phase === "online" || phase === "disconnecting" || phase === "unconfirmed";
   const sendingLocation = phase === "connecting" || phase === "disconnecting";
 
@@ -207,6 +207,8 @@ function PrivateRiderDashboard() {
           <p role="status" className="text-sm text-gray-500 flex items-center gap-2 mt-1">
             {!riderId ? (
               <span className="text-amber-700 font-medium">Perfil de ubicación por confirmar</span>
+            ) : phase === "paused" ? (
+              <span className="text-amber-700 font-medium">En línea; ubicación pausada</span>
             ) : phase === "connecting" || phase === "disconnecting" || phase === "unconfirmed" ? (
               <span className="text-amber-700 font-medium">
                 {phase === "connecting" ? "Confirmando ubicación..." : phase === "disconnecting" ? "Confirmando desconexión..." : "Desconexión sin confirmar"}
@@ -265,10 +267,17 @@ function PrivateRiderDashboard() {
                 ? "Reintentar desconexión"
                 : sendingLocation
                   ? "Obteniendo ubicación..."
+                  : phase === "paused"
+                    ? "Activar ubicación"
                   : isOnline
                     ? "Desconectarse"
                     : "Conectarse"}
           </Button>
+          {phase === "paused" && (
+            <Button onClick={disconnectOnlineMode} variant="destructive" className="min-w-0 whitespace-normal h-auto min-h-10 py-2 bg-red-600 hover:bg-red-700">
+              <WifiOff className="w-4 h-4 mr-2" /> Desconectarse
+            </Button>
+          )}
         </div>
       </div>
 

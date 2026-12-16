@@ -37,9 +37,13 @@ it("waits for a profile and credentials before collecting location", async () =>
   await act(async () => { await result.current.toggleOnlineMode(); });
   expect(riderService.sendHeartbeat).toHaveBeenCalledWith(rider, 0, 0);
 });
-it("resumes a previously online profile with a verified heartbeat and one watcher", async () => {
+it("observes a previously online profile and activates GPS only after an explicit action", async () => {
   const { result } = renderHook(() => useRiderPresence(rider, true));
   await act(flush);
+  expect(result.current.phase).toBe("paused"); expect(geo.getCurrentPosition).not.toHaveBeenCalled();
+  expect(riderService.sendHeartbeat).not.toHaveBeenCalled(); expect(riderService.toggleOnline).not.toHaveBeenCalled();
+  expect(toast.success).not.toHaveBeenCalled();
+  await act(async () => { await result.current.toggleOnlineMode(); });
   expect(result.current.phase).toBe("online"); expect(geo.watchPosition).toHaveBeenCalledTimes(1);
   expect(riderService.sendHeartbeat).toHaveBeenCalledTimes(1);
   expect(toast.success).toHaveBeenCalledWith("Tu ubicación fue confirmada. Estás en línea.");
@@ -102,14 +106,23 @@ it("retires pending GPS and cannot publish a notification after unmount", async 
   unmount(); await act(async () => { initial(point); await pending; });
   expect(riderService.sendHeartbeat).not.toHaveBeenCalled(); expect(toast.success).not.toHaveBeenCalled();
 });
-it("keeps only the current StrictMode resume attempt before admitting HTTP", async () => {
+it("keeps StrictMode mounts read-only and admits only an explicit activation", async () => {
   const wrapper = ({ children }: PropsWithChildren) => <StrictMode>{children}</StrictMode>;
   const { result, unmount } = renderHook(() => useRiderPresence(rider, true), { wrapper });
   await act(flush);
+  expect(result.current.phase).toBe("paused"); expect(geo.getCurrentPosition).not.toHaveBeenCalled();
+  await act(async () => { await result.current.toggleOnlineMode(); });
   expect(result.current.phase).toBe("online"); expect(riderService.sendHeartbeat).toHaveBeenCalledTimes(1);
   expect(geo.watchPosition).toHaveBeenCalledTimes(1); unmount(); expect(geo.clearWatch).toHaveBeenCalledWith(0);
 });
 it("does not start collection from a profile without current credentials", async () => {
   clearStoredTokens(); renderHook(() => useRiderPresence(rider, true)); await act(flush);
   expect(geo.getCurrentPosition).not.toHaveBeenCalled(); expect(riderService.sendHeartbeat).not.toHaveBeenCalled();
+});
+it("can disconnect a paused profile without a location permission request", async () => {
+  const { result } = renderHook(() => useRiderPresence(rider, true));
+  await act(async () => { await result.current.disconnectOnlineMode(); });
+  expect(result.current.phase).toBe("offline"); expect(geo.getCurrentPosition).not.toHaveBeenCalled();
+  expect(riderService.sendHeartbeat).not.toHaveBeenCalled();
+  expect(riderService.toggleOnline).toHaveBeenCalledWith(rider, false);
 });

@@ -16,12 +16,12 @@ const send = jest.fn<Promise<void>, [number, number]>();
 const offline = jest.fn<Promise<unknown>, []>();
 const geo = { getCurrentPosition: jest.fn(), watchPosition: jest.fn(), clearWatch: jest.fn() };
 const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
-function create(geolocation: typeof geo | undefined = geo) {
+function create(geolocation: typeof geo | undefined = geo, initiallyOnline = false) {
   return new RiderPresence({
     geolocation, now: () => now, isCurrent: () => current,
     sendHeartbeat: send, setOffline: offline,
     publish: next => { state = next; history.push(next); },
-  });
+  }, initiallyOnline);
 }
 beforeEach(() => {
   jest.resetAllMocks(); now = 0; current = true;
@@ -184,4 +184,16 @@ it("handles unavailable geolocation with a confirmed offline state and a safe me
   presence = new RiderPresence({ now: () => now, isCurrent: () => current, sendHeartbeat: send, setOffline: offline, publish: next => { state = next; history.push(next); } });
   await presence.connect(); expect(send).not.toHaveBeenCalled(); expect(offline).toHaveBeenCalledTimes(1);
   expect(history.some(s => s.locationError === "Geolocalización no soportada")).toBe(true);
+});
+it("observes an online profile without location collection or writes until activation", async () => {
+  presence = create(geo, true);
+  expect(geo.getCurrentPosition).not.toHaveBeenCalled(); expect(send).not.toHaveBeenCalled(); expect(offline).not.toHaveBeenCalled();
+  const pending = presence.toggle(); initialSuccess(point()); await pending;
+  expect(state.phase).toBe("online"); expect(send).toHaveBeenCalledTimes(1);
+});
+it("can explicitly disconnect a paused online profile without activating GPS", async () => {
+  presence = create(geo, true); await presence.goOffline();
+  expect(geo.getCurrentPosition).not.toHaveBeenCalled(); expect(send).not.toHaveBeenCalled();
+  expect(offline).toHaveBeenCalledTimes(1); expect(state.phase).toBe("offline");
+  await presence.goOffline(); expect(offline).toHaveBeenCalledTimes(1);
 });

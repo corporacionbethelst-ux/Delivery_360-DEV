@@ -1,6 +1,6 @@
 ## Entrega 181 — GPS sin envíos simultáneos y desconexión verificable
 
-Corrige seis regresiones reproducidas y añade 57 controles de presencia, sesión y
+Corrige seis regresiones reproducidas y añade 61 controles de presencia, sesión y
 pantalla. Retira callbacks antiguos, usa cadencia monotónica, espera el GPS pendiente
 antes de offline y conserva incertidumbre ante un ACK perdido o contradictorio.
 Mensajes en modal central/avisos inferiores derechos y controles móviles verificables.

@@ -19,12 +19,14 @@ verificadas y deshabilita GPS con «Perfil de ubicación por confirmar».
 
 El controlador de presencia admite una escritura GPS por intención de conexión.
 Los callbacks del watch respetan 15 segundos monotónicos desde la admisión, también
-si la respuesta es429. No guarda una cola de coordenadas ni recupera envíos
+si la respuesta es 429. No guarda una cola de coordenadas ni recupera envíos
 omitidos. Una nueva conexión manual obtiene una posición y confirma su heartbeat
 antes de iniciar el watch. Conserva las opciones anteriores de GPS y un único
 fallback de menor precisión ante el timeout inicial. Un perfil previamente en
-línea reanuda este flujo una sola vez al montar su panel; actualizar cifras del
-mismo perfil no reemplaza una intención local de desconexión con un snapshot viejo.
+línea muestra la ubicación pausada. Consultar el panel no solicita permisos GPS
+ni cambia disponibilidad: permite activar ubicación o desconectarse sin GPS
+mediante acciones explícitas. Actualizar cifras del mismo perfil no reemplaza
+la intención local con un snapshot viejo.
 
 Desconectar retira los callbacks, limpia incluso watch ID 0 y espera la petición
 GPS ya iniciada antes de solicitar offline. Muestra «Confirmando desconexión»
@@ -44,8 +46,8 @@ USD exactos, órdenes, accesos y reglas financieras.
 
 ## Verificación antes de integrar
 
-57 controles nuevos: 38 del controlador, 10 del hook y 9 casos de la página.
-Se requiere toda la suite frontend de 4.380 casos / 192 suites, tipos y build; los
+61 controles nuevos: 40 del controlador, 11 del hook y 10 casos de la página.
+Se requiere toda la suite frontend de 4.384 casos / 192 suites, tipos y build; los
 4.613 casos backend y dos omisiones SDK previstas,510 controles tempranos y194
 herramientas permanecen. El workflow añade una prueba independiente de Chromium
 sobre el frontend compilado, con API/GPS sintéticos, escritura pendiente,429,

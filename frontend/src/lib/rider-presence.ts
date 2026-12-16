@@ -1,6 +1,7 @@
 /** One browser connection intent. Server ownership/document checks remain authoritative. */
 export type PresencePhase =
   | "offline"
+  | "paused"
   | "connecting"
   | "online"
   | "disconnecting"
@@ -45,7 +46,9 @@ export class RiderPresence {
   private flight: Promise<void> | null = null;
   private lastStartedAt: number | null = null;
 
-  constructor(private readonly deps: PresenceDependencies) {}
+  constructor(private readonly deps: PresenceDependencies, initiallyOnline = false) {
+    if (initiallyOnline) this.state = { phase: "paused", locationError: null };
+  }
 
   private current(ticket = this.revision): boolean {
     return !this.disposed && ticket === this.revision && this.deps.isCurrent();
@@ -71,13 +74,18 @@ export class RiderPresence {
 
   async toggle(): Promise<void> {
     if (!this.current() || this.busy) return;
-    if (this.state.phase === "offline") await this.connect();
+    if (this.state.phase === "offline" || this.state.phase === "paused") await this.connect();
     else await this.disconnect();
   }
 
-  /** Also resumes a previously online profile once when its dashboard mounts. */
+  /** Reading an online profile never starts GPS or changes server availability. */
+  async goOffline(): Promise<void> {
+    if (!this.current() || this.busy || this.state.phase === "offline") return;
+    await this.disconnect();
+  }
+
   async connect(): Promise<void> {
-    if (!this.current() || this.busy || this.state.phase !== "offline") return;
+    if (!this.current() || this.busy || (this.state.phase !== "offline" && this.state.phase !== "paused")) return;
     const ticket = ++this.revision;
     this.busy = true;
     this.publish({ phase: "connecting", locationError: null });
