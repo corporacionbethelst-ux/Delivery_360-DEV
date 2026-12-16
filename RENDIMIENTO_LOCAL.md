@@ -154,3 +154,14 @@ originales. Fallos de limpieza o diferencias impiden aprobar. Los JWT y las fila
 HTTP permanecen en memoria y no se copian al informe. Este es un control de
 lecturas prolongadas de laboratorio: no certifica GPS, escrituras, login bajo
 carga, conexiones WebSocket ni capacidad productiva. R3/R4 siguen abiertos.
+
+# Entrega 182: mezcla GPS y lecturas de cincuenta cuentas
+
+`scripts/local_rider_mixed.py --duration-seconds 120 --interval-seconds 15
+--max-p95-ms 2000 --wait-request-window --output <archivo-nuevo>` requiere el
+laboratorio marcado y el volumen de documentos inicializado por el ciclo real.
+Mide 450 heartbeats y 900 GET propios en 9 rondas, con elegibilidad física, ACK/fecha y
+coordenadas leídas verificadas. No sustituye los ensayos 400/1300 anteriores.
+Comprueba limpieza y conservación de 28 tablas y del volumen completo. Un archivo
+desconocido impide cascadas y aprobación. Es un ensayo técnico local, sin login,
+WebSocket ni certificación empresarial/productiva. Ver ENTREGA_182.md.

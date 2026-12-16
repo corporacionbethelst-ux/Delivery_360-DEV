@@ -1,3 +1,14 @@
+## Entrega 182 — mezcla de GPS y lecturas propias de cincuenta cuentas
+
+Nuevo ensayo de 9 rondas/120 s:450 heartbeats y 900 lecturas de perfiles/órdenes propias,
+con 200 documentos físicos aprobados, identidad/propietario y fecha GPS verificados.
+Limpieza conservadora de 350 filas y 200 archivos propios, marcadores exclusivos y
+comparación de 28 tablas/volumen completo. Conserva todos los controles anteriores.
+Los 26 contratos de herramientas y tres de worker PostgreSQL/PostGIS se verifican
+con el CI del commit exacto antes de integrar. Publicación 181 cerrada por CI 49702900277,
+digests, inventarios y cachés. R3 requiere todavía SLO/hardware/aceptación; no se
+declara capacidad productiva. Rendimiento 2/4/global 22/35. Ver ENTREGA_182.md.
+
 ## Entrega 181 — GPS sin envíos simultáneos y desconexión verificable
 
 Corrige seis regresiones reproducidas y añade 61 controles de presencia, sesión y

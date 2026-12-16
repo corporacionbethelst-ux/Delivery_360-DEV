@@ -78,3 +78,13 @@ Se conserva el control R2 anterior de 400 lecturas. No mide GPS, escrituras, log
 WebSocket ni una mezcla aceptada de negocio; no cierra R3. Mantiene explícitos
 production_capacity_verified=false y sustained_business_load_verified=false.
 Los resultados y la limpieza deben verificarse en el CI del commit que se integre.
+
+# Ensayo mixto de la entrega 182
+
+La prueba GPS+perfil+órdenes propias añade 1.350 operaciones en 120 s/9 rondas de 50 cuentas,
+sin retirar las lecturas anteriores. Mantiene autorización y revisión documental
+reales con 200 archivos sintéticos, cadencia 15 s, limpieza y protección del volumen.
+El objetivo p95≤2.000 ms por endpoint/ronda sigue siendo técnico de laboratorio.
+R3 continúa abierto hasta acordar SLO y carga representativa y validar el hardware;
+R4 mantiene infraestructura/aceptación pendientes. Rendimiento 2/4 y global 22/35.
+Ver ENTREGA_182.md; no interpretar el ensayo como capacidad productiva certificada.

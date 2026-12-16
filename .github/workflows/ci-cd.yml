@@ -568,6 +568,10 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-lifecycle.browser.py --chromium "$chromium" --artifacts-dir browser-real/lifecycle
+      - name: Verify paced GPS writes and owned reads by fifty eligible riders
+        id: rider_mixed
+        timeout-minutes: 6
+        run: python scripts/local_rider_mixed.py --duration-seconds 120 --interval-seconds 15 --max-p95-ms 2000 --wait-request-window --output browser-real/performance/mixed-riders.json
       - name: Verify real uSD/VES exchange rates
         id: currency
         run: |
