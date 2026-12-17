@@ -158,3 +158,9 @@ jobs:
     env:
       PYTEST_ADDOPTS: -p redis183_observer
       PYTHONPATH: ${{ github.workspace }}/diagnostics:${{ github.workspace }}/backend
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME_BACKEND: ${{ github.repository }}/backend
+  IMAGE_NAME_FRONTEND: ${{ github.repository }}/frontend
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '24'
