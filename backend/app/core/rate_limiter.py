@@ -123,14 +123,22 @@ class RateLimiter:
             self._sync_budget = budget
             yield
         finally:
-            self._sync_budget = None
-            try:
-                if budget is not None:
-                    budget.close()
-                elif client is not None:
-                    client.close()
-            finally:
-                self._sync_owner_lock.release()
+            if budget is not None:
+
+                def release_owner():
+                    self._sync_budget = None
+                    self._sync_owner_lock.release()
+
+                # close() can return while reserved worker threads still run.
+                # Keep their retired budget and owner lock until the client has
+                # actually closed; HTTP continues using its separate backend.
+                budget.close(on_closed=release_owner)
+            else:
+                try:
+                    if client is not None:
+                        client.close()
+                finally:
+                    self._sync_owner_lock.release()
 
     @asynccontextmanager
     async def redis_session(self, enabled, url):

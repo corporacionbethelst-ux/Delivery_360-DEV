@@ -272,3 +272,30 @@ No se capturan variables de entorno o mensajes privados del runtime.
 El modo local por defecto, los adaptadores síncronos y sus cuotas, el protocolo
 HTTP existente y la causa todavía no confirmada de la intermitencia numérica de
 la 183 permanecen. No certifica infraestructura, capacidad ni aceptación.
+
+## Entrega 186: cierre del trabajador sin liberar antes su propiedad
+
+`SyncRedisRateBudget.close()` conserva el retiro inmediato y el cierre diferido
+por el último hilo reservado. El contexto ahora mantiene adaptador y bloqueo
+hasta recibir una notificación única de cierre exitoso. Mientras drena o cierra,
+las llamadas del trabajador rechazan sin IO, crédito local ni sustitución del
+propietario. Las confirmaciones tardías no autorizan trabajo ni devuelven cuota.
+
+El contexto puede retornar antes del cierre si quedan reservas, igual que antes;
+no se añade una espera síncrona al bucle HTTP ni un hilo de limpieza. HTTP conserva
+su cliente separado y los contratos de la185. Un fallo del cierre se observa en
+el llamante que lo ejecuta (incluido el último trabajador) y mantiene la barrera
+retirada. Un cierre posterior observa ese fallo sin repetir el transporte; el
+operador debe resolverlo y reiniciar el propietario/proceso.
+
+El auxiliar `scripts/check_sync_rate_shutdown.py` exige
+`--allow-isolated-rate-test`, Redis de loopback o `backend-redis-ci`, base15 y
+ninguna credencial/parámetro adicional. Sus tres estrategias conservan la respuesta
+real de débito y de rechazo independiente; las pausas de ACK/cierre pertenecen
+solo al proxy del ensayo. Los métodos y destructor del cliente real se conservan.
+Elimina únicamente sus claves aleatorias, sin FLUSHDB ni SQL. CI lo ejecuta en
+ambas imágenes con UID10001/readonly/cap-drop/no-new-privileges y enlaza los hechos
+Docker al informe en `worker-rate-shutdown-false/true`, sin modificar los artefactos
+HTTP/apagado anteriores. Los21contratos backend y14de herramientas conservan todos
+los casos185. No cambian Lua, cuotas, plazos, reintentos ni flags predeterminados.
+Ver ENTREGA_186.md; no certifica capacidad ni infraestructura productiva.

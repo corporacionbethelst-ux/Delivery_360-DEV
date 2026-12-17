@@ -1,3 +1,17 @@
+## Entrega 186 — propiedad del trabajador hasta el cierre real
+
+Publicación185 cerrada primero: main0844913/CI50053617755 con17jobs aprobados,
+digests, inventarios AMD64/ARM64 y exportaciones GHA. Reproduce y corrige que el
+contexto síncrono liberara propietario y bloqueo antes de drenar/cerrar Redis.
+Conserva su semántica sin espera adicional: el último hilo notifica una sola vez
+tras el cierre exitoso; fallos mantienen la barrera retirada. HTTP sigue separado.
+21 contratos nuevos incluyen tres casos Redis reales;14 contratos del auxiliar y
+seis casos nativos en dos imágenes verifican cuotas, ACK y cierre, sin SQL ni
+limpieza ajena. Conserva los ensayos185 y todos los recorridos anteriores.
+Se requieren564 controles tempranos/4691backend/283herramientas antes de integrar
+el commit exacto. Continúan SLO/hardware, infraestructura, alertas y aceptación;
+rendimiento2/4/global22/35. Ver ENTREGA_186.md y REDIS_LIMITES_HTTP.md.
+
 ## Entrega 185 — propietario Redis retirado y apagado verificable
 
 Publicación 184 cerrada primero por CI49972546095/17jobs, digests, inventarios
