@@ -82,6 +82,62 @@ def validate_processes(before, after):
     )
 
 
+def validate_shutdown(before, after):
+    """Link graceful stop facts to the already verified isolated API processes."""
+    validate_processes(before, before)
+    require(isinstance(after, list) and len(after) == 2)
+    expected = {row["container"]: row for row in before}
+    fields = {
+        "container",
+        "pid",
+        "image",
+        "started_at",
+        "finished_at",
+        "restarts",
+        "running",
+        "exit_code",
+        "oom_killed",
+        "runtime_error",
+        "graceful_shutdown_complete",
+        "server_process_finished",
+    }
+    require(all(isinstance(row, dict) and set(row) == fields for row in after))
+    require({row["container"] for row in after} == set(expected))
+    for row in after:
+        original = expected[row["container"]]
+        require(
+            row["image"] == original["image"]
+            and row["started_at"] == original["started_at"]
+        )
+        require(type(row["pid"]) is int and row["pid"] == 0)
+        require(
+            row["running"] is False
+            and row["oom_killed"] is False
+            and row["runtime_error"] is False
+        )
+        require(
+            type(row["restarts"]) is int
+            and row["restarts"] == original["restarts"] == 0
+        )
+        require(type(row["exit_code"]) is int and row["exit_code"] in {0, 143})
+        require(
+            row["graceful_shutdown_complete"] is True
+            and row["server_process_finished"] is True
+        )
+        finished = datetime.fromisoformat(row["finished_at"].replace("Z", "+00:00"))
+        started = datetime.fromisoformat(row["started_at"].replace("Z", "+00:00"))
+        require(finished.tzinfo is not None and finished >= started)
+    return dict(
+        version=1,
+        api_processes=2,
+        graceful_stops=2,
+        no_forced_kill=True,
+        no_oom=True,
+        api_restarts=0,
+        original_processes_verified=True,
+    )
+
+
 def integer(headers, name, *, positive=False):
     entries = headers.get_all(name, [])
     require(len(entries) == 1 and re.fullmatch(r"[0-9]{1,16}", entries[0]) is not None)

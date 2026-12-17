@@ -3,6 +3,7 @@ Rate limiter with bounded per-process fixed/sliding/token fallback budgets.
 Legacy synchronous adapters stay separate from the opt-in atomic asyncio HTTP path.
 """
 
+import asyncio
 import time
 from contextlib import asynccontextmanager, contextmanager
 from contextvars import ContextVar
@@ -10,6 +11,11 @@ from threading import Lock, current_thread
 from typing import Tuple
 
 from app.core.local_rate_budget import LocalRateBudget
+
+
+async def _close_async_redis_budget(budget, client) -> None:
+    await budget.wait_drained()
+    await client.aclose()
 
 
 class RateLimiter:
@@ -150,8 +156,25 @@ class RateLimiter:
         try:
             yield
         finally:
+            budget.retire()
+            cleanup = asyncio.create_task(
+                _close_async_redis_budget(budget, client),
+                name="delivery360-rate-redis-close",
+            )
+            cancelled = False
+            while not cleanup.done():
+                try:
+                    await asyncio.shield(cleanup)
+                except asyncio.CancelledError:
+                    # Keep the retiring owner installed and finish its cleanup
+                    # before propagating even repeated caller cancellation.
+                    cancelled = True
+            cleanup.result()
+            # Failed/cancelled client cleanup leaves the retired owner in place:
+            # new calls must not silently consume a fresh local budget.
             self._async_budget = None
-            await client.aclose()
+            if cancelled:
+                raise asyncio.CancelledError
 
     async def is_allowed_async(
         self,
@@ -161,6 +184,10 @@ class RateLimiter:
         strategy="sliding_window",
     ):
         """HTTP uses atomic async Redis only when explicitly enabled at startup."""
+        budget = self._async_budget
+        if budget is not None and getattr(budget, "retired", False) is True:
+            self._local.validate(identifier, max_requests, window_seconds)
+            return budget.denied(max_requests)
         if self._async_budget is not None and strategy == "token_bucket":
             return await self._async_budget.take_token(
                 identifier, max_requests, window_seconds
