@@ -236,3 +236,39 @@ duración y coincidencia de loops, sin claves, scripts, miembros, mensajes ni
 valores no enteros. Reenvía EVAL exactamente una vez y conserva excepciones y
 cancelación; siete contratos lo verifican. No se modifica el rechazo seguro de
 la aplicación para hacer pasar el ensayo. Continúan SLO/hardware e infraestructura.
+
+
+## Entrega 185: retirada y cierre del cliente asíncrono
+
+Al salir de `redis_session`, el presupuesto se retira antes de esperar sus EVAL.
+No admite reservas nuevas ni permite fallback local, incluida una estrategia
+no reconocida. Una confirmación positiva posterior a la retirada se rechaza;
+el débito que Redis pudo confirmar no se devuelve ni reintenta. El propietario
+conserva el cliente hasta que todas las reservas terminan, y lo cierra una vez.
+Un evento reemplaza el sondeo de pendientes; cuotas, claves, Lua y plazo de
+250 ms permanecen. El adaptador sigue perteneciendo a un único event loop.
+
+La limpieza se espera aunque el llamante reciba cancelaciones repetidas durante
+el drenaje o el cierre. La cancelación del propietario se propaga después, sin
+abandonar su tarea de limpieza. Una petición cancelada mantiene las garantías
+anteriores de EVAL y liberación de reservas. Un error/cancelación interna de
+`aclose` conserva el propietario retirado y propaga el fallo; requiere resolverlo
+y reiniciar el propietario/proceso, sin habilitar crédito local silencioso.
+La espera no promete un plazo total para clientes que no terminen su limpieza.
+
+Los 18 contratos nuevos incluyen tres Redis reales con ACK retenido tras commit:
+un segundo cliente comprueba el débito y el propietario no repite EVAL. El plazo
+controlado de 2 s de ese ensayo utiliza una opción existente y no cambia el
+predeterminado. Prefijos exclusivos y Redis loopback/base15; sin FLUSHDB.
+
+Las imágenes conservan las tres fases HTTP anteriores y añaden un apagado por
+SIGTERM de ambas API. `shared-rate-shutdown-false/true` conserva hechos filtrados
+vinculados a los IDs/imagen/arranque previos. PID cero, sin OOM/error/reinicio y
+marcadores de aplicación/servidor completos son obligatorios. Se acepta 0 o 143
+solo con esos marcadores: Uvicorn puede propagar SIGTERM tras limpiar. SIGKILL,
+crash o terminación incompleta fallan. Ocho contratos verifican esa distinción.
+No se capturan variables de entorno o mensajes privados del runtime.
+
+El modo local por defecto, los adaptadores síncronos y sus cuotas, el protocolo
+HTTP existente y la causa todavía no confirmada de la intermitencia numérica de
+la 183 permanecen. No certifica infraestructura, capacidad ni aceptación.

@@ -1,3 +1,17 @@
+## Entrega 185 — propietario Redis retirado y apagado verificable
+
+Publicación 184 cerrada primero por CI49972546095/17jobs, digests, inventarios
+AMD64/ARM64 y ambas exportaciones GHA. La sesión asíncrona retira admisiones,
+conserva su cliente mientras drena y espera la limpieza incluso ante cancelación
+repetida. Impide crédito local durante el cierre y rechaza ACK posteriores a la
+retirada sin devolver consumos. Fallos de limpieza conservan una barrera retirada.
+18 contratos nuevos incluyen tres casos de débito real Redis; ocho contratos
+verifican que los cuatro procesos de imágenes terminen con marcadores completos,
+sin SIGKILL/OOM/reinicio. Conserva todos los ensayos anteriores. Se exigen 543
+controles tempranos y 4.670 backend antes de integrar el commit exacto.
+Continúan SLO/hardware, infraestructura, alertas y aceptación; rendimiento 2/4,
+global 22/35. Ver ENTREGA_185.md y REDIS_LIMITES_HTTP.md.
+
 ## Entrega 184 — dos API con Redis compartido y avisos privados
 
 Verificación de publicación 183 iniciada primero; preparación 184 en rama aislada

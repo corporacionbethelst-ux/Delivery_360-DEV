@@ -211,6 +211,17 @@ class AsyncRedisSlidingBudget:
         self.timeout_seconds = timeout_seconds
         self.max_identifier_length = max_identifier_length
         self.pending = 0
+        self.retired = False
+        self._drained = asyncio.Event()
+        self._drained.set()
+
+    def retire(self):
+        """Stop admission synchronously; the owning session retains its client."""
+        self.retired = True
+
+    async def wait_drained(self):
+        """Wait for existing EVAL callers, without cancelling or replaying them."""
+        await self._drained.wait()
 
     def key(self, identifier, limit, window):
         digest = sha256(
@@ -246,11 +257,13 @@ class AsyncRedisSlidingBudget:
         # No await between checking/reserving: one event loop owns this instance.
         # No queue of waiting callers or detached work survives cancellation.
         if (
-            len(identifier) > self.max_identifier_length
+            self.retired
+            or len(identifier) > self.max_identifier_length
             or self.pending >= self.max_pending
         ):
             return self.denied(limit)
         self.pending += 1
+        self._drained.clear()
         try:
             async with asyncio.timeout(self.timeout_seconds):
                 values = await self.client.eval(
@@ -273,6 +286,10 @@ class AsyncRedisSlidingBudget:
                     limit,
                     uuid4().hex,
                 )
+            if self.retired:
+                # Retirement cannot turn a late acknowledgement into permission
+                # to dispatch business work; its possible debit stays in Redis.
+                return self.denied(limit)
             if (
                 not isinstance(values, (list, tuple))
                 or len(values) != 4
@@ -296,3 +313,5 @@ class AsyncRedisSlidingBudget:
             return self.denied(limit)
         finally:
             self.pending -= 1
+            if self.pending == 0:
+                self._drained.set()
