@@ -1,3 +1,18 @@
+## Entrega 184 — dos API con Redis compartido y avisos privados
+
+Verificación de publicación 183 iniciada primero; preparación 184 en rama aislada
+mientras termina, sin integrar hasta cerrar CI/digests/inventarios/cachés 183.
+Dos procesos de cada imagen backend comprueban cuota compartida, caída y recuperación
+sin reiniciar API: seis informes/66 solicitudes inválidas entre ambos perfiles,
+sin credenciales ni tablas de usuarios. Capturas Docker prueban procesos distintos
+y restricciones. El aviso de cuota omite identidad, IP y ruta arbitraria manteniendo
+su política/respuesta. Un auxiliar solo de pruebas conserva evidencia acotada
+si vuelve el fallo Redis intermitente, cuya causa no se declara resuelta.
+15 contratos backend y 27 de herramientas nuevos; se requieren 525 controles
+tempranos y 4.652 backend antes de integrar. Conserva todos los ensayos anteriores.
+Continúan SLO, hardware, infraestructura, monitoreo/alertas y aceptación:
+rendimiento 2/4/global 22/35. Ver ENTREGA_184.md y REDIS_LIMITES_HTTP.md.
+
 ## Entrega 183 — observación del pool de contraseñas y HTTP de producción
 
 Nueve series Prometheus sin etiquetas distinguen ocupación, rechazos, trabajo

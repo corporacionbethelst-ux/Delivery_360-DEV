@@ -191,3 +191,48 @@ ejecuta primero la integración que cambia el loop global, reproduciendo el fall
 de la suite completa; la secuencia corregida pasa sin modificar fixtures antiguas
 ni código de aplicación. Se comprueba explícitamente que Redis y la prueba
 utilizan el mismo loop.
+
+
+## Entrega 184: comprobación HTTP real entre dos API
+
+El CI ensaya el modo optativo sobre dos procesos de cada imagen backend, misma
+base Redis 15 temporal y sin tabla de usuarios. El modo local predeterminado y
+las cuotas de las rutas permanecen. `scripts/check_shared_rate_budget.py` exige
+exactamente dos URLs HTTP loopback con puertos explícitos distintos, una fase
+(`available`, `outage` o `recovered`) y `--allow-isolated-rate-test`.
+
+El lector envía exclusivamente JSON incompleto `{`: las admisiones terminan en
+422 y nunca incluyen credenciales ni una operación válida. Estos POST consumen
+cuota; usar únicamente el laboratorio temporal preparado para este ensayo. No
+reinicia ni vacía presupuestos. No sigue redirecciones, usa proxies o reintenta
+cuotas. Cuerpos acotados a 256 KiB y timeout de transporte por fase de 4 s; no
+promete plazo total para un servidor que entregue datos lentamente. Sus errores
+no reflejan respuestas, URLs ni excepciones privadas.
+
+Redis disponible debe compartir cinco intentos de login entre ambas API y
+rechazar después en las dos. Durante la caída, la política de registro aún sin
+gastar también rechaza: no admite crédito local alternativo. Readiness 503,
+liveness 200 y las nueve métricas de contraseñas se verifican en ambos procesos.
+Al recuperar únicamente Redis, dos intentos de una política nueva se comparten
+sin reiniciar API. Las capturas de IDs/PIDs, arranque y restricciones deben ser
+idénticas antes/después. La política nueva evita afirmar continuidad de cuotas
+anteriores ante pérdida de memoria de Redis.
+
+Son 33 solicitudes por perfil, 66 entre imágenes base/SDK: 36 GET y 30 POST
+inválidos. Los artefactos `shared-rate-http-false/true` conservan las tres fases
+y los hechos de procesos filtrados, sin variables de entorno. Los 27 contratos
+del lector detectan cuotas locales independientes, fallback, inconsistencias,
+replays, proxies/redirecciones y restricciones debilitadas.
+
+El aviso 429 del middleware ahora contiene solo política estable, cuota, ventana
+y espera. Conserva identificador interno, decisión, cuerpo y cabeceras. Ocho
+contratos comprueban la ausencia de IP, sujeto JWT y ruta arbitraria en ese aviso;
+no cambia la política independiente de logs de acceso o auditoría.
+
+La intermitencia numérica de CI observada en la 183 sigue sin causa confirmada.
+Los seis modelos nativos conservan sus expectativas y plazos. Un observador solo
+de pruebas añade al fallo la última respuesta numérica/tipos o tipo de error,
+duración y coincidencia de loops, sin claves, scripts, miembros, mensajes ni
+valores no enteros. Reenvía EVAL exactamente una vez y conserva excepciones y
+cancelación; siete contratos lo verifican. No se modifica el rechazo seguro de
+la aplicación para hacer pasar el ensayo. Continúan SLO/hardware e infraestructura.

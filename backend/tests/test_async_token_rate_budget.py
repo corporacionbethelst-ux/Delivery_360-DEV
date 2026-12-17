@@ -9,6 +9,7 @@ from app.core.async_rate_budget import AsyncRedisSlidingBudget
 from app.core.rate_limiter import RateLimiter
 from tests.test_async_rate_budget import native_budget, http_budget  # noqa: F401
 from tests.test_async_fixed_rate_budget import ClockRedis
+from tests.redis_model_observation import ObservedClockRedis
 
 
 def fixture(native):
@@ -317,6 +318,7 @@ async def test_async_token_real_redis_integer_reference_large_policy(
 ):
     clients, clock, budgets = fixture(native_budget)
     b = budgets[0]
+    b.client = ObservedClockRedis(clients[0], clock)
     cost = window * 1000
     capacity = limit * cost
     key = b.token_key("one", limit, window)
@@ -345,7 +347,7 @@ async def test_async_token_real_redis_integer_reference_large_policy(
                 reset=reset,
                 retry_after=retry,
             ),
-        ), step
+        ), (step, b.client.last_observation)
         if allowed:
             debt, checked = charged, clock.ms
             assert await clients[0].hget(key, "debt") == str(debt).encode()
