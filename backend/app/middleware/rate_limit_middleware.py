@@ -96,8 +96,12 @@ class RateLimitMiddleware:
                 max(1, info.get("retry_after") or 1)
             )
             logger.warning(
-                f"Rate limit exceeded for {identifier} on {path}. "
-                f"Limit: {limit}, Window: {window}s, Retry-After: {info.get('retry_after', 'N/A')}"
+                "Rate limit exceeded for policy %s; limit=%s "
+                "window_seconds=%s retry_after=%s",
+                policy,
+                limit,
+                window,
+                max(1, info.get("retry_after") or 1),
             )
 
             response = JSONResponse(

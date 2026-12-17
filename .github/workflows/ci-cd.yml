@@ -132,7 +132,7 @@ jobs:
         if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' }}
         run: |
           cd backend
-          pytest tests/test_request_pause.py tests/test_order_cancellation_postgresql.py tests/test_delivery_financial_postgresql.py tests/test_assignment_eligibility_postgresql.py tests/test_password_reset_postgresql.py tests/test_token_revocation_postgresql.py tests/test_account_hashing.py tests/test_account_hashing_postgresql.py tests/test_password_login.py tests/test_password_login_postgresql.py tests/test_admin_hashing.py tests/test_admin_hashing_postgresql.py tests/test_local_rate_budget.py tests/test_auth_rate_limits.py tests/test_token_rate_budget.py tests/test_rate_budget_metrics.py tests/test_password_work.py tests/test_password_work_overload.py tests/test_capacity_fixture_worker.py tests/test_async_rate_budget.py tests/test_async_fixed_rate_budget.py tests/test_async_token_rate_budget.py tests/test_sync_atomic_rate_budget.py tests/test_crud_credential_work.py tests/test_crud_credential_postgresql.py -q -k 'request_pause or test_actor_is_rechecked_after_locks_before_cancellation or test_account_and_ownership_are_rechecked_after_the_initial_handler_read or test_assignment_rechecks_live_policy_after_resource_wait or test_intervening_account_change_prevents_stale_consumption or test_expiration_is_rechecked_after_hashing_against_db_wall_clock or test_only_one_concurrent_request_can_commit or test_only_one_of_four_concurrent_logouts_can_retire_same_epoch or test_unconditional_concurrent_security_changes_do_not_lose_increments or test_refresh_in_flight_at_logout_cannot_issue_usable_old_epoch or account_hashing or password_login or admin_hashing or local_rate_budget or auth_rate_limits or token_rate_budget or rate_budget_metrics or password_work or capacity_fixture_worker or async_rate_budget or async_fixed_rate_budget or async_token_rate_budget or sync_atomic_rate_budget or crud_credential'
+          pytest tests/test_request_pause.py tests/test_order_cancellation_postgresql.py tests/test_delivery_financial_postgresql.py tests/test_assignment_eligibility_postgresql.py tests/test_password_reset_postgresql.py tests/test_token_revocation_postgresql.py tests/test_account_hashing.py tests/test_account_hashing_postgresql.py tests/test_password_login.py tests/test_password_login_postgresql.py tests/test_admin_hashing.py tests/test_admin_hashing_postgresql.py tests/test_local_rate_budget.py tests/test_auth_rate_limits.py tests/test_token_rate_budget.py tests/test_rate_budget_metrics.py tests/test_password_work.py tests/test_password_work_overload.py tests/test_capacity_fixture_worker.py tests/test_async_rate_budget.py tests/test_async_fixed_rate_budget.py tests/test_async_token_rate_budget.py tests/test_sync_atomic_rate_budget.py tests/test_crud_credential_work.py tests/test_crud_credential_postgresql.py tests/test_rate_limit_privacy.py tests/test_redis_model_observation.py -q -k 'request_pause or test_actor_is_rechecked_after_locks_before_cancellation or test_account_and_ownership_are_rechecked_after_the_initial_handler_read or test_assignment_rechecks_live_policy_after_resource_wait or test_intervening_account_change_prevents_stale_consumption or test_expiration_is_rechecked_after_hashing_against_db_wall_clock or test_only_one_concurrent_request_can_commit or test_only_one_of_four_concurrent_logouts_can_retire_same_epoch or test_unconditional_concurrent_security_changes_do_not_lose_increments or test_refresh_in_flight_at_logout_cannot_issue_usable_old_epoch or account_hashing or password_login or admin_hashing or local_rate_budget or auth_rate_limits or token_rate_budget or rate_budget_metrics or password_work or capacity_fixture_worker or async_rate_budget or async_fixed_rate_budget or async_token_rate_budget or sync_atomic_rate_budget or crud_credential or rate_limit_privacy or redis_model_observation'
         env:
           DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
           TEST_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
@@ -346,15 +346,80 @@ jobs:
           python scripts/check_password_metrics.py --base-url http://127.0.0.1:8073
           schema_absent=$(docker exec backend-db-ci psql -U ci_user -d test_container -Atc "SELECT to_regclass('public.users') IS NULL")
           test "$schema_absent" = t
+      - name: Run two isolated APIs with the shared Redis budget
+        run: |
+          mkdir -p shared-rate-checks
+          port=8074
+          for node in a b; do
+            docker run -d --name "backend-rate-api-$node-ci" --network backend-ci --read-only --cap-drop ALL --security-opt no-new-privileges \
+              --tmpfs /tmp:rw,nosuid,nodev,size=64m,uid=10001,gid=10001 \
+              --tmpfs /app/uploads:rw,nosuid,nodev,size=64m,uid=10001,gid=10001 \
+              -e ENVIRONMENT=production -e SECRET_KEY=ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
+              -e DATABASE_URL=postgresql://ci_user:ci-test-only-password@backend-db-ci:5432/test_container \
+              -e REDIS_URL=redis://backend-redis-ci:6379/15 -e RATE_LIMIT_REDIS_ENABLED=true \
+              -p "127.0.0.1:$port:8000" delivery360-backend:ci
+            port=$((port + 1))
+          done
+          cat > shared-rate-checks/capture.py <<'PY'
+          import json, subprocess
+          facts = '{"container":{{json .Id}},"pid":{{json .State.Pid}},"started_at":{{json .State.StartedAt}},"restarts":{{json .RestartCount}},"image":{{json .Image}},"running":{{json .State.Running}},"read_only":{{json .HostConfig.ReadonlyRootfs}},"cap_drop":{{json .HostConfig.CapDrop}},"security_opt":{{json .HostConfig.SecurityOpt}},"published":{{json .NetworkSettings.Ports}}}'
+          result = []
+          for suffix in ('a', 'b'):
+              name = f'backend-rate-api-{suffix}-ci'
+              item = json.loads(subprocess.check_output(['docker', 'inspect', '--format', facts, name], text=True))
+              bindings = item.pop('published')['8000/tcp']
+              assert len(bindings) == 1
+              item.update(uid=int(subprocess.check_output(['docker', 'exec', name, 'id', '-u'], text=True)), host_ip=bindings[0]['HostIp'], host_port=int(bindings[0]['HostPort']))
+              result.append(item)
+          print(json.dumps(result))
+          PY
+          python - <<'PY'
+          from scripts.smoke_backend import wait_ready
+          for port in (8074, 8075):
+              wait_ready(f'http://127.0.0.1:{port}', 200)
+          PY
+          python shared-rate-checks/capture.py > shared-rate-checks/processes-before.json
+          python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase available --allow-isolated-rate-test > shared-rate-checks/available.json
+          cat shared-rate-checks/available.json
       - name: Verify readiness fails without restarting for Redis outages
         run: |
           docker stop backend-redis-ci
           python scripts/smoke_backend.py --base-url http://127.0.0.1:8073 --redis-down
           python scripts/check_password_metrics.py --base-url http://127.0.0.1:8073
+          python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase outage --allow-isolated-rate-test > shared-rate-checks/outage.json
+          cat shared-rate-checks/outage.json
+      - name: Verify shared quotas recover without restarting either API
+        run: |
+          docker start backend-redis-ci
+          python - <<'PY'
+          from scripts.smoke_backend import wait_ready
+          for port in (8074, 8075):
+              wait_ready(f'http://127.0.0.1:{port}', 200)
+          PY
+          python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase recovered --allow-isolated-rate-test > shared-rate-checks/recovered.json
+          cat shared-rate-checks/recovered.json
+          python shared-rate-checks/capture.py > shared-rate-checks/processes-after.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from scripts.check_shared_rate_budget import validate_processes
+          p = Path('shared-rate-checks')
+          result = validate_processes(json.loads((p/'processes-before.json').read_text()), json.loads((p/'processes-after.json').read_text()))
+          (p/'process-verification.json').write_text(json.dumps(result))
+          print(json.dumps(result))
+          PY
+          schema_absent=$(docker exec backend-db-ci psql -U ci_user -d test_container -Atc "SELECT to_regclass('public.users') IS NULL")
+          test "$schema_absent" = t
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && hashFiles('shared-rate-checks/processes-before.json') != '' }}
+        with:
+          name: shared-rate-http-${{ matrix.providers }}
+          path: shared-rate-checks/*.json
+          if-no-files-found: error
       - name: Stop only the test containers and network
         if: always()
         run: |
-          docker rm -f -v backend-api-ci backend-db-ci backend-redis-ci || true
+          docker rm -f -v backend-rate-api-a-ci backend-rate-api-b-ci backend-api-ci backend-db-ci backend-redis-ci || true
           docker network rm backend-ci || true
 
   backend-arm64-runtime:
