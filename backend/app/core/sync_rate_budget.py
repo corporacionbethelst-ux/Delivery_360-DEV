@@ -1,6 +1,7 @@
 """Owned synchronous atomic Redis budgets; never run this client on HTTP's loop."""
 
 from threading import Lock
+from typing import Callable
 from uuid import uuid4
 
 from app.core.async_rate_budget import (
@@ -35,15 +36,54 @@ class SyncRedisRateBudget:
         self._lock = Lock()
         self._closed = False
         self._client_closed = False
+        self._close_completed = False
+        self._close_error: BaseException | None = None
+        self._on_closed: Callable[[], None] | None = None
+        self._owner_notified = False
 
-    def close(self):
+    def _notify_owner(self) -> None:
+        callback = None
         with self._lock:
+            if self._close_completed and not self._owner_notified:
+                callback = self._on_closed
+                if callback is not None:
+                    self._owner_notified = True
+        if callback is not None:
+            callback()
+
+    def _finish_close(self) -> None:
+        try:
+            self.client.close()
+        except BaseException as error:
+            with self._lock:
+                self._close_error = error
+            raise
+        with self._lock:
+            self._close_completed = True
+        self._notify_owner()
+
+    def close(self, *, on_closed: Callable[[], None] | None = None) -> None:
+        """Retire now; notify one owner only after the actual close succeeds.
+
+        Pending caller threads retain their work and the last one closes the
+        client. No waiter thread or blocking drain is added to context teardown.
+        """
+        with self._lock:
+            if on_closed is not None:
+                if self._on_closed is not None and self._on_closed is not on_closed:
+                    raise RuntimeError("Redis rate close owner already registered")
+                self._on_closed = on_closed
             self._closed = True
             close = self.pending == 0 and not self._client_closed
             if close:
                 self._client_closed = True
+            error = self._close_error
+        if error is not None:
+            raise error
         if close:
-            self.client.close()
+            self._finish_close()
+        else:
+            self._notify_owner()
 
     def take(self, identifier, limit, window, strategy="sliding_window"):
         LocalRateBudget.validate(identifier, limit, window)
@@ -97,4 +137,4 @@ class SyncRedisRateBudget:
                 if close:
                     self._client_closed = True
             if close:
-                self.client.close()
+                self._finish_close()
