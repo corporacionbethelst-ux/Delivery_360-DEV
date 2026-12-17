@@ -9,6 +9,7 @@ from prometheus_client import (
 )
 
 from app.core.rate_limiter import rate_limiter
+from app.monitoring.password_metrics import password_work_metrics
 
 metrics_router = APIRouter()
 
@@ -38,5 +39,7 @@ def local_rate_metrics() -> bytes:
 async def metrics():
     """Expose Prometheus metrics"""
     return Response(
-        content=generate_latest() + local_rate_metrics(), media_type=CONTENT_TYPE_LATEST
+        content=generate_latest() + local_rate_metrics() + password_work_metrics(),
+        media_type=CONTENT_TYPE_LATEST,
+        headers={"Cache-Control": "no-store"},
     )

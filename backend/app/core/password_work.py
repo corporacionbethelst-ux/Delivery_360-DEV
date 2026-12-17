@@ -29,6 +29,7 @@ class PasswordWork:
         self._lock = Lock()
         self._reserved = 0
         self._running = 0
+        self._counts = dict(admitted=0, rejected=0, completed=0, failed=0, withdrawn=0)
 
     def snapshot(self) -> dict[str, int]:
         with self._lock:
@@ -39,18 +40,31 @@ class PasswordWork:
                 queued=self._reserved - self._running,
             )
 
+    def metrics_snapshot(self) -> dict[str, int]:
+        """One coherent copy of CPU work, never credentials or HTTP/SQL outcomes."""
+        with self._lock:
+            return dict(
+                capacity=self.capacity,
+                reserved=self._reserved,
+                running=self._running,
+                queued=self._reserved - self._running,
+                **self._counts,
+            )
+
     async def run(
         self, function: Callable[P, T], *args: P.args, **kwargs: P.kwargs
     ) -> T:
         ticket = _Reservation()
         with self._lock:
             if self._reserved >= self.capacity:
+                self._counts["rejected"] += 1
                 raise HTTPException(
                     status_code=503,
                     detail="El servicio de contraseñas está ocupado. Intenta nuevamente en unos segundos.",
                     headers={"Retry-After": "2"},
                 )
             self._reserved += 1
+            self._counts["admitted"] += 1
 
         def invoke() -> T:
             with self._lock:
@@ -60,12 +74,17 @@ class PasswordWork:
                     raise RuntimeError("Password work reservation was withdrawn")
                 ticket.state = "running"
                 self._running += 1
+            failed = True
             try:
-                return function(*args, **kwargs)
+                result = function(*args, **kwargs)
+                failed = False
+                return result
             finally:
                 # The worker owns release after it starts, even if the request's
                 # asyncio Task was cancelled and stopped waiting for the result.
                 with self._lock:
+                    self._counts["completed"] += 1
+                    self._counts["failed"] += int(failed)
                     self._running -= 1
                     self._reserved -= 1
                     ticket.state = "released"
@@ -77,6 +96,7 @@ class PasswordWork:
                 if ticket.state == "queued":
                     ticket.state = "released"
                     self._reserved -= 1
+                    self._counts["withdrawn"] += 1
 
 
 password_work = PasswordWork(settings.PASSWORD_WORK_CAPACITY)

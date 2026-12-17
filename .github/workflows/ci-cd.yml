@@ -343,12 +343,14 @@ jobs:
       - name: Verify live dependencies, anonymous API boundary and raw body limits
         run: |
           python scripts/smoke_backend.py --base-url http://127.0.0.1:8073
+          python scripts/check_password_metrics.py --base-url http://127.0.0.1:8073
           schema_absent=$(docker exec backend-db-ci psql -U ci_user -d test_container -Atc "SELECT to_regclass('public.users') IS NULL")
           test "$schema_absent" = t
       - name: Verify readiness fails without restarting for Redis outages
         run: |
           docker stop backend-redis-ci
           python scripts/smoke_backend.py --base-url http://127.0.0.1:8073 --redis-down
+          python scripts/check_password_metrics.py --base-url http://127.0.0.1:8073
       - name: Stop only the test containers and network
         if: always()
         run: |
