@@ -57,6 +57,21 @@ def test_initial_metrics_preserve_the_existing_four_field_snapshot():
     assert sum(value for key, value in snapshot.items() if key != "capacity") == 0
 
 
+async def test_nested_worker_fixture_releases_its_slot_without_waiting_for_siblings():
+    """The old fixture waited for zero while sibling workers were still held."""
+    pool = PasswordWork(2)
+    async with occupied(pool):
+        inner = occupied(pool)
+        await inner.__aenter__()
+        try:
+            assert pool.snapshot()["reserved"] == 2
+            await asyncio.wait_for(inner.__aexit__(None, None, None), 2)
+            assert pool.snapshot() == dict(capacity=2, reserved=1, running=1, queued=0)
+        finally:
+            await inner.__aexit__(None, None, None)
+    assert pool.snapshot()["reserved"] == 0
+
+
 async def test_detached_metrics_cannot_release_real_running_work():
     pool = PasswordWork(1)
     async with occupied(pool):

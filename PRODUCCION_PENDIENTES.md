@@ -5,8 +5,9 @@ completado, excepciones y reservas retiradas antes de ejecutar. Conservan el
 snapshot anterior, admisión, cancelación, 503 y límites; no contienen datos de
 cuentas ni confirman éxito HTTP/SQL. La observación no consume capacidad y lleva
 no-store. Dos comandos aditivos verifican las imágenes con/sin SDK y con/sin Redis:
-cuatro lecturas reales sin escrituras. Se requieren 20 casos backend y 14 contratos
-nuevos del lector, junto a todos los controles previos. Publicación 182 cerrada
+cuatro lecturas reales sin escrituras. Se requieren 21 casos backend y 14 contratos
+nuevos del lector, junto a todos los controles previos. Corrige la espera
+del auxiliar anidado de workers y exige su finalización, sin reducir casos ni plazos. Publicación 182 cerrada
 por CI 49928839501, digests, inventarios y cachés antes de editar. Siguen infraestructura,
 alertas/umbrales acordados, carga representativa y aceptación. Ver ENTREGA_183.md
 y MONITOREO_CONTRASENAS.md; no certifica capacidad productiva (2/4; global 22/35).

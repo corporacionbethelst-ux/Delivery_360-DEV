@@ -33,14 +33,14 @@ El CI añade dos comandos al smoke de cada imagen backend: con Redis disponible
 y tras detenerlo. Son cuatro observaciones reales sin iniciar contenedores locales
 originales, migrar datos, introducir credenciales o hacer escrituras de negocio.
 
-Los 20 casos nuevos de backend comprueban CPU real, hashing/verificación,
+Los 21 casos nuevos de backend comprueban CPU real, hashing/verificación,
 excepciones/BaseException, saturación, cancelación antes y después del inicio,
 cola real de AnyIO, múltiples event loops, snapshots independientes y ASGI bajo
 carga. Junto con los anteriores del pool, sobrecarga y métricas locales, pasaron
-65 casos locales. Los 14 contratos del lector incluyen HTTP real, rechazo de
+66 casos locales. Los 14 contratos del lector incluyen HTTP real, rechazo de
 redirección/proxy, límites, esquema/tipos, incoherencias y salida sin secretos.
 
-Antes de integrar se exige el CI del commit exacto: 4.636 backend y únicamente
+Antes de integrar se exige el CI del commit exacto: 4.637 backend y únicamente
 dos omisiones previstas de SDK opcionales, 510 controles tempranos, 4.384 frontend
 en 192 suites y 234 herramientas. Se mantienen los 28 escenarios reales,
 400/1.300 lecturas y 1.350 operaciones mixtas de 50 cuentas, recuperación de
@@ -48,11 +48,26 @@ en 192 suites y 234 herramientas. Se mantienen los 28 escenarios reales,
 inventarios reales AMD64/ARM64. Los comandos añadidos se verifican también en
 los logs originales de ambos jobs de imágenes; no basta con aprobar el parser.
 
+## Concurrencia verificable del auxiliar de pruebas
+
+Se reprodujo un bloqueo previo: cerrar una reserva anidada esperaba a que todo
+el pool llegara a cero, aunque sus compañeros seguían retenidos por el contexto
+exterior. La prueba nueva con dos trabajadores falla con el auxiliar anterior y
+pasa al esperar únicamente la liberación de la reserva propia. El auxiliar exige
+además que el worker haya terminado correctamente, evitando ocultar una expiración
+como limpieza exitosa. Se conservan los cuerpos, acciones, aserciones y plazos de
+los casos anteriores; no se omiten ni se relajan pruebas. Los 66 casos relacionados
+pasaron con esta corrección. Lint, formato y mypy de los 243 archivos de aplicación
+se ejecutaron localmente antes de publicar el commit corregido. El colector nuevo
+implementa explícitamente el contrato nominal de Prometheus.
+
 ## Alcance
 
 No cambia frontend, rutas, esquema, dependencias, permisos, dinero, OTP ni cuotas.
-No modifica pruebas anteriores, clientes Redis, fixtures de carga ni los scripts
-de respaldo. Cambia únicamente instrumentación del pool y respuesta de métricas,
+Conserva los casos y aserciones anteriores. Corrige únicamente la espera del
+auxiliar de workers de las pruebas, manteniendo sus plazos y exigiendo que el
+worker termine correctamente. No cambia clientes Redis, fixtures de carga ni
+los scripts de respaldo. Cambia únicamente instrumentación del pool y respuesta de métricas,
 con los ensayos y documentación asociados. Ver MONITOREO_CONTRASENAS.md para
 interpretación, límites y consultas operativas.
 

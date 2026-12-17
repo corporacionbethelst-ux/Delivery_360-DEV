@@ -1,16 +1,20 @@
 """Fixed, unlabeled process metrics for the existing password CPU work pool."""
 
+from collections.abc import Iterable
+
 from prometheus_client import CollectorRegistry, generate_latest
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
+from prometheus_client.metrics_core import Metric
+from prometheus_client.registry import Collector
 
 from app.core import password_work as work
 
 
-class _PasswordSnapshot:
-    def __init__(self, snapshot):
+class _PasswordSnapshot(Collector):
+    def __init__(self, snapshot: dict[str, int]) -> None:
         self.snapshot = snapshot
 
-    def collect(self):
+    def collect(self) -> Iterable[Metric]:
         for field, description in (
             ("capacity", "Configured password CPU reservations in this process"),
             ("reserved", "Password CPU reservations including queued work"),

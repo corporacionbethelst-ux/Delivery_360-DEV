@@ -34,11 +34,16 @@ async def occupied(pool):
         await wait_for(entered)
         yield task
     finally:
+        # Sibling occupied contexts still own their reservations. Waiting for the
+        # entire pool to reach zero deadlocks their ordered cleanup.
+        remaining = max(0, pool.snapshot()["reserved"] - 1)
         release.set()
         await wait_for(stopped)
-        await asyncio.gather(task, return_exceptions=True)
+        results = await asyncio.gather(task, return_exceptions=True)
+        if not task.cancelled():
+            assert results == ["completed"], "Test worker failed before release"
         async with asyncio.timeout(10):
-            while pool.snapshot()["reserved"]:
+            while pool.snapshot()["reserved"] > remaining:
                 await asyncio.sleep(0.001)
 
 
