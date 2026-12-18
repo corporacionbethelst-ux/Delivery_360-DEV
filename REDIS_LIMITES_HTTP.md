@@ -299,3 +299,32 @@ Docker al informe en `worker-rate-shutdown-false/true`, sin modificar los artefa
 HTTP/apagado anteriores. Los21contratos backend y14de herramientas conservan todos
 los casos185. No cambian Lua, cuotas, plazos, reintentos ni flags predeterminados.
 Ver ENTREGA_186.md; no certifica capacidad ni infraestructura productiva.
+
+## Entrega 187: métricas por proceso sin etiquetas ni IO Redis
+
+`/metrics` conserva sus familias anteriores y `no-store`, y añade11gauges
+`delivery360_rate_limiter_redis_{async|sync}_...`. Async informa `present`,
+`pending`, `capacity`, `retired`; sync añade `close_started`, `close_completed`,
+`close_failed`. Cada propietario se captura por separado, con bloqueo en sync.
+No son una instantánea global ni un diagnóstico de conectividad. Los ceros de un
+propietario ausente no describen flags de configuración ni clientes legacy.
+
+La observación no consulta Redis, admite trabajo, cierra clientes, avanza relojes,
+registra collectors globales ni expone claves, namespaces, identidades o errores.
+`close_started` indica responsabilidad de cierre reclamada; `close_completed`
+solo confirma retorno normal de `client.close()`, sin certificar HTTP, EVAL o SQL.
+Async retirado sin reservas puede estar cerrando o conservar una barrera fallida;
+no se inventa un resultado de cierre que el adaptador no expone.
+
+El lector `scripts/check_redis_rate_metrics.py` hace un GET de loopback acotado,
+sin autenticación/proxy/redirección/reintento, exige formato/tipos/once familias y
+estados coherentes y oculta errores privados en CLI. CI verifica16lecturas reales
+en ambas imágenes: API predeterminada antes/durante caída, más dos API con
+propietario async durante disponibilidad/caída/recuperación. `--expect-async-owner`
+verifica el propietario estable, no afirma salud Redis. Se conservan66HTTP,
+cuatro apagados y seis casos del trabajador186.
+
+El scraping de la API no observa un trabajador Celery de otro proceso; requiere
+su propio exporter si se habilita. Una alerta sobre `sync_close_failed` y su ventana
+deben configurarse y aceptarse en infraestructura definitiva. No se instala ni
+activa monitoreo externo. Ver ENTREGA_187.md; no certifica capacidad productiva.

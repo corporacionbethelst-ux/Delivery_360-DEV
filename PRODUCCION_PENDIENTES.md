@@ -1,3 +1,17 @@
+## Entrega 187 — observación del ciclo de vida Redis sin consumir cuota
+
+Publicación186 verificada primero: mainc36d8df/CI50187716336 con17jobs, digests,
+inventarios AMD64/ARM64 y exportaciones GHA aprobados. Once gauges adicionales
+sin etiquetas exponen propietarios capturados, reservas y retiro; sync añade
+reclamación/cierre/fallo. No consultan Redis ni cambian cuotas, clientes o relojes.
+27 contratos backend incluyen tres débitos reales;14contratos del lector acotado
+y16lecturas de imágenes verifican disponibilidad/caída/recuperación conservando
+las series7locales/9contraseñas y los ensayos anteriores. Se requieren591controles
+tempranos/4718backend/297herramientas antes de integrar el commit exacto.
+No observa otros procesos Celery ni instala alertas. Continúan SLO/hardware,
+infraestructura, alertas y aceptación; rendimiento2/4/global22/35.
+Ver ENTREGA_187.md y REDIS_LIMITES_HTTP.md.
+
 ## Entrega 186 — propiedad del trabajador hasta el cierre real
 
 Publicación185 cerrada primero: main0844913/CI50053617755 con17jobs aprobados,

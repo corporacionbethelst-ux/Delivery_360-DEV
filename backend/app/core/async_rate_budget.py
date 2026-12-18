@@ -215,6 +215,14 @@ class AsyncRedisSlidingBudget:
         self._drained = asyncio.Event()
         self._drained.set()
 
+    def lifecycle_snapshot(self) -> dict[str, int]:
+        """Read this loop's aggregate reservations without IO or admission."""
+        return dict(
+            pending=self.pending,
+            capacity=self.max_pending,
+            retired=int(self.retired),
+        )
+
     def retire(self):
         """Stop admission synchronously; the owning session retains its client."""
         self.retired = True

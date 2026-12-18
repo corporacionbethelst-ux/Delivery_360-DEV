@@ -379,6 +379,20 @@ class RateLimiter:
             "token_bucket", identifier, max_requests, window_seconds, current_time
         )
 
+    def redis_storage_status(self) -> dict[str, int]:
+        """Snapshots of captured owners, not cross-process health or quota totals."""
+        owners = (("async", self._async_budget), ("sync", self._sync_budget))
+        result = {}
+        for name, owner in owners:
+            fields = ["pending", "capacity", "retired"]
+            if name == "sync":
+                fields += ["close_started", "close_completed", "close_failed"]
+            snapshot = owner.lifecycle_snapshot() if owner is not None else {}
+            result[name + "_present"] = int(owner is not None)
+            for field in fields:
+                result[name + "_" + field] = snapshot.get(field, 0)
+        return result
+
     def local_storage_status(self) -> dict[str, int]:
         return self._local.snapshot()
 
