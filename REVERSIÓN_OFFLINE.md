@@ -77,3 +77,11 @@ de configuración y entradas, privacidad, drift, tipos, límites y errores de CL
 Siguen pendientes servidor/dominio definitivos, compatibilidad de cada versión,
 staging y ensayo de reversión en la infraestructura elegida. No se declara una
 reversión productiva probada ni capacidad certificada.
+
+## Evidencias de publicación e historial de la entrega 190
+
+`scripts/rollback_release_review.py` coteja exportaciones completas de workflow,
+jobs y artefactos y comprueba ascendencia local antes de preparar la revisión.
+No descarga ni autentica esos documentos. Conserva `publication_verified=false`
+y los controles operativos pendientes; no aplica el resultado. Ver
+EVIDENCIAS_PUBLICACION.md para límites, formato, origen de archivos y ejemplos.

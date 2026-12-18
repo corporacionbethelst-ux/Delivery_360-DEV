@@ -1,3 +1,15 @@
+## Entrega 190 — cotejo de publicación e historial para reversión
+
+La publicación 189 quedó verificada antes de aplicar esta entrega. Los nuevos
+módulos cotejan run, jobs completos y últimos intentos, artefacto, SHA256 e
+historial Git local. Rechazan evidencia parcial, mezclada o alterada, sin
+confundir consistencia con autenticidad externa. Conservan la revisión189 y
+no despliegan ni revierten datos. 36 contratos nuevos y dos ejemplos CI
+verifican planes, historial y privacidad. Backend/frontend y comandos previos
+permanecen intactos. Siguen infraestructura, compatibilidad, SLO, RPO/RTO y
+aceptación; global 22/35 y rendimiento 2/4. Ver ENTREGA_190.md y
+EVIDENCIAS_PUBLICACION.md.
+
 ## Entrega 189 — revisión offline de reversión de imágenes
 
 Publicación 188 cerrada primero: main `dfd2a41`, CI50216789415 con 17 jobs,

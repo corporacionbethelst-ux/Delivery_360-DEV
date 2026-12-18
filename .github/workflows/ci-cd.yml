@@ -639,6 +639,49 @@ jobs:
           path: rollback-examples
           retention-days: 30
 
+
+      - name: Prepare and validate publication-bound rollback reviews
+        run: |
+          python - <<'PYCODE'
+          import json, shutil, subprocess, sys, tempfile
+          from pathlib import Path
+          from scripts.tests.test_rollback_release_review import fixture, images
+          from scripts.release import render
+          output = Path('publication-evidence-examples')
+          output.mkdir()
+          with tempfile.TemporaryDirectory() as temporary:
+              directory = Path(temporary)
+              repository, current, target = fixture(directory)
+              for prefix, package in [('current', current), ('target', target)]:
+                  for name in ('run', 'jobs', 'artifact'):
+                      (output / (prefix + '-' + name + '.json')).write_text(json.dumps(package[name]))
+                  shutil.copyfile(package['archive'], output / (prefix + '-archive.zip'))
+              history = {}
+              for label, package in [('current', current), ('target', target)]:
+                  revision = images(package)['revision']
+                  raw = subprocess.check_output(['git', '-C', str(repository), 'cat-file', 'commit', revision]).decode('utf-8')
+                  history[label] = {'revision': revision, 'raw_commit': raw}
+              (output / 'fixture-history.json').write_text(json.dumps(history))
+              for environment, host in [('staging', 'staging.example.invalid'), ('production', 'app.delivery360.com')]:
+                  current_images = images(current)
+                  plan = render(current_images, current_images['repository'], current_images['revision'], environment, host)
+                  plan_path = output / (environment + '-current.json')
+                  plan_path.write_text(json.dumps(plan))
+                  args = [sys.executable, 'scripts/rollback_release_review.py', '--repository', current_images['repository'], '--current-revision', current_images['revision'], '--target-revision', images(target)['revision'], '--git-directory', str(repository), '--environment', environment, '--host', host, '--current-plan', str(plan_path), '--output', str(output / (environment + '-review.json'))]
+                  for prefix in ('current', 'target'):
+                      for field in ('run', 'jobs', 'artifact', 'archive'):
+                          args += ['--' + prefix + '-' + field, str(output / (prefix + '-' + field + ('.zip' if field == 'archive' else '.json')))]
+                  subprocess.run(args, check=True)
+                  review = json.loads((output / (environment + '-review.json')).read_text())
+                  (output / (environment + '-target.json')).write_text(json.dumps(review['plan']))
+          PYCODE
+          python scripts/validate_manifest.py publication-evidence-examples/staging-target.json publication-evidence-examples/production-target.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: publication-evidence-examples
+          path: publication-evidence-examples
+          retention-days: 30
+
   frontend-container:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
