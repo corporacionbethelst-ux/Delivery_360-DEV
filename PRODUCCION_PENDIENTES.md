@@ -1,3 +1,15 @@
+## Entrega 191 — captura de evidencias y revisión offline
+
+Publicación 190 cerrada primero: main `84e96d9`, CI50318151151, sus 17 jobs,
+digests, inventarios publicados AMD64/ARM64 y exportaciones de caché verificados.
+El nuevo colector de solo lectura reúne páginas y ZIP, coteja su SHA256, detecta
+cambios de run y produce entradas para la revisión 190 sin modificarla.
+38 contratos nuevos y dos ejemplos CI validan límites, privacidad, archivos,
+historial y planes. Backend/frontend, dependencias y controles previos intactos.
+No firma archivos ni despliega o revierte datos. Siguen infraestructura,
+autenticidad conservada, compatibilidad, SLO/RPO/RTO y aceptación;
+global 22/35 y rendimiento 2/4. Ver ENTREGA_191.md y CAPTURA_PUBLICACION.md.
+
 ## Entrega 190 — cotejo de publicación e historial para reversión
 
 La publicación 189 quedó verificada antes de aplicar esta entrega. Los nuevos

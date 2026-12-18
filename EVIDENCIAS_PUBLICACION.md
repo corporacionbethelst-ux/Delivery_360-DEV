@@ -88,3 +88,11 @@ CI conserva dos ejemplos sintéticos y su historial Git reconstruible, con trece
 JSON y dos ZIP, bajo `publication-evidence-examples`. Valida los planes objetivo
 contra Kubernetes 1.34 estricto. Los documentos de esos ejemplos no son evidencia
 de publicaciones reales ni de un entorno desplegado.
+
+## Captura reproducible de la entrega 191
+
+`scripts/capture_release_evidence.py` obtiene los cuatro archivos con consultas
+GET de GitHub acotadas, reúne todas las páginas y comprueba que el run no cambie
+durante la captura. Su salida se usa con esta revisión sin alterar sus flags.
+No firma el paquete ni certifica la autenticidad futura de archivos guardados.
+Requisitos, límites y ejemplos en CAPTURA_PUBLICACION.md.
