@@ -1,3 +1,14 @@
+## Entrega 189 — revisión offline de reversión de imágenes
+
+Publicación 188 cerrada primero: main `dfd2a41`, CI50216789415 con 17 jobs,
+digests, inventarios publicados AMD64/ARM64 y exportaciones GHA verificados.
+Un comando prepara una revisión con imágenes por digest y conserva toda la
+configuración actual; no despliega, contacta clústeres ni revierte datos.
+27 contratos nuevos y dos ejemplos validados contra Kubernetes 1.34 cubren drift,
+privacidad, entradas y preservación. Backend/frontend y pruebas anteriores intactos.
+Siguen infraestructura, compatibilidad, ensayo real de reversión, SLO y aceptación;
+global 22/35 y rendimiento 2/4. Ver ENTREGA_189.md y REVERSIÓN_OFFLINE.md.
+
 ## Entrega 188 — diagnóstico local de disponibilidad y capacidad
 
 Publicación 187 verificada primero: main `90d3b48`, CI50203069346 con 17 jobs,

@@ -602,6 +602,43 @@ jobs:
           print('Both reviewed plans downloaded byte-identically; no deployment performed')
           PYCODE
 
+
+      - name: Prepare and validate offline rollback reviews
+        run: |
+          mkdir rollback-examples
+          python - <<'PYCODE'
+          import json
+          from pathlib import Path
+          from scripts.release import image_manifest
+          p = Path('rollback-examples')
+          current = json.loads(Path('sample-images.json').read_text())
+          previous_revision = '0' * 40 if current['revision'] != '0' * 40 else '1' * 40
+          previous = image_manifest(current['repository'], previous_revision, 'sha256:' + 'c' * 64, 'sha256:' + 'd' * 64)
+          (p / 'current-images.json').write_text(json.dumps(current))
+          (p / 'previous-images.json').write_text(json.dumps(previous))
+          for environment in ('staging', 'production'):
+              (p / (environment + '-current.json')).write_bytes(Path(environment + '-plan.json').read_bytes())
+          PYCODE
+          for environment in staging production; do
+            host=staging.example.invalid
+            if [ "$environment" = production ]; then host=app.delivery360.com; fi
+            python scripts/rollback_plan.py --repository "$GITHUB_REPOSITORY" --environment "$environment" --host "$host" --current-images rollback-examples/current-images.json --previous-images rollback-examples/previous-images.json --current-plan "rollback-examples/$environment-current.json" --output "rollback-examples/$environment-review.json"
+          done
+          python - <<'PYCODE'
+          import json
+          from pathlib import Path
+          p = Path('rollback-examples')
+          for environment in ('staging', 'production'):
+              report = json.loads((p / (environment + '-review.json')).read_text())
+              (p / (environment + '-target.json')).write_text(json.dumps(report['plan']))
+          PYCODE
+          python scripts/validate_manifest.py rollback-examples/staging-target.json rollback-examples/production-target.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: rollback-review-examples
+          path: rollback-examples
+          retention-days: 30
+
   frontend-container:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
