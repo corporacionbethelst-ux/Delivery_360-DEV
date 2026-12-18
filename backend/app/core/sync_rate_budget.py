@@ -41,6 +41,18 @@ class SyncRedisRateBudget:
         self._on_closed: Callable[[], None] | None = None
         self._owner_notified = False
 
+    def lifecycle_snapshot(self) -> dict[str, int]:
+        """One locked copy; never close, stringify errors or use Redis IO."""
+        with self._lock:
+            return dict(
+                pending=self.pending,
+                capacity=self.max_pending,
+                retired=int(self._closed),
+                close_started=int(self._client_closed),
+                close_completed=int(self._close_completed),
+                close_failed=int(self._close_error is not None),
+            )
+
     def _notify_owner(self) -> None:
         callback = None
         with self._lock:
