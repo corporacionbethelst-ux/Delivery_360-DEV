@@ -1,3 +1,15 @@
+## Entrega 188 — diagnóstico local de disponibilidad y capacidad
+
+Publicación 187 verificada primero: main `90d3b48`, CI50203069346 con 17 jobs,
+digests publicados, inventarios AMD64/ARM64 y exportaciones GHA aprobados.
+Un comando de solo lectura reúne liveness, readiness y las métricas de contraseñas
+y Redis, sin confundir capacidad ocupada, retirada, fallo de cierre o dependencia
+caída. Treinta y un contratos nuevos y 16 informes nativos/48 GET en ambas imágenes
+verifican transporte acotado, privacidad y disponibilidad/caída/recuperación.
+Backend y frontend permanecen intactos. Siguen umbrales/SLO, monitoreo externo,
+infraestructura y aceptación; rendimiento 2/4 y global 22/35.
+Ver ENTREGA_188.md y DIAGNOSTICO_OPERATIVO_LOCAL.md.
+
 ## Entrega 187 — observación del ciclo de vida Redis sin consumir cuota
 
 Publicación186 verificada primero: mainc36d8df/CI50187716336 con17jobs, digests,

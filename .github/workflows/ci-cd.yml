@@ -345,6 +345,7 @@ jobs:
           python scripts/smoke_backend.py --base-url http://127.0.0.1:8073
           python scripts/check_password_metrics.py --base-url http://127.0.0.1:8073
           python scripts/check_redis_rate_metrics.py --base-url http://127.0.0.1:8073
+          python scripts/operational_snapshot.py --base-url http://127.0.0.1:8073
           schema_absent=$(docker exec backend-db-ci psql -U ci_user -d test_container -Atc "SELECT to_regclass('public.users') IS NULL")
           test "$schema_absent" = t
       - name: Run two isolated APIs with the shared Redis budget
@@ -383,6 +384,9 @@ jobs:
           python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase available --allow-isolated-rate-test > shared-rate-checks/available.json
           cat shared-rate-checks/available.json
           for port in 8074 8075; do
+            python scripts/operational_snapshot.py --base-url "http://127.0.0.1:$port"
+          done
+          for port in 8074 8075; do
             python scripts/check_redis_rate_metrics.py --base-url "http://127.0.0.1:$port" --expect-async-owner
           done
       - name: Verify readiness fails without restarting for Redis outages
@@ -391,8 +395,12 @@ jobs:
           python scripts/smoke_backend.py --base-url http://127.0.0.1:8073 --redis-down
           python scripts/check_password_metrics.py --base-url http://127.0.0.1:8073
           python scripts/check_redis_rate_metrics.py --base-url http://127.0.0.1:8073
+          python scripts/operational_snapshot.py --base-url http://127.0.0.1:8073 --expect-redis-down
           python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase outage --allow-isolated-rate-test > shared-rate-checks/outage.json
           cat shared-rate-checks/outage.json
+          for port in 8074 8075; do
+            python scripts/operational_snapshot.py --base-url "http://127.0.0.1:$port" --expect-redis-down
+          done
           for port in 8074 8075; do
             python scripts/check_redis_rate_metrics.py --base-url "http://127.0.0.1:$port" --expect-async-owner
           done
@@ -406,6 +414,9 @@ jobs:
           PY
           python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase recovered --allow-isolated-rate-test > shared-rate-checks/recovered.json
           cat shared-rate-checks/recovered.json
+          for port in 8074 8075; do
+            python scripts/operational_snapshot.py --base-url "http://127.0.0.1:$port"
+          done
           for port in 8074 8075; do
             python scripts/check_redis_rate_metrics.py --base-url "http://127.0.0.1:$port" --expect-async-owner
           done
