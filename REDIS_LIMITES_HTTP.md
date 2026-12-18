@@ -328,3 +328,12 @@ El scraping de la API no observa un trabajador Celery de otro proceso; requiere
 su propio exporter si se habilita. Una alerta sobre `sync_close_failed` y su ventana
 deben configurarse y aceptarse en infraestructura definitiva. No se instala ni
 activa monitoreo externo. Ver ENTREGA_187.md; no certifica capacidad productiva.
+
+## Diagnóstico combinado de la entrega 188
+
+El comando de loopback `scripts/operational_snapshot.py` combina salud,
+dependencias y las series existentes sin cambiar admisión ni cierre. Distingue
+ocupación instantánea de reservas, retiro y fallo sync; no inventa conectividad,
+resultados de negocio ni visibilidad entre procesos. Sus lecturas no son atómicas.
+Ver DIAGNOSTICO_OPERATIVO_LOCAL.md para límites, códigos de salida y el ensayo de
+caída Redis. Umbrales, scraping por proceso y alertas externas siguen pendientes.

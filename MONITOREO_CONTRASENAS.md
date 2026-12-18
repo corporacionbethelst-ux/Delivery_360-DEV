@@ -84,3 +84,12 @@ Siguen pendientes la infraestructura definitiva, la conexión del sistema de
 monitoreo y sus destinatarios, los umbrales acordados, la aceptación operativa y
 el ensayo de carga representativo. No se despliega ni configura una alerta desde
 esta entrega; las métricas por sí solas no certifican capacidad productiva.
+
+## Diagnóstico combinado de la entrega 188
+
+El comando de loopback `scripts/operational_snapshot.py` combina salud,
+dependencias y las series existentes sin cambiar admisión ni cierre. Distingue
+ocupación instantánea de reservas, retiro y fallo sync; no inventa conectividad,
+resultados de negocio ni visibilidad entre procesos. Sus lecturas no son atómicas.
+Ver DIAGNOSTICO_OPERATIVO_LOCAL.md para límites, códigos de salida y el ensayo de
+caída Redis. Umbrales, scraping por proceso y alertas externas siguen pendientes.
