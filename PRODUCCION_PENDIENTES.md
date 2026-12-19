@@ -5,8 +5,10 @@ digests, inventarios publicados AMD64/ARM64 y exportaciones de caché verificado
 El comando nuevo comprueba los cinco archivos de la captura y prepara revisiones
 usando los mismos bytes validados. Conserva los controles de publicación,
 historial y configuración; rechaza corrupción, mezcla y tipos ambiguos.
-32 contratos nuevos y dos ejemplos CI; backend/frontend y controles anteriores
-intactos. No autentica archivos editados ni despliega o revierte datos.
+32 contratos nuevos y dos ejemplos CI; backend/frontend operativos intactos.
+Se aísla del plazo de producción un ensayo Redis de atomicidad cuyo fallo se
+reprodujo con ACK tardío; cuota y aserciones se conservan y producción sigue en 250 ms.
+No autentica archivos editados ni despliega o revierte datos.
 Siguen infraestructura, registro vivo, compatibilidad, SLO/RPO/RTO y aceptación;
 global 22/35 y rendimiento 2/4. Ver ENTREGA_192.md y PAQUETES_PUBLICACION.md.
 
