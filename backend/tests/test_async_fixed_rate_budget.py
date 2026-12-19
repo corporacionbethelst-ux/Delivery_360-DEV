@@ -24,14 +24,18 @@ class ClockRedis:
         )
 
 
-def fixed_fixture(native):
+def fixed_fixture(native, *, timeout_seconds=0.25):
     clients, namespace = native
     clock = SimpleNamespace(ms=600000)
     return (
         clients,
         clock,
         [
-            AsyncRedisSlidingBudget(ClockRedis(c, clock), namespace=namespace)
+            AsyncRedisSlidingBudget(
+                ClockRedis(c, clock),
+                namespace=namespace,
+                timeout_seconds=timeout_seconds,
+            )
             for c in clients
         ],
     )
@@ -169,7 +173,10 @@ async def test_async_fixed_policy_validation_precedes_io(limit, window):
 
 @pytest.mark.asyncio
 async def test_async_fixed_real_redis_two_workers_share_exact_quota(native_budget):
-    clients, clock, budgets = fixed_fixture(native_budget)
+    # This checks Lua atomicity, not hosted-runner connection latency. A late ACK
+    # may debit Redis but fail closed at the production 250ms deadline. Separate
+    # deadline/uncertainty tests retain that contract; keep every quota assertion.
+    clients, clock, budgets = fixed_fixture(native_budget, timeout_seconds=2)
     results = await asyncio.gather(
         *(budgets[i % 2].take_fixed("one", 7, 60) for i in range(50))
     )

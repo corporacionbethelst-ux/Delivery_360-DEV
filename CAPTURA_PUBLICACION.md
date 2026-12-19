@@ -105,3 +105,10 @@ intentos, archivos, límites de ambos pipes, procesos recogidos tras timeout,
 privacidad, salida exclusiva y errores de disco. Continúan pendientes origen
 autenticado de archivos conservados, registro vivo, compatibilidad, staging,
 RPO/RTO, infraestructura y aceptación. Ver REVERSIÓN_OFFLINE.md.
+
+## Comprobar archivos guardados antes de revisarlos
+
+La entrega 192 añade `scripts/captured_release_review.py`: comprueba los cuatro
+hashes del paquete y la coherencia de `capture.json`, y puede revisar dos paquetes
+desde los mismos bytes leídos. No autentica el transporte declarado ni altera
+los controles o flags anteriores. Ver PAQUETES_PUBLICACION.md.

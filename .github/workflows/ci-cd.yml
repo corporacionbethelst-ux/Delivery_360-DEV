@@ -721,6 +721,43 @@ jobs:
           path: captured-publication-examples
           retention-days: 30
 
+      - name: Check stored capture packets and prepare reviews
+        run: |
+          python - <<'PYCODE'
+          import json, subprocess, sys, tempfile
+          from pathlib import Path
+          from scripts.capture_release_evidence import capture
+          from scripts.tests.test_capture_release_evidence import Reader
+          from scripts.tests.test_rollback_release_review import fixture, images
+          from scripts.release import render
+          output = Path('checked-capture-examples')
+          output.mkdir()
+          with tempfile.TemporaryDirectory() as temporary:
+              repository, current, target = fixture(Path(temporary))
+              history = {}
+              for label, value in [('current', current), ('target', target)]:
+                  data = images(value)
+                  capture(repository=value['run']['head_repository']['full_name'], revision=data['revision'], run_id=value['run']['id'], environment='production', output=output / label, reader=Reader(value))
+                  subprocess.run([sys.executable, 'scripts/captured_release_review.py', 'check', '--repository', data['repository'], '--revision', data['revision'], '--environment', 'production', '--packet', str(output / label), '--output', str(output / (label + '-check.json'))], check=True)
+                  raw = subprocess.check_output(['git', '-C', str(repository), 'cat-file', 'commit', data['revision']]).decode('utf-8')
+                  history[label] = {'revision': data['revision'], 'raw_commit': raw}
+              (output / 'fixture-history.json').write_text(json.dumps(history))
+              for environment, host in [('staging', 'staging.example.invalid'), ('production', 'app.delivery360.com')]:
+                  data = images(current)
+                  plan_path = output / (environment + '-current.json')
+                  plan_path.write_text(json.dumps(render(data, data['repository'], data['revision'], environment, host)))
+                  args = [sys.executable, 'scripts/captured_release_review.py', 'review', '--repository', data['repository'], '--current-revision', data['revision'], '--target-revision', images(target)['revision'], '--current-packet', str(output / 'current'), '--target-packet', str(output / 'target'), '--git-directory', str(repository), '--environment', environment, '--host', host, '--current-plan', str(plan_path), '--output', str(output / (environment + '-review.json'))]
+                  subprocess.run(args, check=True)
+                  report = json.loads((output / (environment + '-review.json')).read_text())
+                  (output / (environment + '-target.json')).write_text(json.dumps(report['plan']))
+          PYCODE
+          python scripts/validate_manifest.py checked-capture-examples/staging-target.json checked-capture-examples/production-target.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: checked-capture-examples
+          path: checked-capture-examples
+          retention-days: 30
+
   frontend-container:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

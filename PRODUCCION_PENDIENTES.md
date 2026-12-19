@@ -1,3 +1,17 @@
+## Entrega 192 — integridad de paquetes y revisión de una instantánea
+
+Publicación 191 cerrada primero: main b1400a6, CI50403228212 con 17 jobs,
+digests, inventarios publicados AMD64/ARM64 y exportaciones de caché verificados.
+El comando nuevo comprueba los cinco archivos de la captura y prepara revisiones
+usando los mismos bytes validados. Conserva los controles de publicación,
+historial y configuración; rechaza corrupción, mezcla y tipos ambiguos.
+32 contratos nuevos y dos ejemplos CI; backend/frontend operativos intactos.
+Se aísla del plazo de producción un ensayo Redis de atomicidad cuyo fallo se
+reprodujo con ACK tardío; cuota y aserciones se conservan y producción sigue en 250 ms.
+No autentica archivos editados ni despliega o revierte datos.
+Siguen infraestructura, registro vivo, compatibilidad, SLO/RPO/RTO y aceptación;
+global 22/35 y rendimiento 2/4. Ver ENTREGA_192.md y PAQUETES_PUBLICACION.md.
+
 ## Entrega 191 — captura de evidencias y revisión offline
 
 Publicación 190 cerrada primero: main `84e96d9`, CI50318151151, sus 17 jobs,
