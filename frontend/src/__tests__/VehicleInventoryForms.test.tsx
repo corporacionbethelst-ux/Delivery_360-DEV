@@ -1,3 +1,4 @@
+import { clearStoredTokens, storeTokens } from '@/lib/auth-session';
 import '@testing-library/jest-dom';
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -17,7 +18,9 @@ jest.mock('@/components/ui/dropdown-menu', () => ({
 const service = jest.mocked(vehicleService);
 const revision = 'a'.repeat(64), nextRevision = 'b'.repeat(64);
 const row = { id:mockId, revision:'c'.repeat(64), edit_revision:revision, plate:'TEST-123', type:'MOTO', model:'Test model', color:'Black', year:2025, status:'ACTIVO', notes:'Original note', insurance_expiry:null, created_at:'2026-01-01' } as Vehicle;
-beforeEach(()=>{ jest.clearAllMocks(); mockId=row.id; service.getById.mockResolvedValue(row); service.getAll.mockResolvedValue([row]); service.update.mockResolvedValue(row); service.deactivate.mockResolvedValue(row); });
+beforeEach(()=>{ clearStoredTokens(); storeTokens({ access_token:'inventory-test193', refresh_token:'inventory-refresh193' }); jest.clearAllMocks(); mockId=row.id; service.getById.mockResolvedValue(row); service.getAll.mockResolvedValue([row]); service.update.mockResolvedValue(row); service.deactivate.mockResolvedValue(row); });
+
+afterEach(() => clearStoredTokens());
 
 it('editor sends its loaded edit revision and explicit nulls when fields are cleared', async () => {
   render(<EditPage />);
