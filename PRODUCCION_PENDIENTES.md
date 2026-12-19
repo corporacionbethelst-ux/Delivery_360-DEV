@@ -1,3 +1,16 @@
+## Entrega 193 — bajas de flota y recuperación por lectura
+
+La integración requiere verificar primero la publicación 192. El catálogo de
+vehículos conserva filtros, estructura y revisiones. El diálogo bloquea envíos
+simultáneos, valida el acuse y permite consultar por GET un resultado incierto
+sin repetir PATCH ni atribuir una modificación observada. Conserva el bloqueo
+al reabrir y ante recargas fallidas. El modal mantiene sus acciones visibles en
+móvil y descarta respuestas tardías tras cambios de sesión o desmontaje.
+30 pruebas nuevas y escenarios Chromium 320/390; las aserciones anteriores se
+conservan. Backend, finanzas, OTP, API y dependencias operativas intactos.
+Continúan aceptación, infraestructura y SLO/RPO/RTO; global 22/35 y rendimiento
+2/4. Ver ENTREGA_193.md y VEHICULOS_BAJA_RECUPERACION.md.
+
 ## Entrega 192 — integridad de paquetes y revisión de una instantánea
 
 Publicación 191 cerrada primero: main b1400a6, CI50403228212 con 17 jobs,

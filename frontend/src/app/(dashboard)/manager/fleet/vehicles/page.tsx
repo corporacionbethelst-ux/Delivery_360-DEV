@@ -39,14 +39,6 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   vehicleService,
@@ -61,7 +53,7 @@ import {
   SectionHeading,
   operationStyles,
 } from "@/components/operations/OperationsUI";
-import { isAssignmentConflict } from "@/lib/assignment-revision"; // Asumiendo que usas sonner
+import { VehicleDeactivationDialog } from "@/components/vehicles/VehicleDeactivationDialog";
 
 // --- Configuración Visual ---
 
@@ -121,8 +113,7 @@ export default function VehiclesPage() {
   // Acciones
   const [vehicleToDeactivate, setVehicleToDeactivate] =
     useState<Vehicle | null>(null);
-  const [deactivateConflict, setDeactivateConflict] = useState(false);
-  const [isDeactivating, setIsDeactivating] = useState(false);
+  const reviewOnlyVehicleIds = useRef(new Set<string>());
 
   // Carga de datos
   const loadVehicles = useCallback(
@@ -179,30 +170,6 @@ export default function VehiclesPage() {
 
   // El backend ya aplica búsqueda y filtro por tipo con parámetros normalizados.
   const filteredVehicles = useMemo(() => vehicles, [vehicles]);
-
-  // Ejecutar Baja
-  const confirmDeactivate = async () => {
-    if (!vehicleToDeactivate || deactivateConflict || isDeactivating) return;
-
-    setIsDeactivating(true);
-    try {
-      await vehicleService.deactivate(
-        vehicleToDeactivate.id,
-        vehicleToDeactivate.edit_revision,
-      );
-
-      toast.success(
-        `Vehículo ${vehicleToDeactivate.plate} dado de baja correctamente.`,
-      );
-      setVehicleToDeactivate(null);
-      await loadVehicles();
-    } catch (err: any) {
-      if (isAssignmentConflict(err)) setDeactivateConflict(true);
-      toast.error(err.message || "Error al dar de baja el vehículo.");
-    } finally {
-      setIsDeactivating(false);
-    }
-  };
 
   return (
     <div className={operationStyles.page}>
@@ -492,7 +459,6 @@ export default function VehiclesPage() {
                                 <DropdownMenuItem
                                   className="text-red-600 focus:text-red-700 focus:bg-red-50 cursor-pointer"
                                   onClick={() => {
-                                    setDeactivateConflict(false);
                                     setVehicleToDeactivate({ ...vehicle });
                                   }}
                                 >
@@ -521,91 +487,29 @@ export default function VehiclesPage() {
         </CardContent>
       </Card>
 
-      {/* Diálogo de Confirmación de Baja */}
-      <Dialog
-        open={!!vehicleToDeactivate}
-        onOpenChange={() => {
-          setVehicleToDeactivate(null);
-          setDeactivateConflict(false);
-        }}
-      >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-[450px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-700 text-lg">
-              <AlertTriangle className="w-5 h-5" /> Confirmar Baja de Vehículo
-            </DialogTitle>
-            <DialogDescription asChild>
-              <div className="pt-3 text-slate-600 leading-relaxed">
-                Estás a punto de dar de baja permanentemente el vehículo:
-                <div className="mt-2 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                  <p className="font-bold text-slate-900">
-                    {vehicleToDeactivate?.model}
-                  </p>
-                  <p className="text-sm text-slate-500 font-mono">
-                    {vehicleToDeactivate?.plate}
-                  </p>
-                </div>
-                <div className="mt-4 bg-red-50 p-3 rounded-md border border-red-100 text-sm space-y-2">
-                  <p className="font-semibold text-red-800 flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4" /> Consecuencias:
-                  </p>
-                  <ul className="list-disc list-inside text-red-700 space-y-1">
-                    <li>
-                      El vehículo no podrá ser asignado a nuevos repartidores.
-                    </li>
-                    <li>
-                      Si tiene un repartidor asignado actualmente, deberá
-                      liberarlo manualmente antes.
-                    </li>
-                    <li>
-                      Esta acción quedará registrada en el historial de
-                      auditoría.
-                    </li>
-                  </ul>
-                </div>
-              </div>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            {deactivateConflict && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setVehicleToDeactivate(null);
-                  setDeactivateConflict(false);
-                  loadVehicles(true);
-                }}
-              >
-                Cerrar y actualizar
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              onClick={() => setVehicleToDeactivate(null)}
-              disabled={isDeactivating}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmDeactivate}
-              disabled={isDeactivating || deactivateConflict}
-              className="bg-red-600 hover:bg-red-700 text-white shadow-sm"
-            >
-              {isDeactivating ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />{" "}
-                  Procesando...
-                </>
-              ) : (
-                <>
-                  <Trash2 className="w-4 h-4 mr-2" /> Sí, dar de baja
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {vehicleToDeactivate && (
+        <VehicleDeactivationDialog
+          key={vehicleToDeactivate.id}
+          vehicle={vehicleToDeactivate}
+          initiallyUncertain={reviewOnlyVehicleIds.current.has(
+            vehicleToDeactivate.id,
+          )}
+          onUncertain={(id) => {
+            reviewOnlyVehicleIds.current.add(id);
+          }}
+          onConfirmed={() => {
+            setVehicleToDeactivate(null);
+            void loadVehicles(true);
+          }}
+          onClose={() => {
+            const uncertain = reviewOnlyVehicleIds.current.has(
+              vehicleToDeactivate.id,
+            );
+            setVehicleToDeactivate(null);
+            if (uncertain) void loadVehicles(true);
+          }}
+        />
+      )}
     </div>
   );
 }
