@@ -3,6 +3,10 @@
 import argparse
 from datetime import datetime
 import json
+import math
+from pathlib import Path
+import sys
+from time import monotonic
 import re
 from urllib.error import HTTPError
 from urllib.parse import urlparse
@@ -17,6 +21,42 @@ else:
 def require(condition):
     if not condition:
         raise ValueError("Unexpected isolated rate observation")
+
+
+class ProbeFailure(ValueError):
+    """Only fixed stages and request coordinates; never payloads or transport text."""
+
+    def __init__(self, phase, stage, pair):
+        super().__init__("Unexpected isolated rate observation")
+        self.report = dict(
+            version=1,
+            error="SHARED_RATE_OBSERVATION_FAILED",
+            phase=phase,
+            stage=stage,
+            current=pair.current,
+            requests=[
+                {k: row[k] for k in ("target", "method", "path", "status")}
+                for row in pair.requests
+            ],
+            quota_retries=0,
+            credentials_sent=False,
+        )
+
+
+def validate_reset_progress(resets, started, finished, window):
+    """Sliding reset timestamps may advance at a second boundary during the burst."""
+    require(type(started) in (int, float) and type(finished) in (int, float))
+    require(math.isfinite(started) and math.isfinite(finished))
+    require(type(window) is int and window > 0)
+    elapsed = finished - started
+    require(0 <= elapsed < window)
+    require(bool(resets) and all(type(value) is int and value > 0 for value in resets))
+    require(all(a <= b for a, b in zip(resets, resets[1:])))
+    span = resets[-1] - resets[0]
+    require(span <= math.ceil(elapsed))
+    return dict(
+        elapsed_seconds=elapsed, reset_span_seconds=span, monotonic_reset_verified=True
+    )
 
 
 def validate_processes(before, after):
@@ -153,6 +193,7 @@ class PairProbe:
         require(len({urlparse(base).port for base in self.bases}) == 2)
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
         self.requests = []
+        self.current = None
 
     def request(self, target, path, *, post=False, text=False):
         request = Request(
@@ -161,11 +202,15 @@ class PairProbe:
             headers={"Content-Type": "application/json"} if post else {},
             method="POST" if post else "GET",
         )
+        self.current = dict(
+            target=target, method=request.method, path=path, status=None
+        )
         try:
             response = self.opener.open(request, timeout=4)
         except HTTPError as error:
             response = error
         with response:
+            self.current["status"] = response.code
             raw = response.read(MAX_BODY + 1)
             require(len(raw) <= MAX_BODY)
             content_type = response.headers.get("Content-Type", "")
@@ -234,36 +279,47 @@ def probe(bases, phase, *, allow_isolated_rate_test=False):
     require(allow_isolated_rate_test is True)
     require(phase in {"available", "outage", "recovered"})
     pair = PairProbe(bases)
-    snapshots = pair.health(phase != "outage")
-    if phase == "outage":
-        for target in range(2):
-            # Register has not been spent in the available phase: a local fallback
-            # would accept this malformed request instead of failing closed.
-            for path, limit, window in [("login", 5, 60), ("register", 3, 300)]:
-                pair.attempt(
-                    target,
-                    "/api/v1/auth/" + path,
-                    limit,
-                    0,
-                    window,
-                    denied=True,
-                    outage=True,
-                )
-        admitted, rejected = 0, 4
-    else:
-        path, limit, window = (
-            ("login", 5, 60) if phase == "available" else ("forgot-password", 2, 300)
-        )
-        path = "/api/v1/auth/" + path
-        resets = [
-            pair.attempt(i % 2, path, limit, limit - i - 1, window)
-            for i in range(limit)
-        ]
-        resets.extend(
-            pair.attempt(i, path, limit, 0, window, denied=True) for i in range(2)
-        )
-        require(len(set(resets)) == 1)
-        admitted, rejected = limit, 2
+    try:
+        stage = "health"
+        snapshots = pair.health(phase != "outage")
+        stage = "quota"
+        reset_progress = None
+        if phase == "outage":
+            for target in range(2):
+                # Register has not been spent in the available phase: a local fallback
+                # would accept this malformed request instead of failing closed.
+                for path, limit, window in [("login", 5, 60), ("register", 3, 300)]:
+                    pair.attempt(
+                        target,
+                        "/api/v1/auth/" + path,
+                        limit,
+                        0,
+                        window,
+                        denied=True,
+                        outage=True,
+                    )
+            admitted, rejected = 0, 4
+        else:
+            path, limit, window = (
+                ("login", 5, 60)
+                if phase == "available"
+                else ("forgot-password", 2, 300)
+            )
+            path = "/api/v1/auth/" + path
+            started = monotonic()
+            resets = [
+                pair.attempt(i % 2, path, limit, limit - i - 1, window)
+                for i in range(limit)
+            ]
+            resets.extend(
+                pair.attempt(i, path, limit, 0, window, denied=True) for i in range(2)
+            )
+            finished = monotonic()
+            stage = "reset_progress"
+            reset_progress = validate_reset_progress(resets, started, finished, window)
+            admitted, rejected = limit, 2
+    except Exception as error:
+        raise ProbeFailure(phase, stage, pair) from error
     return dict(
         version=1,
         phase=phase,
@@ -273,6 +329,7 @@ def probe(bases, phase, *, allow_isolated_rate_test=False):
         redirects=False,
         proxies=False,
         quota_retries=0,
+        reset_progress=reset_progress,
         redis_available=phase != "outage",
         admitted_validation_rejections=admitted,
         quota_rejections=rejected,
@@ -288,6 +345,7 @@ def main():
         "--phase", choices=["available", "outage", "recovered"], required=True
     )
     parser.add_argument("--allow-isolated-rate-test", action="store_true")
+    parser.add_argument("--failure-report", type=Path)
     args = parser.parse_args()
     try:
         result = probe(
@@ -295,7 +353,31 @@ def main():
             args.phase,
             allow_isolated_rate_test=args.allow_isolated_rate_test,
         )
-    except Exception:
+    except Exception as error:
+        record = (
+            error.report
+            if isinstance(error, ProbeFailure)
+            else dict(
+                version=1,
+                error="SHARED_RATE_OBSERVATION_FAILED",
+                phase=args.phase,
+                stage="initialization",
+                current=None,
+                requests=[],
+                quota_retries=0,
+                credentials_sent=False,
+            )
+        )
+        diagnostic = json.dumps(record, sort_keys=True) + "\n"
+        sys.stderr.write(diagnostic)
+        if args.failure_report is not None:
+            try:
+                with args.failure_report.open("x") as output:
+                    output.write(diagnostic)
+            except OSError:
+                raise SystemExit(
+                    "Isolated shared rate check failed; failure report unavailable"
+                ) from None
         raise SystemExit("Isolated shared rate check failed") from None
     print(json.dumps(result, sort_keys=True))
 

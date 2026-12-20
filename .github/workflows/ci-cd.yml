@@ -97,6 +97,18 @@ jobs:
           cd backend
           pytest tests/test_api_bootstrap.py -q -k 'not missing_required_api and not initialization_failure and not invalid_required_router'
 
+      - name: Verify conditional zone metadata and actual lock waits
+        id: zone-metadata-preflight
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' }}
+        run: |
+          cd backend
+          pytest tests/test_zone_metadata.py tests/test_zone_metadata_postgresql.py -q
+        env:
+          DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+          ENVIRONMENT: testing
+
       - name: Verify PostgreSQL order reads and complete exports
         id: order-read-preflight
         if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' }}
@@ -143,7 +155,7 @@ jobs:
           ENVIRONMENT: testing
 
       - name: Run tests
-        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' && steps.zone-metadata-preflight.outcome == 'success' }}
         run: |
           cd backend
           pytest tests/ -v --cov=app --cov-report=xml --cov-report=html --durations=20
@@ -389,7 +401,7 @@ jobs:
               wait_ready(f'http://127.0.0.1:{port}', 200)
           PY
           python shared-rate-checks/capture.py > shared-rate-checks/processes-before.json
-          python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase available --allow-isolated-rate-test > shared-rate-checks/available.json
+          python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase available --allow-isolated-rate-test --failure-report shared-rate-checks/available-failure.json > shared-rate-checks/available.json
           cat shared-rate-checks/available.json
           for port in 8074 8075; do
             python scripts/operational_snapshot.py --base-url "http://127.0.0.1:$port"
@@ -404,7 +416,7 @@ jobs:
           python scripts/check_password_metrics.py --base-url http://127.0.0.1:8073
           python scripts/check_redis_rate_metrics.py --base-url http://127.0.0.1:8073
           python scripts/operational_snapshot.py --base-url http://127.0.0.1:8073 --expect-redis-down
-          python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase outage --allow-isolated-rate-test > shared-rate-checks/outage.json
+          python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase outage --allow-isolated-rate-test --failure-report shared-rate-checks/outage-failure.json > shared-rate-checks/outage.json
           cat shared-rate-checks/outage.json
           for port in 8074 8075; do
             python scripts/operational_snapshot.py --base-url "http://127.0.0.1:$port" --expect-redis-down
@@ -420,7 +432,7 @@ jobs:
           for port in (8074, 8075):
               wait_ready(f'http://127.0.0.1:{port}', 200)
           PY
-          python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase recovered --allow-isolated-rate-test > shared-rate-checks/recovered.json
+          python scripts/check_shared_rate_budget.py --base-url http://127.0.0.1:8074 --base-url http://127.0.0.1:8075 --phase recovered --allow-isolated-rate-test --failure-report shared-rate-checks/recovered-failure.json > shared-rate-checks/recovered.json
           cat shared-rate-checks/recovered.json
           for port in 8074 8075; do
             python scripts/operational_snapshot.py --base-url "http://127.0.0.1:$port"

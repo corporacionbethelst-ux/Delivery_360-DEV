@@ -2,7 +2,7 @@
 
 import uuid
 from datetime import date, datetime, timezone
-from typing import Any, List, Optional, Annotated
+from typing import Awaitable, Callable, Any, List, Optional, Annotated
 
 from fastapi import (
     APIRouter,
@@ -447,7 +447,11 @@ async def delete_zone(
     return await _delete_zone_record(db, zone)
 
 
-async def _delete_zone_record(db: AsyncSession, zone: Zone) -> dict:
+async def _delete_zone_record(
+    db: AsyncSession,
+    zone: Zone,
+    before_commit: Optional[Callable[[], Awaitable[None]]] = None,
+) -> dict:
 
     await db.execute(
         update(Rider)
@@ -461,6 +465,9 @@ async def _delete_zone_record(db: AsyncSession, zone: Zone) -> dict:
         .values(zone_id=None, operating_zone=None, updated_at=utc_now_naive())
     )
     await db.delete(zone)
+    if before_commit is not None:
+        await db.flush()
+        await before_commit()
     await db.commit()
     return {"message": "Zona eliminada exitosamente", "id": str(zone.id)}
 
@@ -476,6 +483,11 @@ async def _metadata_writer(db: AsyncSession, zone_id: str, actor: User) -> Zone:
     )
     if zone is None:
         raise HTTPException(404, "Zona no encontrada")
+    await _metadata_actor(db, actor_id, version)
+    return zone
+
+
+async def _metadata_actor(db: AsyncSession, actor_id: uuid.UUID, version: int) -> None:
     live = (
         await db.execute(
             select(User.is_active, User.role, User.token_version).where(
@@ -487,7 +499,6 @@ async def _metadata_writer(db: AsyncSession, zone_id: str, actor: User) -> Zone:
         raise HTTPException(401, "La sesión cambió; vuelve a identificarte")
     if live.role not in {UserRole.SUPERADMIN, UserRole.GERENTE}:
         raise HTTPException(403, "El rol actual no permite configurar zonas")
-    return zone
 
 
 @router.get("/{zone_id}/metadata", response_model=ZoneMetadataResponse)
@@ -514,6 +525,7 @@ async def update_zone_metadata(
     current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
     if_match: Annotated[Optional[str], Header(alias="If-Match")] = None,
 ):
+    actor_id, version = current_user.id, current_user.token_version
     expected = metadata_precondition(if_match)
     zone = await _metadata_writer(db, zone_id, current_user)
     ensure_zone_metadata_revision(zone, expected)
@@ -531,6 +543,7 @@ async def update_zone_metadata(
     zone.updated_at = utc_now_naive()
     await db.flush()
     await db.refresh(zone)
+    await _metadata_actor(db, actor_id, version)
     value = zone_metadata_view(zone)
     await db.commit()
     response.headers["ETag"] = f'"{value["metadata_revision"]}"'
@@ -544,9 +557,14 @@ async def delete_zone_metadata(
     current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
     if_match: Annotated[Optional[str], Header(alias="If-Match")] = None,
 ):
+    actor_id, version = current_user.id, current_user.token_version
     expected = metadata_precondition(if_match)
     zone = await _metadata_writer(db, zone_id, current_user)
     ensure_zone_metadata_revision(zone, expected)
     revision = zone_metadata_revision(zone)
-    result = await _delete_zone_record(db, zone)
+
+    async def recheck():
+        await _metadata_actor(db, actor_id, version)
+
+    result = await _delete_zone_record(db, zone, before_commit=recheck)
     return {**result, "metadata_revision": revision}

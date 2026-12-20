@@ -1,0 +1,11 @@
+# Entrega 200 — permisos finales y evidencia de recuperación
+
+La verificación previa de main199 encontró un fallo en la prueba de recuperación Redis del perfil con proveedores. La cuota funciona con ventana móvil y expone reset=int(now+window); exigir que todos los resets sean idénticos puede rechazar una ráfaga correcta al cruzar un segundo. Se reproduce el defecto con dos servidores loopback y respuestas422/429 exactas. El fallo original no dejó detalle suficiente para atribuirle exclusivamente esa causa: se conservan logs y tres artefactos originales y se exige el cierre del CI/publicación199 antes de integrar200.
+
+El ensayo conserva límites, restantes, rechazos, cuerpo y cabeceras de429, misma cuota entre dos APIs, restricciones y cero reintentos. Mide la ráfaga con reloj monotónico: exige duración menor a la ventana y resets no decrecientes cuyo avance no supera ceil(duración). Un salto imposible, un retroceso o una ventana agotada siguen fallando. Los diagnósticos contienen solo fase, etapa, destino numérico, método, ruta y estado. Nunca cuerpos, URLs, credenciales ni excepciones privadas. Un archivo de fallo opcional usa creación exclusiva y el proceso sigue terminando con error.
+
+Las escrituras condicionales de zonas revalidan al actor después de todas sus escrituras SQL, antes del commit. PATCH comprueba de nuevo tras flush/refresh; DELETE comprueba después de desasignar repartidores y ejecutar la eliminación, dentro de la misma transacción. Si la cuenta, rol o versión de sesión cambiaron durante una espera observada, el error provoca rollback de todos esos cambios. Se prueban esperas reales de fila de repartidor e índice único con pg_blocking_pids, no con pausas arbitrarias.
+
+Un preflight ejecuta los contratos de metadatos y sus carreras PostgreSQL antes de la suite larga. Su fallo bloquea la suite completa y las publicaciones; no se omiten ni sustituyen comandos anteriores. El contrato HTTP/OpenAPI se conserva exactamente, junto con tarifas, bonos, OTP, frontend, dependencias y migraciones.
+
+Las garantías corresponden al protocolo condicional; los clientes antiguos conservan las rutas anteriores. No incorpora idempotencia persistente. La aceptación productiva y la infraestructura siguen pendientes:22/35 criterios cerrados(63%). Resultados finales, commits y cierre de publicación199 quedan vinculados al PR de200.

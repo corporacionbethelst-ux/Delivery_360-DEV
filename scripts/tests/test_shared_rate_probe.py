@@ -534,5 +534,151 @@ class SharedRateProbeTests(unittest.TestCase):
         )
 
 
+class SlidingResetEvidenceTests(unittest.TestCase):
+    def test_crossing_second_boundary_keeps_exact_shared_quota_without_retries(self):
+        posts = []
+
+        def advancing(node, path, status, payload, headers):
+            if path.startswith("/api/"):
+                posts.append(path)
+                reset = 1000 + int(len(posts) > 1)
+                headers["X-RateLimit-Reset"] = str(reset)
+                if status == 429:
+                    payload["error"]["reset_at"] = reset
+            return status, payload, headers
+
+        for phase, limit in [("available", 5), ("recovered", 2)]:
+            posts.clear()
+            with self.subTest(phase=phase), servers(override=advancing) as (
+                urls,
+                state,
+            ), patch.object(check, "monotonic", side_effect=[10.999, 11.005]):
+                report = run(urls, phase)
+            self.assertEqual(len(posts), limit + 2)
+            self.assertEqual(report["quota_retries"], 0)
+            self.assertEqual(report["admitted_validation_rejections"], limit)
+            self.assertEqual(report["quota_rejections"], 2)
+            self.assertEqual(report["reset_progress"]["reset_span_seconds"], 1)
+            self.assertTrue(report["reset_progress"]["monotonic_reset_verified"])
+
+    def test_impossible_clock_reset_or_probe_window_cannot_pass(self):
+        cases = [
+            ([1001, 1000], 1, 1.1, 60),
+            ([1000, 1002], 1, 1.1, 60),
+            ([1000], 2, 1, 60),
+            ([1000], 0, 60, 60),
+            ([1000], 0, float("inf"), 60),
+            ([1000], float("nan"), 1, 60),
+            ([True], 0, 1, 60),
+            (["1000"], 0, 1, 60),
+            ([], 0, 1, 60),
+            ([1000], False, 1, 60),
+            ([1000], 0, 1, True),
+        ]
+        for args in cases:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                check.validate_reset_progress(*args)
+        self.assertEqual(
+            check.validate_reset_progress([1000] * 4, 1, 1, 60)["reset_span_seconds"], 0
+        )
+
+    def test_clock_jump_has_private_failure_stage_and_never_retries_quota(self):
+        def jump(node, path, status, payload, headers):
+            if path.startswith("/api/"):
+                reset = 1000 if node == 0 else 1002
+                headers["X-RateLimit-Reset"] = str(reset)
+                if status == 429:
+                    payload["error"]["reset_at"] = reset
+            return status, payload, headers
+
+        with servers(override=jump) as (urls, state), patch.object(
+            check, "monotonic", side_effect=[1, 1.01]
+        ):
+            with self.assertRaises(check.ProbeFailure) as error:
+                run(urls, "recovered")
+            report = error.exception.report
+            self.assertEqual(report["stage"], "reset_progress")
+            self.assertEqual(report["quota_retries"], 0)
+            self.assertEqual(
+                len([r for r in state["requests"] if r["method"] == "POST"]), 4
+            )
+            self.assertNotIn("private", json.dumps(report))
+            self.assertTrue(
+                all(
+                    set(r) == {"target", "method", "path", "status"}
+                    for r in report["requests"]
+                )
+            )
+
+    def test_probe_crossing_entire_window_fails_without_replay(self):
+        with servers() as (urls, state), patch.object(
+            check, "monotonic", side_effect=[1, 61]
+        ):
+            with self.assertRaises(check.ProbeFailure):
+                run(urls)
+            self.assertEqual(
+                len([r for r in state["requests"] if r["method"] == "POST"]), 7
+            )
+
+    def test_cli_preserves_structured_private_failure_evidence_and_nonzero_exit(self):
+        import tempfile
+        from pathlib import Path
+        from contextlib import redirect_stderr
+
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "failure.json"
+            args = [
+                "probe",
+                "--base-url",
+                "http://localhost:1",
+                "--base-url",
+                "http://localhost:2",
+                "--phase",
+                "recovered",
+                "--allow-isolated-rate-test",
+                "--failure-report",
+                str(target),
+            ]
+            output, diagnostic = io.StringIO(), io.StringIO()
+            with patch("sys.argv", args), patch.object(
+                check, "build_opener", side_effect=URLError("private-token")
+            ), redirect_stdout(output), redirect_stderr(diagnostic):
+                with self.assertRaises(SystemExit) as error:
+                    check.main()
+            self.assertEqual(str(error.exception), "Isolated shared rate check failed")
+            self.assertEqual(output.getvalue(), "")
+            report = json.loads(target.read_text())
+            self.assertEqual(report, json.loads(diagnostic.getvalue()))
+            self.assertEqual(report["stage"], "initialization")
+            self.assertNotIn("private-token", target.read_text())
+            self.assertNotIn("localhost", target.read_text())
+            self.assertFalse(report["credentials_sent"])
+
+    def test_failure_file_does_not_overwrite_previous_evidence(self):
+        import tempfile
+        from pathlib import Path
+        from contextlib import redirect_stderr
+
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "failure.json"
+            target.write_text("previous evidence")
+            args = [
+                "probe",
+                "--base-url",
+                "http://localhost:1",
+                "--base-url",
+                "http://localhost:2",
+                "--phase",
+                "available",
+                "--failure-report",
+                str(target),
+            ]
+            with patch("sys.argv", args), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    check.main()
+            self.assertIn("failure report unavailable", str(error.exception))
+            self.assertEqual(target.read_text(), "previous evidence")
+
+
 if __name__ == "__main__":
     unittest.main()
