@@ -46,6 +46,21 @@ import {
 } from "@/services/vehicle.service";
 import { toast } from "@/lib/feedback";
 import { isAssignmentConflict } from "@/lib/assignment-revision";
+import { capturePrivateTask } from "@/lib/private-task";
+import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import {
+  readVehicleEditRecord,
+  readVehicleEditAcknowledgement,
+  vehicleInsuranceDateLabel,
+} from "@/lib/vehicle-edit-outcome";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { isVehiclePlateConflict } from "@/lib/vehicle-revision";
 import {
   OperationNotice,
@@ -55,23 +70,26 @@ import {
 } from "@/components/operations/OperationsUI";
 import { cn } from "@/lib/utils";
 
-function insuranceDateLabel(value: string) {
-  if (!value) return "Fecha no informada";
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  return value < today
-    ? "Fecha de vencimiento pasada"
-    : value === today
-      ? "Vence hoy"
-      : "Vencimiento futuro";
+export default function EditVehiclePage() {
+  const params = useParams();
+  return (
+    <ManagerPageBoundary
+      scope={`vehicle-edit:${typeof params.id === "string" ? params.id : ""}`}
+    >
+      <VehicleEditor />
+    </ManagerPageBoundary>
+  );
 }
 
-export default function EditVehiclePage() {
+function VehicleEditor() {
   const router = useRouter();
   const params = useParams();
   const vehicleId = typeof params.id === "string" ? params.id : "";
 
-  const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveLock = useRef(false);
+  const alive = useRef(false);
+  const [errorOpen, setErrorOpen] = useState(false);
+  const [recoveryNeeded, setRecoveryNeeded] = useState(false);
   const snapshotRef = useRef<{ id: string; revision?: string } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [conflicted, setConflicted] = useState(false);
@@ -109,8 +127,11 @@ export default function EditVehiclePage() {
 
   useEffect(() => {
     let active = true;
+    alive.current = true;
     snapshotRef.current = null;
     setConflicted(false);
+    setRecoveryNeeded(false);
+    setErrorOpen(false);
     setSuccess(false);
     setSaving(false);
     const loadVehicle = async () => {
@@ -122,9 +143,13 @@ export default function EditVehiclePage() {
 
       setLoading(true);
       setError(null);
+      let task: ReturnType<typeof capturePrivateTask> | undefined;
       try {
-        const data = await vehicleService.getById(vehicleId);
+        task = capturePrivateTask();
+        const response = await vehicleService.getById(vehicleId);
+        task.assertCurrent();
         if (!active) return;
+        const data = readVehicleEditRecord(response, vehicleId);
         if (
           typeof data.id !== "string" ||
           data.id.toLowerCase() !== vehicleId.toLowerCase()
@@ -145,36 +170,41 @@ export default function EditVehiclePage() {
           rider_profile_id: data.rider_profile_id ?? null,
         });
       } catch (err: any) {
-        if (!active) return;
+        if (!active || (task && !task.isCurrent())) return;
         const msg =
-          err.message || "No se pudo cargar la información del vehículo.";
+          "No se pudo cargar una ficha válida del vehículo. Revisa tu acceso y vuelve a consultar.";
         setError(msg);
-        toast.error(msg);
+        setErrorOpen(true);
       } finally {
         if (active) setLoading(false);
       }
     };
 
     loadVehicle();
-    const timers = redirectTimer;
     return () => {
       active = false;
       snapshotRef.current = null;
-      if (timers.current) {
-        clearTimeout(timers.current);
-        timers.current = null;
-      }
+      alive.current = false;
     };
   }, [vehicleId, reloadKey]);
 
   const handleChange = (field: string, value: any) => {
+    if (saveLock.current || success || conflicted) return;
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (error && !conflicted) setError(null);
   };
 
   const handleSave = async () => {
     const snapshot = snapshotRef.current;
-    if (!snapshot || snapshot.id !== vehicleId || conflicted || saving) return;
+    if (
+      !snapshot ||
+      snapshot.id !== vehicleId ||
+      conflicted ||
+      saving ||
+      success ||
+      saveLock.current
+    )
+      return;
     // Validaciones básicas
     if (
       !formData.plate.trim() ||
@@ -184,6 +214,7 @@ export default function EditVehiclePage() {
       setError(
         "Por favor completa los campos obligatorios (Placa, Modelo, Color).",
       );
+      setErrorOpen(true);
       return;
     }
     if (
@@ -192,13 +223,17 @@ export default function EditVehiclePage() {
       formData.year > new Date().getFullYear() + 1
     ) {
       setError("Año del vehículo inválido.");
+      setErrorOpen(true);
       return;
     }
 
+    saveLock.current = true;
     setSaving(true);
     setError(null);
 
+    let task: ReturnType<typeof capturePrivateTask> | undefined;
     try {
+      task = capturePrivateTask();
       // Limpieza de datos: Convertir null a undefined y excluir campos de solo lectura
       const payload: VehicleUpdateInput = {
         plate: formData.plate,
@@ -212,22 +247,94 @@ export default function EditVehiclePage() {
         notes: formData.notes || null,
       };
 
-      await vehicleService.update(snapshot.id, payload, snapshot.revision);
-      if (snapshotRef.current !== snapshot) return;
-
+      const response = await vehicleService.update(
+        snapshot.id,
+        payload,
+        snapshot.revision,
+      );
+      task.assertCurrent();
+      if (!alive.current || snapshotRef.current !== snapshot) return;
+      readVehicleEditAcknowledgement(response, snapshot.id, payload);
       setSuccess(true);
-      redirectTimer.current = setTimeout(() => {
-        if (snapshotRef.current === snapshot)
-          router.push("/manager/fleet/vehicles");
-      }, 1500);
-    } catch (err: any) {
-      if (snapshotRef.current !== snapshot) return;
-      if (isAssignmentConflict(err) && !isVehiclePlateConflict(err))
+      toast.success("Vehículo actualizado correctamente.");
+    } catch (err: unknown) {
+      if (
+        !alive.current ||
+        snapshotRef.current !== snapshot ||
+        (task && !task.isCurrent())
+      )
+        return;
+      const status =
+        err && typeof err === "object" && "status" in err
+          ? err.status
+          : undefined;
+      const plateConflict = status === 409 && isVehiclePlateConflict(err);
+      const rejected = plateConflict || status === 400 || status === 422;
+      if (!rejected) {
         setConflicted(true);
-      setError(err.message || "Error al guardar los cambios.");
-      setSaving(false);
+        setRecoveryNeeded(true);
+      }
+      if (status === 401 || status === 403) snapshotRef.current = null;
+      setError(
+        plateConflict
+          ? "La placa ya está registrada"
+          : rejected
+            ? "Revisa los datos obligatorios y sus formatos antes de guardar."
+            : isAssignmentConflict(err)
+              ? "La ficha o su asignación cambió. Consulta el registro actual antes de editar."
+              : "No se pudo confirmar el guardado. Consulta la ficha actual antes de preparar otra acción.",
+      );
+      setErrorOpen(true);
+    } finally {
+      saveLock.current = false;
+      if (alive.current) setSaving(false);
     }
   };
+
+  const feedback = (
+    <Dialog open={errorOpen} onOpenChange={setErrorOpen}>
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border-amber-200 sm:max-w-[460px]">
+        <DialogHeader className="shrink-0">
+          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+            <ShieldAlert aria-hidden="true" className="h-6 w-6" />
+          </div>
+          <DialogTitle>
+            {recoveryNeeded
+              ? "Revisar resultado del guardado"
+              : "Revisar ficha del vehículo"}
+          </DialogTitle>
+          <DialogDescription>{error}</DialogDescription>
+        </DialogHeader>
+        {recoveryNeeded && (
+          <div className="min-h-0 overflow-y-auto rounded-xl border border-blue-100 bg-gradient-to-br from-blue-50 to-cyan-50 p-4 text-sm leading-relaxed text-blue-950">
+            No se repetirá el guardado. Consultar sustituirá el borrador por los
+            datos actuales del servidor. Una lectura no identifica quién realizó
+            un cambio ni confirma la autoría de la solicitud anterior.
+          </div>
+        )}
+        <DialogFooter className="shrink-0 flex-col gap-2 sm:flex-col sm:space-x-0">
+          {recoveryNeeded && (
+            <Button
+              className="w-full"
+              onClick={() => {
+                setErrorOpen(false);
+                setReloadKey((key) => key + 1);
+              }}
+            >
+              Consultar ficha actual
+            </Button>
+          )}
+          <Button
+            className="w-full"
+            variant="outline"
+            onClick={() => setErrorOpen(false)}
+          >
+            Entendido
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 
   if (loading) {
     return (
@@ -267,8 +374,11 @@ export default function EditVehiclePage() {
             </>
           }
         />
+        {feedback}
         <OperationNotice role="alert" tone="error">
-          {error || "La ficha no está disponible para editar."}
+          {!errorOpen && error
+            ? error
+            : "La ficha no está disponible para editar."}
         </OperationNotice>
       </div>
     );
@@ -303,6 +413,22 @@ export default function EditVehiclePage() {
           </>
         }
       />
+      {success && (
+        <Button
+          className={operationStyles.button}
+          onClick={() => router.push("/manager/fleet/vehicles")}
+        >
+          Volver al catálogo
+        </Button>
+      )}
+      {recoveryNeeded && !errorOpen && (
+        <Button
+          className={operationStyles.button}
+          onClick={() => setErrorOpen(true)}
+        >
+          Revisar resultado del guardado
+        </Button>
+      )}
       <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
         <span className="break-all font-mono">ID vehículo: {vehicleId}</span>
         <Badge
@@ -318,7 +444,8 @@ export default function EditVehiclePage() {
         </Badge>
       </div>
 
-      {error && (
+      {feedback}
+      {error && !errorOpen && (
         <Alert
           variant="destructive"
           className="bg-red-50 border-red-200 animate-in fade-in slide-in-from-top-2"
@@ -334,7 +461,9 @@ export default function EditVehiclePage() {
           <CheckCircle className="h-4 w-4 text-green-600" />
           <AlertTitle>Éxito</AlertTitle>
           <AlertDescription>
-            Vehículo actualizado correctamente. Redirigiendo...
+            Vehículo actualizado correctamente. El resultado fue confirmado;
+            puedes volver al catálogo o consultar la ficha antes de preparar
+            otra edición.
           </AlertDescription>
         </Alert>
       )}
@@ -513,7 +642,7 @@ export default function EditVehiclePage() {
                   className={cn(operationStyles.field, "bg-white")}
                 />
                 <p className="text-xs text-slate-600">
-                  {insuranceDateLabel(formData.insurance_expiry)}
+                  {vehicleInsuranceDateLabel(formData.insurance_expiry)}
                 </p>
               </div>
             </div>

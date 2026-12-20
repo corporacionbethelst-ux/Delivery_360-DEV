@@ -101,9 +101,11 @@ def main():
         context.add_cookies(
             [{"name": "auth-token", "value": "synthetic-token", "url": base}]
         )
-        context.add_init_script("""localStorage.setItem('app_version', '1.2.1');
+        context.add_init_script(
+            """localStorage.setItem('app_version', '1.2.1');
             localStorage.setItem('access_token', 'synthetic-token');
-            localStorage.setItem('refresh_token', 'synthetic-refresh');""")
+            localStorage.setItem('refresh_token', 'synthetic-refresh');"""
+        )
         context.route_web_socket("**/*", lambda socket: None)
 
         def intercept(route):
@@ -252,10 +254,12 @@ def main():
         page.get_by_role("button", name="Actualizar", exact=True).click()
         alert = page.get_by_role("alertdialog")
         expect(alert).to_contain_text("Fallo sintético")
-        page.wait_for_function("""() => {
+        page.wait_for_function(
+            """() => {
             const r=document.querySelector('[role="alertdialog"]').getBoundingClientRect();
             return Math.abs((r.left+r.right)/2-innerWidth/2)<2 && Math.abs((r.top+r.bottom)/2-innerHeight/2)<2;
-        }""")
+        }"""
+        )
         page.screenshot(
             path=str(artifacts / "feedback-error-centered.png"), animations="disabled"
         )
@@ -401,11 +405,13 @@ def main():
             base + "/manager/fleet/vehicles/" + vehicle(1)["id"],
             wait_until="domcontentloaded",
         )
-        read_alert = page.get_by_role("alertdialog")
-        expect(read_alert).to_contain_text("Fallo de lectura de vehicle")
+        read_alert = page.get_by_role("dialog")
+        expect(read_alert).to_contain_text("No se pudo cargar una ficha válida")
         read_alert.get_by_role("button", name="Entendido", exact=True).click()
         expect(
-            page.get_by_role("alert").filter(has_text="Fallo de lectura de vehicle")
+            page.get_by_role("alert").filter(
+                has_text="No se pudo cargar una ficha válida"
+            )
         ).to_be_visible()
         expect(
             page.get_by_role("button", name="Guardar Cambios", exact=True)
@@ -417,7 +423,10 @@ def main():
         expect(page.get_by_label("Tipo de Vehículo *", exact=True)).to_be_visible()
         expect(page.get_by_label("Estado Operativo *", exact=True)).to_be_visible()
         expect(
-            page.get_by_text("Fallo de lectura de vehicle", exact=True)
+            page.get_by_text(
+                "No se pudo cargar una ficha válida del vehículo. Revisa tu acceso y vuelve a consultar.",
+                exact=True,
+            )
         ).to_have_count(0)
         passed(
             "vehicle editor hides default drafts on read failure and reloads its actual record"
@@ -425,6 +434,10 @@ def main():
 
         page.get_by_label("Año *", exact=True).fill("2025.5")
         page.get_by_role("button", name="Guardar Cambios", exact=True).click()
+        expect(page.get_by_role("dialog")).to_contain_text("Año del vehículo inválido.")
+        page.get_by_role("dialog").get_by_role(
+            "button", name="Entendido", exact=True
+        ).click()
         expect(
             page.get_by_role("alert").filter(has_text="Año del vehículo inválido.")
         ).to_be_visible()
@@ -446,11 +459,13 @@ def main():
 
         state["wrong_vehicle"] = True
         page.get_by_role("button", name="Recargar ficha", exact=True).click()
-        wrong_alert = page.get_by_role("alertdialog")
-        expect(wrong_alert).to_contain_text("La ficha no coincide")
+        wrong_alert = page.get_by_role("dialog")
+        expect(wrong_alert).to_contain_text("No se pudo cargar una ficha válida")
         wrong_alert.get_by_role("button", name="Entendido", exact=True).click()
         expect(
-            page.get_by_role("alert").filter(has_text="La ficha no coincide")
+            page.get_by_role("alert").filter(
+                has_text="No se pudo cargar una ficha válida"
+            )
         ).to_be_visible()
         expect(
             page.get_by_role("button", name="Guardar Cambios", exact=True)

@@ -1,3 +1,15 @@
+## Entrega 195 — recuperación de ediciones de vehículos y calendario de Caracas
+
+La integración exige cerrar primero la publicación 194. La ficha conserva su
+estructura colorida y CAS; añade aislamiento por sesión/rol/vehículo, envío único,
+acuse validado, errores centrales privados y consulta explícita tras resultados
+inciertos sin repetir PATCH. La lectura reemplaza el borrador y no atribuye
+cambios observados al envío anterior. El vencimiento se clasifica en Caracas.
+48 contratos nuevos y ocho escenarios móviles sintéticos con doce capturas;
+los ensayos anteriores se conservan. Backend, dependencias, finanzas y OTP intactos.
+Continúan aceptación, infraestructura, proveedores y SLO/RPO/RTO; global 22/35 y
+rendimiento 2/4. Ver ENTREGA_195.md y VEHICULOS_EDICION_RECUPERACION.md.
+
 ## Entrega 194 — descargas de dependencias de CI acotadas y verificables
 
 Preparación explícita de PostGIS y Redis, reintentos solo de descargas transitorias,
