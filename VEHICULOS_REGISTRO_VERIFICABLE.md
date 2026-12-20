@@ -27,7 +27,7 @@ requieren revisión. Un rechazo de acceso retira el formulario y sus datos.
 Al cambiar de usuario, rol o credenciales empieza un formulario nuevo; una
 respuesta tardía del anterior no muestra éxito ni navega en la nueva sesión.
 
-Pruebas: VehicleCreateOutcome.test.ts y VehicleCreateRecovery.test.tsx (53
+Pruebas: VehicleCreateOutcome.test.ts y VehicleCreateRecovery.test.tsx (54
 contratos); vehicle-create.browser.py (diez escenarios móviles sintéticos,
 diez POST, cero GET automáticos de vehículos, doce capturas). El último verifica
 contención horizontal, centrado del modal y botones visibles sin obstrucciones.

@@ -159,7 +159,7 @@ def main():
                     page.get_by_role("heading", name="Registrar Nuevo Vehículo")
                 ).to_be_visible()
                 for label, value in [
-                    ("Placa / Patente *", "FLOTA-196"),
+                    ("Placa / Patente *", " flo ta-196 "),
                     ("Modelo *", "Moto de pruebas"),
                     ("Color *", "Azul"),
                     ("Año *", "2026"),
@@ -197,6 +197,9 @@ def main():
                     )
                     screenshots.append(filename)
 
+                expect(
+                    page.get_by_label("Placa / Patente *", exact=True)
+                ).to_have_value("FLOTA-196")
                 save = page.get_by_role("button", name="Guardar Vehículo", exact=True)
                 save.scroll_into_view_if_needed()
                 if scenario == "lost":

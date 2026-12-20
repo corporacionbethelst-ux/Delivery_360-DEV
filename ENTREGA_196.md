@@ -27,14 +27,16 @@ Los rechazos 401/403 retiran los datos. El aislamiento por cuenta, rol,
 credenciales y desmontaje descarta respuestas tardías. Gerente/Superadmin
 mantienen el acceso permitido por el backend; los otros roles no abren el formulario.
 
-La validación local comprueba placa normalizada, tipos conocidos, modelo y
+La placa se normaliza al introducirla, de modo que el modal conserva exactamente
+la placa enviada para su búsqueda manual. La validación local comprueba
+placa normalizada, tipos conocidos, modelo y
 color obligatorios y sus límites, año entero y fecha calendárica válida. Notas
 literales y fechas conservan sus valores; campos opcionales vacíos se omiten,
 conforme al contrato de creación anterior. Los errores se muestran en modal
 central, con textos fijos para respuestas remotas. El aviso de éxito conserva
 el canal informativo existente. Se mantienen estructura y secciones coloridas.
 
-53 contratos nuevos cubren datos, respuestas, envíos simultáneos, permisos,
+54 contratos nuevos cubren datos, respuestas, envíos simultáneos, permisos,
 sesiones, rechazo y bloqueo. Diez escenarios Chromium con API sintética en
 320/390 px comprueban diez POST, ninguna consulta automática de negocio y doce
 capturas. El recorrido anterior de flota conserva sus quince casos: adapta la

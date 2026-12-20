@@ -6,7 +6,7 @@ cachés verificados. El alta conserva su diseño colorido e incorpora reserva
 inmediata de envío, acuse completo, aislamiento por sesión/rol y errores privados
 en modal central. Los resultados inciertos bloquean reenvíos y orientan al
 catálogo para revisión manual, sin atribuir registros encontrados ni automatizar
-consultas. La navegación de éxito es explícita. 53 contratos nuevos y diez
+consultas. La navegación de éxito es explícita. 54 contratos nuevos y diez
 escenarios móviles sintéticos, con doce capturas; los quince casos previos de
 flota y todos los comandos de CI se conservan. Backend/API/dependencias,
 finanzas y OTP intactos. No añade idempotencia persistente. Continúan aceptación,

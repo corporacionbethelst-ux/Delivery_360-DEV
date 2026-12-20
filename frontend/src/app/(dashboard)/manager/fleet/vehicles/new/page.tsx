@@ -308,7 +308,10 @@ function VehicleCreator() {
                   id="plate"
                   value={formData.plate}
                   onChange={(e) =>
-                    handleChange("plate", e.target.value.toUpperCase())
+                    handleChange(
+                      "plate",
+                      e.target.value.toUpperCase().replace(/\s/g, ""),
+                    )
                   }
                   placeholder="ABC-123"
                   className={`${operationStyles.field} uppercase font-mono tracking-wide`}

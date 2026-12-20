@@ -243,3 +243,21 @@ it("shows local validation in the central dialog without POST", async () => {
   );
   expect(service.create).not.toHaveBeenCalled();
 });
+
+it("shows the normalized submitted plate for manual review after uncertain creation", async () => {
+  service.create.mockRejectedValueOnce(
+    new Error("private transport diagnostic"),
+  );
+  render(<Page />);
+  fill();
+  fireEvent.change(screen.getByLabelText("Placa / Patente *"), {
+    target: { value: " te st-196 " },
+  });
+  expect(screen.getByLabelText("Placa / Patente *")).toHaveValue("TEST-196");
+  save();
+  expect(await screen.findByRole("dialog")).toHaveTextContent("TEST-196");
+  expect(service.create).toHaveBeenCalledWith(
+    expect.objectContaining({ plate: "TEST-196" }),
+  );
+  expect(toast.success).not.toHaveBeenCalled();
+});
