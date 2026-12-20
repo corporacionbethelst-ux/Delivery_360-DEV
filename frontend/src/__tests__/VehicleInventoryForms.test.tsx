@@ -6,7 +6,8 @@ import EditPage from '@/app/(dashboard)/manager/fleet/vehicles/[id]/page';
 import ListPage from '@/app/(dashboard)/manager/fleet/vehicles/page';
 import { vehicleService, type Vehicle } from '@/services/vehicle.service';
 jest.mock('@/services/vehicle.service', () => ({ vehicleService:{ getById:jest.fn(), getAll:jest.fn(), update:jest.fn(), deactivate:jest.fn() } }));
-const mockRouter = { push:jest.fn(), back:jest.fn() };
+jest.mock('@/stores/authStore', () => ({ useAuthStore: () => ({ isAuthenticated: true, user: { id:'11111111-1111-4111-8111-111111111111', role:'GERENTE' } }) }));
+const mockRouter = { push:jest.fn(), back:jest.fn(), replace:jest.fn() };
 let mockId = '123e4567-e89b-42d3-a456-426614174000';
 jest.mock('next/navigation', () => ({ useRouter:()=>mockRouter, useParams:()=>({ id:mockId }) }));
 jest.mock('@/lib/feedback', () => ({ toast:{ success:jest.fn(), error:jest.fn() } }));
@@ -34,6 +35,7 @@ it('editor remains blocked after conflict until an explicit reload replaces the 
   render(<EditPage />);
   fireEvent.change(await screen.findByDisplayValue('Original note'),{ target:{ value:'Old edit' } });
   fireEvent.click(screen.getByRole('button',{ name:'Guardar Cambios' }));
+  fireEvent.click(await screen.findByRole('button', { name:'Entendido' }));
   await waitFor(()=>expect(screen.getByRole('button',{ name:'Guardar Cambios' })).toBeDisabled());
   expect(service.getById).toHaveBeenCalledTimes(1);
   service.getById.mockResolvedValueOnce({ ...row, edit_revision:nextRevision, notes:'Current note' });
@@ -89,6 +91,7 @@ it('allows correcting a duplicate plate with the original revision and preserves
   fireEvent.change(screen.getByDisplayValue('TEST-123'), { target:{ value:'TAKEN-1' } });
   fireEvent.click(screen.getByRole('button', { name:'Guardar Cambios' }));
   await screen.findByText('La placa ya está registrada');
+  fireEvent.click(screen.getByRole('button', { name:'Entendido' }));
   await waitFor(() => expect(screen.getByRole('button', { name:'Guardar Cambios' })).toBeEnabled());
   expect(screen.getByDisplayValue('Keep my note')).toBeInTheDocument();
   fireEvent.change(screen.getByDisplayValue('TAKEN-1'), { target:{ value:'FREE-1' } });

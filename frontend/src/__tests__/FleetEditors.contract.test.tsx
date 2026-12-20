@@ -137,7 +137,8 @@ it.each([
   async (_, Component, read) => {
     read.mockRejectedValueOnce(new Error("Sin conexión"));
     render(<Component />);
-    await screen.findByText("Sin conexión");
+    await screen.findByText(Component === VehicleEditor ? /No se pudo cargar una ficha válida/ : "Sin conexión");
+    if (Component === VehicleEditor) fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
     expect(
       screen.queryByRole("button", { name: "Guardar Cambios" }),
     ).not.toBeInTheDocument();
@@ -154,7 +155,7 @@ it.each([
   async (Component, read, value) => {
     read.mockResolvedValueOnce(value as never);
     render(<Component />);
-    await screen.findByText(/La ficha no coincide/);
+    await screen.findByText(Component === VehicleEditor ? /No se pudo cargar una ficha válida/ : /La ficha no coincide/);
     expect(
       screen.queryByRole("button", { name: "Guardar Cambios" }),
     ).not.toBeInTheDocument();
