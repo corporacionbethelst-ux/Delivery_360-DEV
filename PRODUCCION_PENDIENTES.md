@@ -1,3 +1,13 @@
+## Entrega 194 — descargas de dependencias de CI acotadas y verificables
+
+Preparación explícita de PostGIS y Redis, reintentos solo de descargas transitorias,
+plazos limitados y comprobación de digests. Los contenedores usan imágenes ya
+preparadas; el arranque y las pruebas no se repiten ni se omiten. Informes separados
+por perfil y errores privados. 25 contratos nuevos; 486 herramientas en total.
+La publicación 193 se verifica antes de integrar. Backend, frontend, finanzas,
+OTP y dependencias operativas intactos. Continúan infraestructura, aceptación y
+SLO/RPO/RTO; global 22/35 y rendimiento 2/4. Ver ENTREGA_194.md y DEPENDENCIAS_CI.md.
+
 ## Entrega 193 — bajas de flota y recuperación por lectura
 
 La integración requiere verificar primero la publicación 192. El catálogo de
