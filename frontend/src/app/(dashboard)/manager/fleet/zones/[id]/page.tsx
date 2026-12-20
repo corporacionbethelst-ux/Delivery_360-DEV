@@ -49,6 +49,7 @@ import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
 import { ZoneBonusFactorEditor } from "@/components/zones/ZoneBonusFactorEditor";
 import { ZoneTariffEditor } from "@/components/zones/ZoneTariffEditor";
 import { cn } from "@/lib/utils";
+import { useAuthStore } from "@/stores/authStore";
 
 export default function EditZonePage() {
   const params = useParams();
@@ -63,6 +64,8 @@ export default function EditZonePage() {
   );
 }
 function ZoneEditor() {
+  const { user } = useAuthStore();
+  const canWrite = !!user && ["SUPERADMIN", "GERENTE"].includes(user.role);
   const router = useRouter();
   const params = useParams();
   const zoneId = typeof params.id === "string" ? params.id.toLowerCase() : "";
@@ -151,12 +154,20 @@ function ZoneEditor() {
   }, [zoneId, reloadKey]);
 
   const handleChange = (field: string, value: unknown) => {
+    if (!canWrite) return;
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (error) setError(null);
   };
   const handleSave = async () => {
     const snapshot = snapshotRef.current;
-    if (!snapshot || snapshot.id !== zoneId || saving || deleting || success)
+    if (
+      !canWrite ||
+      !snapshot ||
+      snapshot.id !== zoneId ||
+      saving ||
+      deleting ||
+      success
+    )
       return;
     if (!formData.name.trim() || !formData.code.trim()) {
       setError("El nombre y código de la zona son obligatorios.");
@@ -207,7 +218,14 @@ function ZoneEditor() {
   };
   const handleDeleteConfirm = async () => {
     const snapshot = snapshotRef.current;
-    if (!snapshot || snapshot.id !== zoneId || saving || deleting || success)
+    if (
+      !canWrite ||
+      !snapshot ||
+      snapshot.id !== zoneId ||
+      saving ||
+      deleting ||
+      success
+    )
       return;
     setDeleting(true);
     setError(null);
@@ -279,8 +297,12 @@ function ZoneEditor() {
         audit
         icon={Globe}
         eyebrow="Flota · Ficha de zona"
-        title={`Editar Zona: ${currentZone.name}`}
-        description="Configura tarifas, límites y reglas de esta área de reparto."
+        title={`${canWrite ? "Editar" : "Consultar"} Zona: ${currentZone.name}`}
+        description={
+          canWrite
+            ? "Configura tarifas, límites y reglas de esta área de reparto."
+            : "Revisa los datos operativos y la configuración registrada de esta área."
+        }
         actions={
           <>
             <Button
@@ -324,6 +346,12 @@ function ZoneEditor() {
         </Alert>
       )}
 
+      {!canWrite && (
+        <OperationNotice>
+          Consulta operativa: tu rol puede revisar esta ficha. La configuración
+          corresponde a Gerente o Superadmin.
+        </OperationNotice>
+      )}
       <fieldset
         disabled={busy}
         className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-3"
@@ -346,6 +374,7 @@ function ZoneEditor() {
                 <div className="space-y-2">
                   <Label htmlFor="name">Nombre de la Zona *</Label>
                   <Input
+                    disabled={!canWrite}
                     id="name"
                     value={formData.name}
                     onChange={(e) => handleChange("name", e.target.value)}
@@ -356,6 +385,7 @@ function ZoneEditor() {
                 <div className="space-y-2">
                   <Label htmlFor="code">Código Corto *</Label>
                   <Input
+                    disabled={!canWrite}
                     id="code"
                     value={formData.code}
                     onChange={(e) =>
@@ -371,6 +401,7 @@ function ZoneEditor() {
               <div className="space-y-2">
                 <Label htmlFor="desc">Descripción Operativa</Label>
                 <Textarea
+                  disabled={!canWrite}
                   id="desc"
                   value={formData.description || ""}
                   onChange={(e) => handleChange("description", e.target.value)}
@@ -384,6 +415,7 @@ function ZoneEditor() {
                 <Label htmlFor="color">Color Identificativo</Label>
                 <div className="flex gap-4 items-center">
                   <Input
+                    disabled={!canWrite}
                     id="color"
                     type="color"
                     value={formData.color_hex}
@@ -424,6 +456,7 @@ function ZoneEditor() {
                     <Clock className="w-4 h-4" /> Tiempo Est. (min)
                   </Label>
                   <Input
+                    disabled={!canWrite}
                     id="minutes"
                     type="number"
                     step="1"
@@ -463,6 +496,7 @@ function ZoneEditor() {
                   </p>
                 </div>
                 <Switch
+                  disabled={!canWrite}
                   id="zone-active"
                   checked={formData.is_active}
                   onCheckedChange={(v) => handleChange("is_active", v)}
@@ -479,6 +513,7 @@ function ZoneEditor() {
                   </p>
                 </div>
                 <Switch
+                  disabled={!canWrite}
                   id="zone-priority"
                   checked={formData.is_priority}
                   onCheckedChange={(v) => handleChange("is_priority", v)}
@@ -513,6 +548,7 @@ function ZoneEditor() {
               <div className="space-y-2">
                 <Label htmlFor="latitude">Latitud</Label>
                 <Input
+                  disabled={!canWrite}
                   id="latitude"
                   type="number"
                   step="any"
@@ -531,6 +567,7 @@ function ZoneEditor() {
               <div className="space-y-2">
                 <Label htmlFor="longitude">Longitud</Label>
                 <Input
+                  disabled={!canWrite}
                   id="longitude"
                   type="number"
                   step="any"
@@ -549,13 +586,15 @@ function ZoneEditor() {
             </CardContent>
           </Card>
 
-          <Button
-            variant="destructive"
-            className="w-full mt-4"
-            onClick={() => setShowDeleteDialog(true)}
-          >
-            <Trash2 className="w-4 h-4 mr-2" /> Eliminar Zona
-          </Button>
+          {canWrite && (
+            <Button
+              variant="destructive"
+              className="w-full mt-4"
+              onClick={() => setShowDeleteDialog(true)}
+            >
+              <Trash2 className="w-4 h-4 mr-2" /> Eliminar Zona
+            </Button>
+          )}
         </div>
       </fieldset>
 
@@ -568,31 +607,33 @@ function ZoneEditor() {
         >
           Cancelar
         </Button>
-        <Button
-          className={operationStyles.primaryButton}
-          onClick={handleSave}
-          disabled={busy}
-        >
-          {saving ? (
-            <>
-              <Loader2
-                aria-hidden="true"
-                className="h-4 w-4 animate-spin motion-reduce:animate-none"
-              />
-              Guardando...
-            </>
-          ) : (
-            <>
-              <Save aria-hidden="true" className="h-4 w-4" />
-              Guardar Cambios
-            </>
-          )}
-        </Button>
+        {canWrite && (
+          <Button
+            className={operationStyles.primaryButton}
+            onClick={handleSave}
+            disabled={busy}
+          >
+            {saving ? (
+              <>
+                <Loader2
+                  aria-hidden="true"
+                  className="h-4 w-4 animate-spin motion-reduce:animate-none"
+                />
+                Guardando...
+              </>
+            ) : (
+              <>
+                <Save aria-hidden="true" className="h-4 w-4" />
+                Guardar Cambios
+              </>
+            )}
+          </Button>
+        )}
       </div>
 
       {/* Diálogo de Eliminación */}
       <Dialog
-        open={showDeleteDialog}
+        open={canWrite && showDeleteDialog}
         onOpenChange={(open) => {
           if (!deleting) setShowDeleteDialog(open);
         }}

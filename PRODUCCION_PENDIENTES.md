@@ -1,3 +1,18 @@
+## Entrega 197 — alta de zonas, catálogo y permisos de consulta
+
+Publicación 196 cerrada: main `91e0d0d`, CI50632685139 con 17 trabajos correctos,
+SHA de artefactos, digests de constructores, inventarios AMD64/ARM64 y cachés
+verificados. El alta de zonas incorpora envío único, acuse completo, aislamiento
+por sesión y barrera ante resultados inciertos. La actualización del catálogo
+es explícita y conserva la última lista válida ante respuestas incorrectas.
+Operador mantiene las consultas de catálogo, ficha, tarifas y factores sin
+controles de escritura. 74 contratos nuevos y 14 escenarios móviles sintéticos,
+con 16 capturas; se conservan los quince casos anteriores de flota y CI previo.
+Backend/API/dependencias, finanzas y OTP intactos. Siguen recuperación de edición
+y eliminación de metadatos, concurrencia condicional e idempotencia persistente,
+además de aceptación, infraestructura, proveedores y SLO/RPO/RTO. Global 22/35,
+rendimiento 2/4. Ver ENTREGA_197.md y ZONAS_ALTA_VERIFICABLE.md.
+
 ## Entrega 196 — altas de vehículos y revisión manual de resultados
 
 CI y publicación 194 reconfirmados; publicación 195 cerrada con 17 trabajos,
