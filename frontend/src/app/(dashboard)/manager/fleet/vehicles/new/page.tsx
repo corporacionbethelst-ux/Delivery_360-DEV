@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Card,
@@ -23,16 +23,17 @@ import {
   ArrowLeft,
   Save,
   Loader2,
-  AlertCircle,
   CheckCircle,
   Truck,
   ShieldCheck,
   StickyNote,
   ScanLine,
 } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Textarea } from "@/components/ui/textarea";
-import { vehicleService, VehicleType } from "@/services/vehicle.service";
+import {
+  vehicleService,
+  type VehicleCreateInput,
+} from "@/services/vehicle.service";
 import { toast } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import {
@@ -41,15 +42,51 @@ import {
   operationStyles,
 } from "@/components/operations/OperationsUI";
 
+import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import { capturePrivateTask } from "@/lib/private-task";
+import { isVehiclePlateConflict } from "@/lib/vehicle-revision";
+import {
+  prepareVehicleCreate,
+  readVehicleCreateAcknowledgement,
+  type VehicleCreateDraft,
+} from "@/lib/vehicle-create-outcome";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+
 export default function NewVehiclePage() {
+  return (
+    <ManagerPageBoundary scope="vehicle-create">
+      <VehicleCreator />
+    </ManagerPageBoundary>
+  );
+}
+
+function VehicleCreator() {
   const router = useRouter();
+  const sending = useRef(false);
+  const alive = useRef(false);
+  const [uncertain, setUncertain] = useState(false);
+  const [denied, setDenied] = useState(false);
+  const [errorOpen, setErrorOpen] = useState(false);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<VehicleCreateDraft>({
     plate: "",
-    type: "" as VehicleType | "",
+    type: "",
     model: "",
     color: "",
     year: new Date().getFullYear().toString(),
@@ -57,69 +94,128 @@ export default function NewVehiclePage() {
     notes: "",
   });
 
-  const validateForm = () => {
-    if (!formData.plate.trim()) return "La placa es requerida";
-    if (!formData.type) return "El tipo de vehículo es requerido";
-    if (!formData.model.trim()) return "El modelo es requerido";
-    if (!formData.color.trim()) return "El color es requerido";
-
-    const yearNum = Number(formData.year);
-    if (
-      !formData.year ||
-      !Number.isInteger(yearNum) ||
-      yearNum < 1900 ||
-      yearNum > new Date().getFullYear() + 1
-    )
-      return "Año inválido (debe ser entre 1900 y el año siguiente)";
-
-    return null;
-  };
-
-  const handleChange = (field: string, value: any) => {
+  const blocked = loading || uncertain || success || denied;
+  const handleChange = (field: keyof VehicleCreateDraft, value: string) => {
+    if (sending.current || blocked) return;
     setFormData((prev) => ({ ...prev, [field]: value }));
-    // Limpiar error cuando el usuario empieza a corregir
     if (error) setError(null);
   };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validationError = validateForm();
-
-    if (validationError) {
-      setError(validationError);
-      toast.error(validationError);
+    if (sending.current || blocked) return;
+    let payload: VehicleCreateInput;
+    try {
+      payload = prepareVehicleCreate(formData);
+    } catch (failure) {
+      const message =
+        failure instanceof Error
+          ? failure.message
+          : "Revisa los datos del vehículo.";
+      setError(message);
+      setErrorOpen(true);
       return;
     }
-
+    sending.current = true;
     setLoading(true);
-
+    setError(null);
+    let task: ReturnType<typeof capturePrivateTask> | undefined;
+    let mayRetry = false;
     try {
-      await vehicleService.create({
-        plate: formData.plate.toUpperCase().replace(/\s/g, ""), // Eliminar espacios
-        type: formData.type as VehicleType,
-        model: formData.model,
-        color: formData.color,
-        year: Number(formData.year),
-        insurance_expiry: formData.insurance_expiry || undefined,
-        notes: formData.notes || undefined,
-      });
-
+      task = capturePrivateTask();
+      const response = await vehicleService.create(payload);
+      task.assertCurrent();
+      if (!alive.current) return;
+      readVehicleCreateAcknowledgement(response, payload);
       setSuccess(true);
       toast.success("Vehículo registrado exitosamente");
-
-      // Pequeña pausa para mostrar el éxito antes de redirigir
-      setTimeout(() => router.push("/manager/fleet/vehicles"), 1500);
-    } catch (err: any) {
-      console.error("Error creating vehicle");
-      const msg =
-        err.message ||
-        "No se pudo registrar el vehículo. Verifica que la placa no exista.";
-      setError(msg);
-      toast.error(msg);
+    } catch (failure: unknown) {
+      if (!alive.current || (task && !task.isCurrent())) return;
+      const status =
+        failure && typeof failure === "object" && "status" in failure
+          ? failure.status
+          : undefined;
+      const plateConflict = status === 409 && isVehiclePlateConflict(failure);
+      const rejected = plateConflict || status === 400 || status === 422;
+      mayRetry = rejected;
+      if (status === 401 || status === 403) {
+        setDenied(true);
+        setFormData({
+          plate: "",
+          type: "",
+          model: "",
+          color: "",
+          year: "",
+          notes: "",
+          insurance_expiry: "",
+        });
+      }
+      if (!rejected) setUncertain(true);
+      setError(
+        status === 401 || status === 403
+          ? "Tu acceso no permite continuar. Los datos del formulario se retiraron."
+          : plateConflict
+            ? "La placa ya está registrada. Revisa el catálogo antes de usar otra."
+            : rejected
+              ? "Revisa los campos obligatorios, sus formatos y longitudes."
+              : "No se pudo confirmar el registro. Revisa el catálogo antes de preparar otra acción.",
+      );
+      setErrorOpen(true);
     } finally {
-      setLoading(false);
+      // Keep the immediate barrier after success or uncertainty, even before React commits.
+      if (mayRetry) sending.current = false;
+      if (alive.current) setLoading(false);
     }
   };
+  const feedback = (
+    <Dialog open={errorOpen} onOpenChange={setErrorOpen}>
+      <DialogContent className="flex max-h-[90dvh] w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border-amber-200 sm:max-w-[460px]">
+        <DialogHeader className="shrink-0">
+          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-2xl bg-amber-50 text-amber-700">
+            <ShieldCheck aria-hidden="true" className="h-6 w-6" />
+          </div>
+          <DialogTitle>
+            {uncertain
+              ? "Revisar resultado del registro"
+              : "Revisar datos del vehículo"}
+          </DialogTitle>
+          <DialogDescription>{error}</DialogDescription>
+        </DialogHeader>
+        {uncertain && !denied && (
+          <div className="min-h-0 overflow-y-auto rounded-xl border border-blue-100 bg-gradient-to-br from-blue-50 to-cyan-50 p-4 text-sm leading-relaxed text-blue-950">
+            El envío no se repetirá desde este formulario. Busca la placa{" "}
+            <strong className="break-all">{formData.plate}</strong> en el
+            catálogo. Encontrarla no confirma que este envío la haya creado. La
+            revisión es manual; salir descarta este borrador.
+          </div>
+        )}
+        <DialogFooter className="shrink-0 flex-col gap-2 sm:flex-col sm:space-x-0">
+          {uncertain && !denied && (
+            <Button
+              className="w-full"
+              onClick={() => router.push("/manager/fleet/vehicles")}
+            >
+              Ir al catálogo
+            </Button>
+          )}
+          <Button
+            className="w-full"
+            variant="outline"
+            onClick={() => setErrorOpen(false)}
+          >
+            Entendido
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+  if (denied)
+    return (
+      <div className="p-6">
+        <p role="status">El acceso al registro de vehículos fue retirado.</p>
+        <Button onClick={() => router.replace("/login")}>Revisar acceso</Button>
+        {feedback}
+      </div>
+    );
 
   if (success) {
     return (
@@ -133,9 +229,15 @@ export default function NewVehiclePage() {
               ¡Vehículo Registrado!
             </h2>
             <p className="text-green-700 mt-2 max-w-md">
-              El vehículo ha sido añadido exitosamente a la flota. Redirigiendo
-              al listado...
+              El servidor confirmó los datos enviados. Puedes volver al catálogo
+              cuando termines de revisar.
             </p>
+            <Button
+              className="mt-6"
+              onClick={() => router.push("/manager/fleet/vehicles")}
+            >
+              Volver al catálogo
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -155,6 +257,7 @@ export default function NewVehiclePage() {
             variant="outline"
             className={operationStyles.button}
             onClick={() => router.back()}
+            disabled={loading}
           >
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
             Volver
@@ -162,17 +265,26 @@ export default function NewVehiclePage() {
         }
       />
 
-      {error && (
-        <Alert
-          variant="destructive"
-          className="bg-red-50 border-red-200 text-red-800 animate-in fade-in slide-in-from-top-2"
+      {feedback}
+      {uncertain && (
+        <div
+          className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-amber-950"
+          role="status"
         >
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>Error de Validación</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
+          <h2 className="font-semibold">Registro sin confirmar</h2>
+          <p className="mt-2 text-sm">
+            El borrador continúa bloqueado para evitar otro envío. Revisa el
+            catálogo manualmente; salir descarta los datos del formulario.
+          </p>
+          <Button
+            className="mt-3"
+            variant="outline"
+            onClick={() => setErrorOpen(true)}
+          >
+            Revisar resultado
+          </Button>
+        </div>
       )}
-
       <Card className={`${operationStyles.panel} overflow-hidden`}>
         <CardHeader className="border-b border-blue-100 bg-blue-50/60">
           <SectionHeading icon={ScanLine} title="Información del Vehículo" />
@@ -200,7 +312,7 @@ export default function NewVehiclePage() {
                   }
                   placeholder="ABC-123"
                   className={`${operationStyles.field} uppercase font-mono tracking-wide`}
-                  disabled={loading}
+                  disabled={blocked}
                 />
               </div>
               <div className="space-y-2">
@@ -213,7 +325,7 @@ export default function NewVehiclePage() {
                 <Select
                   value={formData.type}
                   onValueChange={(val) => handleChange("type", val)}
-                  disabled={loading}
+                  disabled={blocked}
                 >
                   <SelectTrigger id="type" className={operationStyles.field}>
                     <SelectValue placeholder="Seleccionar tipo" />
@@ -238,7 +350,7 @@ export default function NewVehiclePage() {
                   value={formData.model}
                   onChange={(e) => handleChange("model", e.target.value)}
                   placeholder="Ej: Yamaha MT-03"
-                  disabled={loading}
+                  disabled={blocked}
                   className={operationStyles.field}
                 />
               </div>
@@ -254,7 +366,7 @@ export default function NewVehiclePage() {
                   value={formData.color}
                   onChange={(e) => handleChange("color", e.target.value)}
                   placeholder="Ej: Azul Noche"
-                  disabled={loading}
+                  disabled={blocked}
                   className={operationStyles.field}
                 />
               </div>
@@ -272,7 +384,7 @@ export default function NewVehiclePage() {
                   onChange={(e) => handleChange("year", e.target.value)}
                   min="1900"
                   max={new Date().getFullYear() + 1}
-                  disabled={loading}
+                  disabled={blocked}
                   className={operationStyles.field}
                 />
               </div>
@@ -296,7 +408,7 @@ export default function NewVehiclePage() {
                   onChange={(e) =>
                     handleChange("insurance_expiry", e.target.value)
                   }
-                  disabled={loading}
+                  disabled={blocked}
                   className={`${operationStyles.field} [&::-webkit-calendar-picker-indicator]:opacity-70 [&::-webkit-calendar-picker-indicator]:hover:opacity-100`}
                 />
               </div>
@@ -328,7 +440,7 @@ export default function NewVehiclePage() {
                 onChange={(e) => handleChange("notes", e.target.value)}
                 placeholder="Detalles adicionales sobre el vehículo, accesorios especiales, etc..."
                 rows={3}
-                disabled={loading}
+                disabled={blocked}
                 className={`${operationStyles.field} resize-none`}
               />
             </div>
@@ -339,14 +451,14 @@ export default function NewVehiclePage() {
               type="button"
               variant="outline"
               onClick={() => router.back()}
-              disabled={loading}
+              disabled={blocked}
               className={operationStyles.button}
             >
               Cancelar
             </Button>
             <Button
               type="submit"
-              disabled={loading}
+              disabled={blocked}
               className={operationStyles.primaryButton}
             >
               {loading ? (
