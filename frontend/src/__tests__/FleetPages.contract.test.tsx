@@ -60,6 +60,7 @@ const vehicle = {
   created_at: "2026-01-01",
 } as Vehicle;
 const zone = {
+  metadata_revision: "a".repeat(64),
   id: "123e4567-e89b-42d3-a456-426614174001",
   name: "Centro",
   code: "CTR",
@@ -313,6 +314,7 @@ it("allows another zone deletion after the first confirmed operation completes",
   zones.delete.mockResolvedValue({
     id: zone.id,
     message: "Zona eliminada exitosamente",
+    metadata_revision: "a".repeat(64),
   });
   render(<Zones />);
   await screen.findByRole("article", { name: "Zona Centro" });
@@ -340,6 +342,7 @@ it("allows another zone deletion after the first confirmed operation completes",
     expect(zones.delete).toHaveBeenNthCalledWith(
       2,
       "123e4567-e89b-42d3-a456-426614174002",
+      "a".repeat(64),
     ),
   );
 });

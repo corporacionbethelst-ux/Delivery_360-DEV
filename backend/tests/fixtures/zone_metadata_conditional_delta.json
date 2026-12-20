@@ -1,0 +1,531 @@
+{
+  "paths": {
+    "/api/v1/zones/{zone_id}/metadata": {
+      "get": {
+        "tags": [
+          "Zones",
+          "Zones"
+        ],
+        "summary": "Get Zone Metadata",
+        "operationId": "get_zone_metadata_api_v1_zones__zone_id__metadata_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "zone_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Zone Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneMetadataResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Zones",
+          "Zones"
+        ],
+        "summary": "Update Zone Metadata",
+        "operationId": "update_zone_metadata_api_v1_zones__zone_id__metadata_patch",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "zone_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Zone Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoneMetadataUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneMetadataResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Zones",
+          "Zones"
+        ],
+        "summary": "Delete Zone Metadata",
+        "operationId": "delete_zone_metadata_api_v1_zones__zone_id__metadata_delete",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "zone_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Zone Id"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "ZoneMetadataUpdate": {
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Name"
+        },
+        "code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 20,
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Code"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 1000
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "estimated_time_min": {
+          "anyOf": [
+            {
+              "type": "number",
+              "maximum": 240.0,
+              "minimum": 1.0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Estimated Time Min"
+        },
+        "is_priority": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Priority"
+        },
+        "is_active": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Active"
+        },
+        "color_hex": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 7,
+              "minLength": 7
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Color Hex"
+        },
+        "center_lat": {
+          "anyOf": [
+            {
+              "type": "number",
+              "maximum": 90.0,
+              "minimum": -90.0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Center Lat"
+        },
+        "center_lng": {
+          "anyOf": [
+            {
+              "type": "number",
+              "maximum": 180.0,
+              "minimum": -180.0
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Center Lng"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "title": "ZoneMetadataUpdate",
+      "description": "Sparse operational fields only; money and explicit nulls remain separate."
+    },
+    "ZoneMetadataResponse": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "title": "Id"
+        },
+        "name": {
+          "type": "string",
+          "title": "Name"
+        },
+        "code": {
+          "type": "string",
+          "title": "Code"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Description"
+        },
+        "estimated_time_min": {
+          "type": "number",
+          "title": "Estimated Time Min"
+        },
+        "is_active": {
+          "type": "boolean",
+          "title": "Is Active"
+        },
+        "is_priority": {
+          "type": "boolean",
+          "title": "Is Priority"
+        },
+        "color_hex": {
+          "type": "string",
+          "title": "Color Hex"
+        },
+        "center_lat": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Center Lat"
+        },
+        "center_lng": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Center Lng"
+        },
+        "metadata_revision": {
+          "type": "string",
+          "title": "Metadata Revision"
+        }
+      },
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "code",
+        "description",
+        "estimated_time_min",
+        "is_active",
+        "is_priority",
+        "color_hex",
+        "center_lat",
+        "center_lng",
+        "metadata_revision"
+      ],
+      "title": "ZoneMetadataResponse"
+    }
+  },
+  "zone_response_property": {
+    "anyOf": [
+      {
+        "type": "string"
+      },
+      {
+        "type": "null"
+      }
+    ],
+    "title": "Metadata Revision"
+  },
+  "routes": [
+    {
+      "path": "/api/v1/zones/{zone_id}/metadata",
+      "name": "get_zone_metadata",
+      "route_class": "APIRoute",
+      "methods": [
+        "GET"
+      ],
+      "dependency_contract": "65c503ab145aa93ebfe3f8a491cf80c6183f37f2efe393c3d6f8310f445cf8da",
+      "status_code": null,
+      "tags": [
+        "Zones",
+        "Zones"
+      ],
+      "include_in_schema": true
+    },
+    {
+      "path": "/api/v1/zones/{zone_id}/metadata",
+      "name": "update_zone_metadata",
+      "route_class": "APIRoute",
+      "methods": [
+        "PATCH"
+      ],
+      "dependency_contract": "273b7cb11452838b3ac49781ea445c604890e932d038862f8d1e2a108c7ddc67",
+      "status_code": null,
+      "tags": [
+        "Zones",
+        "Zones"
+      ],
+      "include_in_schema": true
+    },
+    {
+      "path": "/api/v1/zones/{zone_id}/metadata",
+      "name": "delete_zone_metadata",
+      "route_class": "APIRoute",
+      "methods": [
+        "DELETE"
+      ],
+      "dependency_contract": "3f3e23ffda41e844e3fe877c8dcd2c2b49fcaac07d7ffd33699d9b8c25be81c7",
+      "status_code": null,
+      "tags": [
+        "Zones",
+        "Zones"
+      ],
+      "include_in_schema": true
+    }
+  ],
+  "dependencies": {
+    "117721aeae3503d7d79aa0fba62d9a78a00fe5ada27199b64b8a5cfbdce4a2be": {
+      "call": "app.api.v1.auth.require_role.<locals>.checker",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "roles": [
+        "SUPERADMIN",
+        "GERENTE",
+        "OPERADOR"
+      ],
+      "dependencies": [
+        "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66"
+      ]
+    },
+    "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66": {
+      "call": "app.api.v1.auth.get_current_user",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e",
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9"
+      ]
+    },
+    "273b7cb11452838b3ac49781ea445c604890e932d038862f8d1e2a108c7ddc67": {
+      "call": "app.api.v1.zones.update_zone_metadata",
+      "name": null,
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81"
+      ]
+    },
+    "3f3e23ffda41e844e3fe877c8dcd2c2b49fcaac07d7ffd33699d9b8c25be81c7": {
+      "call": "app.api.v1.zones.delete_zone_metadata",
+      "name": null,
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81"
+      ]
+    },
+    "65c503ab145aa93ebfe3f8a491cf80c6183f37f2efe393c3d6f8310f445cf8da": {
+      "call": "app.api.v1.zones.get_zone_metadata",
+      "name": null,
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "117721aeae3503d7d79aa0fba62d9a78a00fe5ada27199b64b8a5cfbdce4a2be"
+      ]
+    },
+    "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e": {
+      "call": "fastapi.security.oauth2.OAuth2PasswordBearer",
+      "name": "token",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    },
+    "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9": {
+      "call": "app.core.database.get_db",
+      "name": "db",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    },
+    "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81": {
+      "call": "app.api.v1.auth.require_role.<locals>.checker",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "roles": [
+        "SUPERADMIN",
+        "GERENTE"
+      ],
+      "dependencies": [
+        "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66"
+      ]
+    }
+  }
+}

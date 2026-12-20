@@ -116,7 +116,21 @@ function ZoneCatalog() {
   const [createPhase, setCreatePhase] = useState<ZoneCreatePhase>("editing");
 
   // Estado para eliminación
-  const mutation = useZoneMutation({ onRefresh: () => handleRefresh() });
+  const mutation = useZoneMutation({
+    onRefresh: () => handleRefresh(),
+    onRecord: (record) =>
+      setZones((previous) =>
+        previous.map((zone) =>
+          zone.id === record.id
+            ? {
+                ...zone,
+                ...record,
+                colorClass: COLOR_MAP[record.color_hex] || DEFAULT_COLOR,
+              }
+            : zone,
+        ),
+      ),
+  });
   const createLocked = ["sending", "uncertain", "denied"].includes(createPhase);
 
   // Carga inicial de datos
@@ -503,7 +517,11 @@ function ZoneCatalog() {
                     }
                     onClick={() => {
                       if (!createLocked)
-                        mutation.beginDelete({ id: zone.id, name: zone.name });
+                        mutation.beginDelete({
+                          id: zone.id,
+                          name: zone.name,
+                          metadata_revision: zone.metadata_revision,
+                        });
                     }}
                     aria-label={`${mutation.operation?.target.id === zone.id ? "Revisar eliminación de" : "Eliminar zona"} ${zone.name}`}
                     title="Eliminar zona"

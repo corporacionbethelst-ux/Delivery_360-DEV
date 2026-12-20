@@ -11,6 +11,7 @@ import {
   readZoneDeletionAcknowledgement,
   type ZoneMetadata,
 } from "@/lib/zone-mutation-outcome";
+import { isZoneMetadataRevision } from "@/lib/zone-metadata-revision";
 import type { Zone } from "@/types/zone";
 import { toast } from "@/lib/feedback";
 import {
@@ -23,14 +24,16 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
-type Target = Pick<Zone, "id" | "name">;
+type Target = Pick<Zone, "id" | "name" | "metadata_revision">;
 type Phase =
   | "ready"
   | "sending"
   | "rejected"
   | "uncertain"
   | "confirmed"
-  | "denied";
+  | "denied"
+  | "conflict"
+  | "incompatible";
 export interface ZoneMutation {
   kind: "update" | "delete";
   phase: Phase;
@@ -88,6 +91,17 @@ export function useZoneMutation({
     });
   };
   const send = async (op: ZoneMutation) => {
+    if (!isZoneMetadataRevision(op.target.metadata_revision)) {
+      replace({
+        ...op,
+        phase: "incompatible",
+        payload: undefined,
+        message:
+          "La ficha no incluye una revisión válida. Consulta una versión actualizada antes de escribir.",
+      });
+      setOpen(true);
+      return;
+    }
     const actor = actorIdentity.current;
     replace({ ...op, phase: "sending", message: undefined, notice: undefined });
     setOpen(true);
@@ -95,15 +109,26 @@ export function useZoneMutation({
     try {
       task = capturePrivateTask();
       if (op.kind === "update") {
-        const result = await zoneService.update(op.target.id, op.payload!);
+        const result = await zoneService.update(
+          op.target.id,
+          op.payload!,
+          op.target.metadata_revision,
+        );
         task.assertCurrent();
         if (!alive.current || actorIdentity.current !== actor) return;
         readZoneUpdateAcknowledgement(result, op.target.id, op.payload!);
       } else {
-        const result = await zoneService.delete(op.target.id);
+        const result = await zoneService.delete(
+          op.target.id,
+          op.target.metadata_revision,
+        );
         task.assertCurrent();
         if (!alive.current || actorIdentity.current !== actor) return;
-        readZoneDeletionAcknowledgement(result, op.target.id);
+        readZoneDeletionAcknowledgement(
+          result,
+          op.target.id,
+          op.target.metadata_revision,
+        );
       }
       replace({
         ...op,
@@ -130,6 +155,28 @@ export function useZoneMutation({
           ? failure.status
           : undefined;
       if (status === 401 || status === 403) retire(op);
+      else if (
+        status === 409 &&
+        failure &&
+        typeof failure === "object" &&
+        "code" in failure &&
+        failure.code === "ZONE_METADATA_CONFLICT"
+      )
+        replace({
+          ...op,
+          phase: "conflict",
+          payload: undefined,
+          message:
+            "La zona cambió desde que cargaste la ficha. Consulta los datos actuales; se descartará el borrador y no se repetirá la operación.",
+        });
+      else if (status === 428)
+        replace({
+          ...op,
+          phase: "incompatible",
+          payload: undefined,
+          message:
+            "Consulta una ficha compatible antes de escribir. La operación no se reenvía.",
+        });
       else if (status === 400 || status === 422)
         replace({
           ...op,
@@ -201,7 +248,7 @@ export function useZoneMutation({
       !permitted ||
       !op ||
       readLock.current ||
-      !["uncertain", "confirmed"].includes(op.phase)
+      !["uncertain", "confirmed", "conflict", "incompatible"].includes(op.phase)
     )
       return;
     const actor = actorIdentity.current;
@@ -233,7 +280,19 @@ export function useZoneMutation({
       task.assertCurrent();
       if (!alive.current || actorIdentity.current !== actor) return;
       const record = readZoneMetadata(value, op.target.id);
+      if (
+        ["conflict", "incompatible"].includes(op.phase) ||
+        (op.phase === "confirmed" && op.kind === "update")
+      ) {
+        if (!isZoneMetadataRevision(record.metadata_revision))
+          throw new Error("Ficha incompatible");
+      }
       callbacks.current.onRecord?.(record);
+      if (["conflict", "incompatible"].includes(op.phase)) {
+        replace(null);
+        setOpen(false);
+        return;
+      }
       if (op.kind === "update" && op.phase === "confirmed") {
         replace(null);
         setOpen(false);
@@ -332,9 +391,13 @@ export function ZoneMutationDialog({
                   ? "Resultado confirmado"
                   : op.phase === "denied"
                     ? "Revisar acceso"
-                    : op.phase === "uncertain"
-                      ? "Revisar resultado pendiente"
-                      : "Revisa los datos de la zona"}
+                    : op.phase === "conflict"
+                      ? "La zona cambió"
+                      : op.phase === "incompatible"
+                        ? "Consultar ficha compatible"
+                        : op.phase === "uncertain"
+                          ? "Revisar resultado pendiente"
+                          : "Revisa los datos de la zona"}
           </DialogTitle>
           <DialogDescription>
             Metadatos operativos y eliminación de zonas. Tarifas y factores
@@ -393,8 +456,8 @@ export function ZoneMutationDialog({
               Consultar solo lee el estado actual. No confirma ni revierte el
               envío anterior y mantiene bloqueadas nuevas escrituras desde esta
               pantalla, incluso al cerrar y reabrir el diálogo. Salir o recargar
-              descarta esta barrera local. El backend aún no ofrece revisión
-              condicional de metadatos.
+              descarta esta barrera local. Una consulta posterior no garantiza
+              que un envío anterior haya terminado.
             </p>
           )}
         </div>
@@ -411,7 +474,7 @@ export function ZoneMutationDialog({
               {deleteLabel}
             </Button>
           )}
-          {(op.phase === "uncertain" ||
+          {(["uncertain", "conflict", "incompatible"].includes(op.phase) ||
             (op.phase === "confirmed" &&
               (op.kind === "update" || control.catalog))) && (
             <Button

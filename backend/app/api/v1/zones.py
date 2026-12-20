@@ -2,14 +2,30 @@
 
 import uuid
 from datetime import date, datetime, timezone
-from typing import Any, List, Optional
+from typing import Any, List, Optional, Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status, Request
+from fastapi import (
+    APIRouter,
+    Depends,
+    HTTPException,
+    Path,
+    Query,
+    status,
+    Request,
+    Header,
+    Response,
+)
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.auth import get_current_user, require_role
 from app.core.database import get_db
+from app.core.zone_metadata import (
+    zone_metadata_revision,
+    zone_metadata_view,
+    metadata_precondition,
+    ensure_zone_metadata_revision,
+)
 from app.models.order import Order, OrderStatus
 from app.models.rider import Rider
 from app.models.user import User, UserRole
@@ -22,6 +38,8 @@ from app.schemas.zone import (
     ZoneUpdate,
     ZoneTariffInput,
     ZoneBonusFactorInput,
+    ZoneMetadataUpdate,
+    ZoneMetadataResponse,
 )
 
 router = APIRouter(prefix="/zones", tags=["Zones"])
@@ -87,6 +105,7 @@ async def _build_zone_response(db: AsyncSession, zone: Zone) -> dict:
     riders_count, active_orders_count = await _zone_stats(db, zone)
     return {
         "id": str(zone.id),
+        "metadata_revision": zone_metadata_revision(zone),
         "name": zone.name,
         "code": zone.code,
         "description": zone.description,
@@ -425,6 +444,10 @@ async def delete_zone(
     current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
 ):
     zone = await _get_zone_or_404(db, zone_id)
+    return await _delete_zone_record(db, zone)
+
+
+async def _delete_zone_record(db: AsyncSession, zone: Zone) -> dict:
 
     await db.execute(
         update(Rider)
@@ -440,3 +463,90 @@ async def delete_zone(
     await db.delete(zone)
     await db.commit()
     return {"message": "Zona eliminada exitosamente", "id": str(zone.id)}
+
+
+async def _metadata_writer(db: AsyncSession, zone_id: str, actor: User) -> Zone:
+    # Capture before waiting; do not refresh the actor ORM object before comparing.
+    actor_id, version = actor.id, actor.token_version
+    zone = await db.scalar(
+        select(Zone)
+        .where(Zone.id == _parse_uuid(zone_id, "zone_id"))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if zone is None:
+        raise HTTPException(404, "Zona no encontrada")
+    live = (
+        await db.execute(
+            select(User.is_active, User.role, User.token_version).where(
+                User.id == actor_id
+            )
+        )
+    ).one_or_none()
+    if live is None or live.is_active is not True or live.token_version != version:
+        raise HTTPException(401, "La sesión cambió; vuelve a identificarte")
+    if live.role not in {UserRole.SUPERADMIN, UserRole.GERENTE}:
+        raise HTTPException(403, "El rol actual no permite configurar zonas")
+    return zone
+
+
+@router.get("/{zone_id}/metadata", response_model=ZoneMetadataResponse)
+async def get_zone_metadata(
+    zone_id: str,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(
+        require_role(UserRole.SUPERADMIN, UserRole.GERENTE, UserRole.OPERADOR)
+    ),
+):
+    zone = await _get_zone_or_404(db, zone_id)
+    value = zone_metadata_view(zone)
+    response.headers["ETag"] = f'"{value["metadata_revision"]}"'
+    return value
+
+
+@router.patch("/{zone_id}/metadata", response_model=ZoneMetadataResponse)
+async def update_zone_metadata(
+    zone_id: str,
+    body: ZoneMetadataUpdate,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+    if_match: Annotated[Optional[str], Header(alias="If-Match")] = None,
+):
+    expected = metadata_precondition(if_match)
+    zone = await _metadata_writer(db, zone_id, current_user)
+    ensure_zone_metadata_revision(zone, expected)
+    data = body.model_dump(exclude_unset=True)
+    if "code" in data:
+        duplicate = await db.scalar(
+            select(Zone.id).where(
+                func.upper(Zone.code) == data["code"], Zone.id != zone.id
+            )
+        )
+        if duplicate is not None:
+            raise HTTPException(400, "El código ya está registrado")
+    for key, value in data.items():
+        setattr(zone, key, value)
+    zone.updated_at = utc_now_naive()
+    await db.flush()
+    await db.refresh(zone)
+    value = zone_metadata_view(zone)
+    await db.commit()
+    response.headers["ETag"] = f'"{value["metadata_revision"]}"'
+    return value
+
+
+@router.delete("/{zone_id}/metadata")
+async def delete_zone_metadata(
+    zone_id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+    if_match: Annotated[Optional[str], Header(alias="If-Match")] = None,
+):
+    expected = metadata_precondition(if_match)
+    zone = await _metadata_writer(db, zone_id, current_user)
+    ensure_zone_metadata_revision(zone, expected)
+    revision = zone_metadata_revision(zone)
+    result = await _delete_zone_record(db, zone)
+    return {**result, "metadata_revision": revision}

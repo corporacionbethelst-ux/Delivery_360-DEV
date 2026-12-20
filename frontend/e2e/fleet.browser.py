@@ -29,6 +29,7 @@ def zone(index):
     return {
         "id": f"123e4567-e89b-42d3-a456-{index + 100:012d}",
         "name": f"Centro {index}",
+        "metadata_revision": "a" * 64,
         "code": f"C{index}",
         "description": None,
         "delivery_fee_base": None if index == 1 else 0,

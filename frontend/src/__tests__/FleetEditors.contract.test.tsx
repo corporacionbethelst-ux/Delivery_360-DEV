@@ -63,6 +63,7 @@ const vehicle = {
   created_at: "2026-01-01",
 } as Vehicle;
 const zone = {
+  metadata_revision: "a".repeat(64),
   id: mockId,
   name: "Centro",
   code: "CTR",
@@ -189,6 +190,7 @@ it("preserves unknown coordinates and excludes monetary fields from operational 
         center_lat: null,
         center_lng: null,
       }),
+      "a".repeat(64),
     ),
   );
   expect(zones.update.mock.calls[0][1]).not.toHaveProperty("delivery_fee_base");
@@ -211,6 +213,7 @@ it("preserves actual coordinate zero and allows explicitly clearing a known loca
     expect(zones.update).toHaveBeenCalledWith(
       zone.id,
       expect.objectContaining({ center_lat: 0, center_lng: null }),
+      "a".repeat(64),
     ),
   );
 });
@@ -282,6 +285,7 @@ it("keeps the zone draft on a save failure and allows correcting it", async () =
         name: "Centro nuevo",
         description: "Conservar",
       }),
+      "a".repeat(64),
     ),
   );
 });
@@ -300,6 +304,7 @@ it("ignores an obsolete zone read after navigating to a different record", async
     expect(zones.update).toHaveBeenCalledWith(
       nextId,
       expect.objectContaining({ name: "Segunda" }),
+      "a".repeat(64),
     ),
   );
 });

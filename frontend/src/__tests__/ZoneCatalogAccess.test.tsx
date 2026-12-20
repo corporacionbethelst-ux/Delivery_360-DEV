@@ -61,6 +61,7 @@ jest.mock("@/lib/feedback", () => ({
 const service = jest.mocked(zoneService),
   tariffs = jest.mocked(zoneTariffService);
 const row = {
+  metadata_revision: "a".repeat(64),
   id,
   name: "Centro",
   code: "CTR",
@@ -301,6 +302,7 @@ it("keeps a catalog deletion confirmed when a subsequent explicit catalog read f
   service.delete.mockResolvedValueOnce({
     id,
     message: "Zona eliminada exitosamente",
+    metadata_revision: "a".repeat(64),
   });
   render(<Catalog />);
   await screen.findByRole("article", { name: "Zona Centro" });

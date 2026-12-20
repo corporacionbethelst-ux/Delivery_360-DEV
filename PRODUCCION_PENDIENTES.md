@@ -1,3 +1,7 @@
+## Entrega 199: protocolo condicional de metadatos
+
+Implementa revisión de contenido y bloqueo de fila en PATCH/DELETE /zones/{id}/metadata, revalida permisos tras la espera y exige consulta explícita tras conflictos tipados. Conserva revisiones financieras independientes. Clientes antiguos conservan sus rutas; no se presenta como idempotencia entre sesiones ni contador de eventos. Ver ENTREGA_199.md y AVANCE_199.md. Continúan 22/35 criterios cerrados y 13 pendientes de aceptación e infraestructura.
+
 ## Entrega 198 — metadatos y eliminación verificables de zonas
 
 La integración requiere cerrar primero CI y publicación197, main `32bb664`,

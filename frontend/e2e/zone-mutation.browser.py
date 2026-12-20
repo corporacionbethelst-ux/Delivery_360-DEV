@@ -21,6 +21,7 @@ def main():
     seed = dict(
         id=ident,
         name="Centro",
+        metadata_revision="a" * 64,
         code="CTR",
         description=None,
         estimated_time_min=30,
@@ -146,7 +147,7 @@ def main():
                                 ],
                                 headers=headers,
                             )
-                    elif path == "/api/v1/zones/" + ident:
+                    elif path in ("/api/v1/zones/" + ident, "/api/v1/zones/" + ident + "/metadata"):
                         if request.method == "GET":
                             reads.append(
                                 dict(
@@ -186,6 +187,7 @@ def main():
                                     headers=headers,
                                 )
                         elif request.method == "PATCH":
+                            assert path.endswith("/metadata") and request.headers.get("if-match") == '"' + "a" * 64 + '"'
                             data = request.post_data_json
                             assert data == payload, (data, payload)
                             writes.append(
@@ -223,6 +225,7 @@ def main():
                                         headers=headers,
                                     )
                         elif request.method == "DELETE":
+                            assert path.endswith("/metadata") and request.headers.get("if-match") == '"' + "a" * 64 + '"'
                             assert request.post_data is None
                             writes.append(
                                 dict(
@@ -238,7 +241,7 @@ def main():
                             else:
                                 route.fulfill(
                                     json=dict(
-                                        id=ident, message="Zona eliminada exitosamente"
+                                        id=ident, message="Zona eliminada exitosamente", metadata_revision="a" * 64
                                     ),
                                     headers=headers,
                                 )

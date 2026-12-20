@@ -1,5 +1,6 @@
 export interface Zone {
   id: string;
+  metadata_revision?: string;
   name: string;
   code: string;
   description?: string | null;
@@ -18,6 +19,8 @@ export interface Zone {
   created_at: string;
   updated_at?: string | null;
 }
+
+export type ZoneMetadataResponse = Required<Pick<Zone, "id" | "name" | "code" | "description" | "estimated_time_min" | "is_priority" | "is_active" | "color_hex" | "center_lat" | "center_lng" | "metadata_revision">>;
 
 export interface ZoneCreateInput {
   name: string;

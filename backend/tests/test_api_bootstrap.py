@@ -84,6 +84,21 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    metadata_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/zone_metadata_conditional_delta.json"
+        ).read_text()
+    )
+    for path, expected in metadata_delta["paths"].items():
+        assert schema["paths"].pop(path) == expected
+    for name, expected in metadata_delta["schemas"].items():
+        assert schema["components"]["schemas"].pop(name) == expected
+    assert (
+        schema["components"]["schemas"]["ZoneResponse"]["properties"].pop(
+            "metadata_revision"
+        )
+        == metadata_delta["zone_response_property"]
+    )
     gps_delta = json.loads(
         (Path(__file__).parent / "fixtures/gps_input_integrity_delta.json").read_text()
     )
@@ -325,6 +340,18 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    metadata_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/zone_metadata_conditional_delta.json"
+        ).read_text()
+    )
+    added_metadata = [
+        row for row in current["routes"] if row["path"] in metadata_delta["paths"]
+    ]
+    assert added_metadata == metadata_delta["routes"]
+    for key, expected in metadata_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    current["routes"] = [row for row in current["routes"] if row not in added_metadata]
     owned_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/rider_order_catalog_page_delta.json"
@@ -951,3 +978,44 @@ def test_initialization_failure_is_not_swallowed_as_an_optional_feature(name, ki
 def test_invalid_required_router_cannot_silently_remove_a_feature(name, kind):
     data = probe(name, kind)
     assert data["error"] == "RuntimeError"
+
+
+def test_zone_metadata_addition_is_exact_and_preserves_the_historical_surface():
+    delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/zone_metadata_conditional_delta.json"
+        ).read_text()
+    )
+    assert set(delta["paths"]) == {"/api/v1/zones/{zone_id}/metadata"}
+    operations = delta["paths"]["/api/v1/zones/{zone_id}/metadata"]
+    assert set(operations) == {"get", "patch", "delete"}
+    assert [r["methods"] for r in delta["routes"]] == [["GET"], ["PATCH"], ["DELETE"]]
+    for row in delta["routes"]:
+        checker = delta["dependencies"][row["dependency_contract"]]
+        roles = [
+            delta["dependencies"][key]["roles"]
+            for key in checker["dependencies"]
+            if "roles" in delta["dependencies"][key]
+        ]
+        assert (
+            roles == [["SUPERADMIN", "GERENTE", "OPERADOR"]]
+            if row["methods"] == ["GET"]
+            else roles == [["SUPERADMIN", "GERENTE"]]
+        )
+    fields = delta["schemas"]["ZoneMetadataUpdate"]["properties"]
+    assert set(fields) == {
+        "name",
+        "code",
+        "description",
+        "estimated_time_min",
+        "is_active",
+        "is_priority",
+        "color_hex",
+        "center_lat",
+        "center_lng",
+    }
+    assert delta["schemas"]["ZoneMetadataUpdate"]["additionalProperties"] is False
+    for method in ["patch", "delete"]:
+        headers = [p for p in operations[method]["parameters"] if p["in"] == "header"]
+        assert [p["name"] for p in headers] == ["If-Match"]
+    assert surface_before_settings() == json.loads(EXPECTED.read_text())
