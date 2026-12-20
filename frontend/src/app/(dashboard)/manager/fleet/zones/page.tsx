@@ -12,6 +12,12 @@ import {
 } from "@/components/operations/OperationsUI";
 import { moneyText } from "@/lib/currency";
 import { capturePrivateTask } from "@/lib/private-task";
+import { useAuthStore } from "@/stores/authStore";
+import { readZoneCatalog } from "@/lib/zone-create-outcome";
+import {
+  ZoneCreateDialog,
+  type ZoneCreatePhase,
+} from "@/components/zones/ZoneCreateDialog";
 import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
 import { zoneTariffService } from "@/services/zone-tariff.service";
 import type { ZoneTariff } from "@/lib/zone-tariffs";
@@ -26,8 +32,6 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   MapPin,
   Plus,
@@ -54,11 +58,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  zoneService,
-  Zone as ZoneType,
-  ZoneCreateInput,
-} from "@/services/zone.service";
+import { zoneService, Zone as ZoneType } from "@/services/zone.service";
 
 // Adaptamos la interfaz local para manejar tanto la respuesta de la API como la visualización
 interface ZoneDisplay extends ZoneType {
@@ -78,15 +78,6 @@ const COLOR_MAP: Record<string, string> = {
 };
 
 const DEFAULT_COLOR = "bg-gray-500";
-const COLOR_NAMES: Record<string, string> = {
-  "#3b82f6": "Azul",
-  "#22c55e": "Verde",
-  "#a855f7": "Violeta",
-  "#f97316": "Naranja",
-  "#ef4444": "Rojo",
-  "#14b8a6": "Turquesa",
-  "#6b7280": "Gris",
-};
 const countLabel = (value: number) =>
   Number.isSafeInteger(value) && value >= 0 ? value : "No informado";
 
@@ -102,6 +93,8 @@ export default function ZonesPage() {
 }
 function ZoneCatalog() {
   const router = useRouter();
+  const { user } = useAuthStore();
+  const canWrite = !!user && ["SUPERADMIN", "GERENTE"].includes(user.role);
 
   // Estados de Datos
   const [zones, setZones] = useState<ZoneDisplay[]>([]);
@@ -125,29 +118,18 @@ function ZoneCatalog() {
 
   // Estados del diálogo de creación
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
+  const [createPhase, setCreatePhase] = useState<ZoneCreatePhase>("editing");
 
   // Estado para eliminación
   const [zoneToDelete, setZoneToDelete] = useState<ZoneDisplay | null>(null);
   const [deleting, setDeleting] = useState(false);
-
-  // Formulario de nueva zona
-  const [newZoneData, setNewZoneData] = useState<ZoneCreateInput>({
-    name: "",
-    code: "",
-    estimated_time_min: 30,
-    is_priority: false,
-    is_active: true,
-    color_hex: "#6b7280",
-  });
 
   // Carga inicial de datos
   useEffect(() => {
     loadZones();
   }, []);
 
-  const loadZones = async (isRefresh = false) => {
+  const loadZones = async (isRefresh = false): Promise<boolean> => {
     const ticket = ++sequence.current;
     let current = () => ticket === sequence.current;
     setTariffs({});
@@ -160,8 +142,9 @@ function ZoneCatalog() {
     try {
       const task = capturePrivateTask();
       current = () => ticket === sequence.current && task.isCurrent();
-      const data = await zoneService.getAll({ limit: 100, page: 1 });
-      if (!current()) return;
+      const response = await zoneService.getAll({ limit: 100, page: 1 });
+      if (!current()) return false;
+      const data = readZoneCatalog(response);
       // Mapeamos datos de la API a nuestro formato de visualización
       const mappedZones = data.map((z) => ({
         ...z,
@@ -180,10 +163,13 @@ function ZoneCatalog() {
             "No se pudieron confirmar las tarifas USD. Actualiza el catálogo para reintentar; los datos operativos siguen disponibles.",
           );
       }
-    } catch (err: any) {
-      if (!current()) return;
-      console.error("Error loading zones");
-      setError(err.message || "No se pudieron cargar las zonas.");
+      return current();
+    } catch {
+      if (!current()) return false;
+      setError(
+        "No se pudo confirmar el catálogo de zonas. Vuelve a consultar; se conserva la última lista válida.",
+      );
+      return false;
     } finally {
       if (current()) {
         setLoading(false);
@@ -195,7 +181,7 @@ function ZoneCatalog() {
   // MODIFICACIÓN: Función para manejar el refresco manual
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    await loadZones(true);
+    return loadZones(true);
   };
 
   // Filtrado optimizado en cliente
@@ -207,56 +193,8 @@ function ZoneCatalog() {
     );
   }, [zones, searchTerm]);
 
-  const handleCreateChange = (field: string, value: any) => {
-    setNewZoneData((prev) => ({ ...prev, [field]: value }));
-    if (createError) setCreateError(null);
-  };
-
-  const handleCreateSubmit = async () => {
-    if (saving) return;
-    // Validaciones
-    if (!newZoneData.name.trim() || !newZoneData.code.trim()) {
-      setCreateError("El nombre y el código son obligatorios.");
-      return;
-    }
-    if (zones.some((z) => z.code === newZoneData.code.trim().toUpperCase())) {
-      setCreateError("Ya existe una zona con ese código.");
-      return;
-    }
-
-    setSaving(true);
-    setCreateError(null);
-
-    try {
-      const task = capturePrivateTask();
-      await zoneService.create({
-        ...newZoneData,
-        code: newZoneData.code.toUpperCase(),
-        color_hex: newZoneData.color_hex || "#6b7280",
-      });
-
-      if (!task.isCurrent()) return;
-      // Recargar lista y cerrar
-      await loadZones();
-      setIsCreateOpen(false);
-      // Reset form
-      setNewZoneData({
-        name: "",
-        code: "",
-        estimated_time_min: 30,
-        is_priority: false,
-        is_active: true,
-        color_hex: "#6b7280",
-      });
-    } catch (err: any) {
-      setCreateError(err.message || "Error al crear la zona.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
   const handleDeleteConfirm = async () => {
-    if (!zoneToDelete || deleting) return;
+    if (!canWrite || !zoneToDelete || deleting) return;
     setDeleting(true);
 
     try {
@@ -290,7 +228,11 @@ function ZoneCatalog() {
         icon={Globe}
         eyebrow="Flota · Cobertura"
         title="Zonas de Reparto"
-        description="Configura áreas, tarifas y asignación de flota"
+        description={
+          canWrite
+            ? "Configura áreas, tarifas y asignación de flota"
+            : "Consulta áreas, tarifas y asignación de flota"
+        }
         actions={
           <>
             <Button
@@ -305,14 +247,22 @@ function ZoneCatalog() {
               />
               Actualizar
             </Button>
-            <Button
-              className={operationStyles.primaryButton}
-              onClick={() => setIsCreateOpen(true)}
-              disabled={loading || isRefreshing}
-            >
-              <Plus aria-hidden="true" className="h-4 w-4" />
-              Nueva Zona
-            </Button>
+            {canWrite && (
+              <Button
+                className={operationStyles.primaryButton}
+                onClick={() => setIsCreateOpen(true)}
+                disabled={loading || isRefreshing}
+              >
+                <Plus aria-hidden="true" className="h-4 w-4" />
+                {createPhase === "uncertain"
+                  ? "Revisar alta pendiente"
+                  : createPhase === "confirmed"
+                    ? "Zona confirmada"
+                    : createPhase === "denied"
+                      ? "Revisar acceso al alta"
+                      : "Nueva Zona"}
+              </Button>
+            )}
           </>
         }
       />
@@ -553,155 +503,35 @@ function ZoneCatalog() {
                     )
                   }
                 >
-                  <Edit className="w-3 h-3 mr-2" /> Configurar
+                  <Edit className="w-3 h-3 mr-2" />{" "}
+                  {canWrite ? "Configurar" : "Consultar"}
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-red-500 hover:text-red-700 hover:bg-red-50"
-                  onClick={() => setZoneToDelete(zone)}
-                  aria-label={`Eliminar zona ${zone.name}`}
-                  title="Eliminar zona"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </Button>
+                {canWrite && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                    onClick={() => setZoneToDelete(zone)}
+                    aria-label={`Eliminar zona ${zone.name}`}
+                    title="Eliminar zona"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </Button>
+                )}
               </CardFooter>
             </Card>
           ))}
         </div>
       )}
 
-      {/* Diálogo de Creación de Zona */}
-      <Dialog
-        open={isCreateOpen}
-        onOpenChange={(open) => {
-          if (!saving) setIsCreateOpen(open);
-        }}
-      >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Plus className="w-5 h-5 text-indigo-600" /> Crear Nueva Zona
-            </DialogTitle>
-            <DialogDescription>
-              Define los parámetros básicos para una nueva área de reparto.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="py-4 space-y-4">
-            {createError && (
-              <Alert
-                variant="destructive"
-                className="bg-red-50 border-red-200 text-sm"
-              >
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>{createError}</AlertDescription>
-              </Alert>
-            )}
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="name">Nombre *</Label>
-                <Input
-                  id="name"
-                  disabled={saving}
-                  value={newZoneData.name}
-                  onChange={(e) => handleCreateChange("name", e.target.value)}
-                  placeholder="Ej: Este Urbano"
-                  className={operationStyles.field}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="code">Código *</Label>
-                <Input
-                  id="code"
-                  disabled={saving}
-                  value={newZoneData.code}
-                  onChange={(e) =>
-                    handleCreateChange("code", e.target.value.toUpperCase())
-                  }
-                  placeholder="EJ: EST"
-                  className={`${operationStyles.field} uppercase font-mono`}
-                  maxLength={5}
-                />
-              </div>
-            </div>
-
-            <p className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">
-              Después de crear la zona, configura sus tarifas USD desde su
-              ficha. No se asignan importes ni moneda automáticamente.
-            </p>
-
-            <div className="flex items-center justify-between p-3 border rounded-lg bg-gray-50">
-              <div className="space-y-0.5">
-                <Label htmlFor="priority" className="text-sm font-semibold">
-                  Zona Prioritaria
-                </Label>
-                <p className="text-xs text-gray-500">
-                  Asignación preferente de riders.
-                </p>
-              </div>
-              <Switch
-                id="priority"
-                disabled={saving}
-                checked={newZoneData.is_priority}
-                onCheckedChange={(v) => handleCreateChange("is_priority", v)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <p
-                id="zone-color-label"
-                className="text-sm font-semibold text-slate-700"
-              >
-                Color Identificativo
-              </p>
-              <div
-                role="group"
-                aria-labelledby="zone-color-label"
-                className="flex gap-2 flex-wrap"
-              >
-                {Object.entries(COLOR_MAP).map(([hex, tailwindClass]) => (
-                  <button
-                    key={hex}
-                    aria-label={`Color ${COLOR_NAMES[hex]}`}
-                    aria-pressed={newZoneData.color_hex === hex}
-                    disabled={saving}
-                    type="button"
-                    onClick={() => handleCreateChange("color_hex", hex)}
-                    className={`w-8 h-8 rounded-full ${tailwindClass} motion-safe:transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-700 focus-visible:ring-offset-2 ${newZoneData.color_hex === hex ? "ring-2 ring-offset-2 ring-gray-900 scale-110" : "hover:scale-105"}`}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button
-              className={operationStyles.button}
-              variant="outline"
-              onClick={() => setIsCreateOpen(false)}
-              disabled={saving}
-            >
-              Cancelar
-            </Button>
-            <Button
-              onClick={handleCreateSubmit}
-              disabled={saving}
-              className={operationStyles.primaryButton}
-            >
-              {saving ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />{" "}
-                  Guardando...
-                </>
-              ) : (
-                "Crear Zona"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {canWrite && (
+        <ZoneCreateDialog
+          open={isCreateOpen}
+          onOpenChange={setIsCreateOpen}
+          onPhaseChange={setCreatePhase}
+          onRefresh={handleRefresh}
+        />
+      )}
 
       {/* Diálogo de Confirmación de Eliminación */}
       <Dialog
