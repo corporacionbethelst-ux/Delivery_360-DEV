@@ -321,11 +321,19 @@ jobs:
         with:
           name: backend-image-inventory-${{ matrix.providers }}
           path: image-inventory
+      - name: Prepare isolated test images with bounded pull retries
+        timeout-minutes: 7
+        run: python scripts/ci_test_dependencies.py --output ci-test-dependency-pulls.json
+      - name: Preserve the observed test dependency digests
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: test-dependency-pulls-${{ matrix.providers }}
+          path: ci-test-dependency-pulls.json
       - name: Start isolated database and Redis test containers
         run: |
           docker network create backend-ci
-          docker run -d --name backend-db-ci --network backend-ci -e POSTGRES_USER=ci_user -e POSTGRES_PASSWORD=ci-test-only-password -e POSTGRES_DB=test_container postgis/postgis:16-3.4
-          docker run -d --name backend-redis-ci --network backend-ci redis:7-alpine
+          docker run --pull=never -d --name backend-db-ci --network backend-ci -e POSTGRES_USER=ci_user -e POSTGRES_PASSWORD=ci-test-only-password -e POSTGRES_DB=test_container postgis/postgis:16-3.4
+          docker run --pull=never -d --name backend-redis-ci --network backend-ci redis:7-alpine
           for attempt in {1..30}; do
             if docker exec backend-db-ci pg_isready -U ci_user -d test_container && docker exec backend-redis-ci redis-cli ping; then exit 0; fi
             sleep 2
