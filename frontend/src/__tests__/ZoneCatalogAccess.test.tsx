@@ -270,3 +270,88 @@ it("drops an old catalog response after credentials change", async () => {
     screen.queryByRole("article", { name: "Zona Centro" }),
   ).not.toBeInTheDocument();
 });
+it("retains a lost catalog deletion across filtering and reopening and keeps other writes blocked", async () => {
+  service.delete.mockRejectedValueOnce(new Error("private-delete"));
+  render(<Catalog />);
+  await screen.findByRole("article", { name: "Zona Centro" });
+  fireEvent.click(screen.getByRole("button", { name: "Eliminar zona Centro" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar" }));
+  await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
+  fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
+  expect(screen.getByRole("button", { name: "Nueva Zona" })).toBeDisabled();
+  fireEvent.change(screen.getByLabelText("Buscar zonas por nombre o código"), {
+    target: { value: "no coincidence" },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Revisar eliminación pendiente" }),
+  );
+  expect(screen.getByRole("dialog")).toHaveTextContent(id);
+  expect(
+    screen.queryByRole("button", { name: "Sí, eliminar" }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar ficha actual" }),
+  );
+  await screen.findByText(/Ficha consultada. Lo observado no demuestra/);
+  expect(service.getById).toHaveBeenCalledWith(id);
+  expect(service.delete).toHaveBeenCalledTimes(1);
+  expect(toast.success).not.toHaveBeenCalled();
+});
+it("keeps a catalog deletion confirmed when a subsequent explicit catalog read fails", async () => {
+  service.delete.mockResolvedValueOnce({
+    id,
+    message: "Zona eliminada exitosamente",
+  });
+  render(<Catalog />);
+  await screen.findByRole("article", { name: "Zona Centro" });
+  fireEvent.click(screen.getByRole("button", { name: "Eliminar zona Centro" }));
+  fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar" }));
+  await screen.findByText("Zona eliminada correctamente.");
+  expect(service.getAll).toHaveBeenCalledTimes(1);
+  service.getAll.mockRejectedValueOnce(new Error("private catalog"));
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar catálogo" }));
+  await screen.findByText(/La eliminación sigue confirmada/);
+  expect(service.delete).toHaveBeenCalledTimes(1);
+  expect(
+    screen.getByRole("heading", { name: "Resultado confirmado" }),
+  ).toBeInTheDocument();
+  expect(screen.queryByText("private catalog")).not.toBeInTheDocument();
+});
+it("freezes metadata after a lost save and keeps the barrier after a fresh explicit read", async () => {
+  service.update.mockRejectedValueOnce(new Error("private save"));
+  render(<Detail />);
+  await screen.findByDisplayValue("Centro");
+  fireEvent.change(screen.getByLabelText("Nombre de la Zona *"), {
+    target: { value: "Cambios enviados" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar Cambios" }));
+  await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
+  service.getById.mockResolvedValueOnce({
+    ...row,
+    name: "Observado después",
+  } as never);
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar ficha actual" }),
+  );
+  await screen.findByText(/Ficha consultada. Lo observado no demuestra/);
+  expect(screen.getByDisplayValue("Observado después")).toBeDisabled();
+  expect(service.update).toHaveBeenCalledTimes(1);
+  expect(toast.success).not.toHaveBeenCalled();
+});
+it("retires an unconfirmed draft after write denial while retaining only its read-authorized source identity", async () => {
+  service.update.mockRejectedValueOnce(
+    Object.assign(new Error("private denial"), { status: 403 }),
+  );
+  render(<Detail />);
+  await screen.findByDisplayValue("Centro");
+  fireEvent.change(screen.getByLabelText("Nombre de la Zona *"), {
+    target: { value: "Borrador privado" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Guardar Cambios" }));
+  await screen.findByRole("heading", { name: "Revisar acceso" });
+  expect(
+    screen.queryByDisplayValue("Borrador privado"),
+  ).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Nombre de la Zona *")).toBeDisabled();
+  expect(service.update).toHaveBeenCalledTimes(1);
+});

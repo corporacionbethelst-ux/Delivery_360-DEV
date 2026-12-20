@@ -137,8 +137,8 @@ it.each([
   async (_, Component, read) => {
     read.mockRejectedValueOnce(new Error("Sin conexión"));
     render(<Component />);
-    await screen.findByText(Component === VehicleEditor ? /No se pudo cargar una ficha válida/ : "Sin conexión");
-    if (Component === VehicleEditor) fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
+    await screen.findByText(/No se pudo cargar una ficha válida/);
+    fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
     expect(
       screen.queryByRole("button", { name: "Guardar Cambios" }),
     ).not.toBeInTheDocument();
@@ -155,7 +155,7 @@ it.each([
   async (Component, read, value) => {
     read.mockResolvedValueOnce(value as never);
     render(<Component />);
-    await screen.findByText(Component === VehicleEditor ? /No se pudo cargar una ficha válida/ : /La ficha no coincide/);
+    await screen.findByText(/No se pudo cargar una ficha válida/);
     expect(
       screen.queryByRole("button", { name: "Guardar Cambios" }),
     ).not.toBeInTheDocument();
@@ -256,14 +256,20 @@ it("locks a zone draft while saving and prevents duplicate submissions", async (
   await act(async () => pending.resolve(zone));
 });
 it("keeps the zone draft on a save failure and allows correcting it", async () => {
-  zones.update.mockRejectedValueOnce(new Error("Fallo al guardar"));
+  zones.update.mockRejectedValueOnce(
+    Object.assign(new Error("Fallo privado al guardar"), { status: 400 }),
+  );
   render(<ZoneEditor />);
   await screen.findByDisplayValue("Centro");
   fireEvent.change(screen.getByLabelText("Descripción Operativa"), {
     target: { value: "Conservar" },
   });
   save();
-  await screen.findByText("Fallo al guardar");
+  await screen.findByText(/Revisa los datos de la zona; el código/);
+  expect(
+    screen.queryByText("Fallo privado al guardar"),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
   expect(screen.getByDisplayValue("Conservar")).toBeEnabled();
   fireEvent.change(screen.getByLabelText("Nombre de la Zona *"), {
     target: { value: "Centro nuevo" },
@@ -351,8 +357,10 @@ it("requires confirmation before zone deletion and retains a delete failure for 
       name: "Sí, eliminar zona",
     }),
   );
-  await screen.findByText("Zona no eliminada");
-  expect(screen.getByLabelText("Nombre de la Zona *")).toBeEnabled();
+  await screen.findByText(/No se pudo confirmar el resultado/);
+  expect(screen.queryByText("Zona no eliminada")).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Nombre de la Zona *")).toBeDisabled();
+  expect(zones.delete).toHaveBeenCalledTimes(1);
 });
 it("identifies the loaded zone instead of an unsaved name in delete confirmation", async () => {
   render(<ZoneEditor />);
