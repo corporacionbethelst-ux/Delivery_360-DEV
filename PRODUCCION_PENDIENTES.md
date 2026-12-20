@@ -1,3 +1,18 @@
+## Entrega 196 — altas de vehículos y revisión manual de resultados
+
+CI y publicación 194 reconfirmados; publicación 195 cerrada con 17 trabajos,
+SHA de artefactos, digests de constructores, inventarios AMD64/ARM64 del lock y
+cachés verificados. El alta conserva su diseño colorido e incorpora reserva
+inmediata de envío, acuse completo, aislamiento por sesión/rol y errores privados
+en modal central. Los resultados inciertos bloquean reenvíos y orientan al
+catálogo para revisión manual, sin atribuir registros encontrados ni automatizar
+consultas. La navegación de éxito es explícita. 54 contratos nuevos y diez
+escenarios móviles sintéticos, con doce capturas; los quince casos previos de
+flota y todos los comandos de CI se conservan. Backend/API/dependencias,
+finanzas y OTP intactos. No añade idempotencia persistente. Continúan aceptación,
+infraestructura, proveedores y SLO/RPO/RTO; global 22/35, rendimiento 2/4.
+Ver ENTREGA_196.md y VEHICULOS_REGISTRO_VERIFICABLE.md.
+
 ## Entrega 195 — recuperación de ediciones de vehículos y calendario de Caracas
 
 La integración exige cerrar primero la publicación 194. La ficha conserva su
