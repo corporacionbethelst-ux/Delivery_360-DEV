@@ -501,8 +501,17 @@ def main():
             base + "/manager/fleet/zones/" + zone(0)["id"],
             wait_until="domcontentloaded",
         )
+        expect(page.get_by_role("dialog")).to_contain_text(
+            "No se pudo cargar una ficha válida de zona"
+        )
+        expect(page.get_by_role("dialog")).not_to_contain_text(
+            "Fallo de lectura de zone"
+        )
+        page.get_by_role("button", name="Entendido", exact=True).click()
         expect(
-            page.get_by_role("alert").filter(has_text="Fallo de lectura de zone")
+            page.get_by_role("alert").filter(
+                has_text="No se pudo cargar una ficha válida de zona"
+            )
         ).to_be_visible()
         expect(
             page.get_by_role("button", name="Guardar Cambios", exact=True)
@@ -534,6 +543,7 @@ def main():
         expect(
             page.get_by_role("alert").filter(has_text="Comprueba las coordenadas")
         ).to_be_visible()
+        page.get_by_role("button", name="Entendido", exact=True).click()
         latitude.fill("0")
         expect(latitude).to_have_value("0")
         latitude.fill("")
@@ -545,6 +555,7 @@ def main():
                 has_text="El tiempo estimado debe ser un entero"
             )
         ).to_be_visible()
+        page.get_by_role("button", name="Entendido", exact=True).click()
         minutes.fill("30")
         expect(
             page.get_by_role("button", name="Ajustar en Mapa", exact=True)

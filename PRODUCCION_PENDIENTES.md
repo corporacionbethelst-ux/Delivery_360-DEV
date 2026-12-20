@@ -1,3 +1,17 @@
+## Entrega 198 — metadatos y eliminación verificables de zonas
+
+La integración requiere cerrar primero CI y publicación197, main `32bb664`,
+CI50667451239. La ficha y el catálogo reservan escrituras y validan acuses por
+identidad; las respuestas ambiguas mantienen la barrera al cerrar/reabrir y tras
+GET, incluso con404. La recarga de un DELETE confirmado es explícita y su fallo
+no lo reenvía. Se retiran borradores ante401/403 y se descartan respuestas tardías.
+Errores centrales privados; código de hasta20 caracteres sin recortes y diseño
+colorido conservado.84 contratos nuevos y20 escenarios móviles con22 capturas;
+casos anteriores y comandos de CI conservados. Backend/API/dependencias, finanzas
+y OTP intactos. Siguen CAS de metadatos e idempotencia persistente, aceptación,
+infraestructura, proveedores y SLO/RPO/RTO. Global22/35(63%), rendimiento2/4.
+Ver ENTREGA_198.md, ZONAS_OPERACIONES_VERIFICABLES.md y AVANCE_198.md.
+
 ## Entrega 197 — alta de zonas, catálogo y permisos de consulta
 
 Publicación 196 cerrada: main `91e0d0d`, CI50632685139 con 17 trabajos correctos,

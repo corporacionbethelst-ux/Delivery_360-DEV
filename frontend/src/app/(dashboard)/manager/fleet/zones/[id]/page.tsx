@@ -1,6 +1,15 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { capturePrivateTask } from "@/lib/private-task";
+import {
+  prepareZoneMetadata,
+  readZoneMetadata,
+} from "@/lib/zone-mutation-outcome";
+import {
+  useZoneMutation,
+  ZoneMutationDialog,
+} from "@/components/zones/ZoneMutationDialog";
 import { useRouter, useParams } from "next/navigation";
 import {
   Card,
@@ -9,6 +18,14 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -30,14 +47,6 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { zoneService, Zone, ZoneCreateInput } from "@/services/zone.service";
 import {
   OperationNotice,
@@ -70,15 +79,11 @@ function ZoneEditor() {
   const params = useParams();
   const zoneId = typeof params.id === "string" ? params.id.toLowerCase() : "";
   const snapshotRef = useRef<{ id: string } | null>(null);
-  const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState(false);
-  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [readErrorOpen, setReadErrorOpen] = useState(false);
   const [currentZone, setCurrentZone] = useState<Zone | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
   // Usamos el tipo del servicio para mayor consistencia
   const [formData, setFormData] = useState<ZoneCreateInput>({
@@ -93,156 +98,96 @@ function ZoneEditor() {
     center_lng: null,
   });
 
+  const applyRecord = (data: Zone) => {
+    snapshotRef.current = { id: zoneId };
+    setCurrentZone(data);
+    setFormData({
+      name: data.name,
+      code: data.code,
+      description: data.description ?? "",
+      estimated_time_min: data.estimated_time_min,
+      is_priority: data.is_priority,
+      is_active: data.is_active,
+      color_hex: data.color_hex,
+      center_lat: data.center_lat ?? null,
+      center_lng: data.center_lng ?? null,
+    });
+  };
+  const mutation = useZoneMutation({
+    onRecord: applyRecord,
+    onRetire: () =>
+      setFormData({
+        name: "",
+        code: "",
+        description: "",
+        estimated_time_min: 0,
+        is_priority: false,
+        is_active: false,
+        color_hex: "#6b7280",
+        center_lat: null,
+        center_lng: null,
+      }),
+  });
+  const busy = mutation.busy,
+    saving = mutation.sending && mutation.operation?.kind === "update";
+
   useEffect(() => {
     let active = true;
     snapshotRef.current = null;
     setLoading(true);
     setCurrentZone(null);
-    setSaving(false);
-    setDeleting(false);
-    setSuccess(false);
     setError(null);
-    setShowDeleteDialog(false);
     const loadZone = async () => {
       if (!zoneId) {
         setError("ID de zona no informado.");
+        setReadErrorOpen(true);
         setLoading(false);
         return;
       }
+      let task: ReturnType<typeof capturePrivateTask> | undefined;
       try {
-        const data = await zoneService.getById(zoneId);
+        task = capturePrivateTask();
+        const response = await zoneService.getById(zoneId);
+        task.assertCurrent();
+        const data = readZoneMetadata(response, zoneId);
         if (!active) return;
-        if (
-          typeof data.id !== "string" ||
-          data.id.toLowerCase() !== zoneId.toLowerCase()
-        )
-          throw new Error("La ficha no coincide con la zona solicitada.");
-        snapshotRef.current = { id: zoneId };
-        setCurrentZone(data);
-        setFormData({
-          name: data.name,
-          code: data.code,
-          description: data.description ?? "",
-          estimated_time_min: data.estimated_time_min,
-          is_priority: data.is_priority,
-          is_active: data.is_active,
-          color_hex: data.color_hex || "#3b82f6",
-          center_lat: data.center_lat ?? null,
-          center_lng: data.center_lng ?? null,
-        });
+        applyRecord(data);
       } catch (err: unknown) {
-        if (active)
+        if (active && (!task || task.isCurrent())) {
           setError(
-            err instanceof Error
-              ? err.message
-              : "No se pudo cargar la información de la zona.",
+            "No se pudo cargar una ficha válida de zona. La ficha no coincide o la consulta falló.",
           );
+          setReadErrorOpen(true);
+        }
       } finally {
         if (active) setLoading(false);
       }
     };
     void loadZone();
-    const timers = redirectTimer;
     return () => {
       active = false;
       snapshotRef.current = null;
-      if (timers.current) {
-        clearTimeout(timers.current);
-        timers.current = null;
-      }
     };
   }, [zoneId, reloadKey]);
 
   const handleChange = (field: string, value: unknown) => {
-    if (!canWrite) return;
+    if (!canWrite || busy) return;
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (error) setError(null);
   };
-  const handleSave = async () => {
+  const handleSave = () => {
     const snapshot = snapshotRef.current;
-    if (
-      !canWrite ||
-      !snapshot ||
-      snapshot.id !== zoneId ||
-      saving ||
-      deleting ||
-      success
-    )
-      return;
-    if (!formData.name.trim() || !formData.code.trim()) {
-      setError("El nombre y código de la zona son obligatorios.");
-      return;
-    }
-    if (
-      !Number.isInteger(formData.estimated_time_min) ||
-      formData.estimated_time_min < 1 ||
-      formData.estimated_time_min > 240
-    ) {
-      setError("El tiempo estimado debe ser un entero entre 1 y 240 minutos.");
-      return;
-    }
-    if (
-      (formData.center_lat != null &&
-        (!Number.isFinite(formData.center_lat) ||
-          Math.abs(formData.center_lat) > 90)) ||
-      (formData.center_lng != null &&
-        (!Number.isFinite(formData.center_lng) ||
-          Math.abs(formData.center_lng) > 180))
-    ) {
-      setError(
-        "Comprueba las coordenadas: latitud entre -90 y 90, longitud entre -180 y 180.",
-      );
-      return;
-    }
-    setSaving(true);
-    setError(null);
+    if (!canWrite || !snapshot || snapshot.id !== zoneId || busy) return;
+    const target = { id: zoneId, name: currentZone!.name };
     try {
-      const metadata = { ...formData };
-      delete metadata.delivery_fee_base;
-      delete metadata.cost_per_km;
-      delete metadata.bonus_multiplier;
-      await zoneService.update(snapshot.id, metadata);
-      if (snapshotRef.current !== snapshot) return;
-      setSuccess(true);
-      redirectTimer.current = setTimeout(() => {
-        if (snapshotRef.current === snapshot)
-          router.push("/manager/fleet/zones");
-      }, 1500);
-    } catch (err: unknown) {
-      if (snapshotRef.current !== snapshot) return;
-      setError(
-        err instanceof Error ? err.message : "Error al guardar los cambios.",
+      mutation.save(target, prepareZoneMetadata(formData));
+    } catch (error: unknown) {
+      mutation.validate(
+        target,
+        error instanceof Error ? error.message : "Revisa los datos de la zona.",
       );
-      setSaving(false);
     }
   };
-  const handleDeleteConfirm = async () => {
-    const snapshot = snapshotRef.current;
-    if (
-      !canWrite ||
-      !snapshot ||
-      snapshot.id !== zoneId ||
-      saving ||
-      deleting ||
-      success
-    )
-      return;
-    setDeleting(true);
-    setError(null);
-    try {
-      await zoneService.delete(snapshot.id);
-      if (snapshotRef.current === snapshot)
-        router.push("/manager/fleet/zones?deleted=true");
-    } catch (err: unknown) {
-      if (snapshotRef.current !== snapshot) return;
-      setError(
-        err instanceof Error ? err.message : "No se pudo eliminar la zona.",
-      );
-      setShowDeleteDialog(false);
-      setDeleting(false);
-    }
-  };
-  const busy = saving || deleting || success;
 
   if (loading) {
     return (
@@ -280,9 +225,31 @@ function ZoneEditor() {
             </>
           }
         />
-        <OperationNotice role="alert" tone="error">
-          {error || "La ficha no está disponible para editar."}
-        </OperationNotice>
+        {!readErrorOpen && (
+          <OperationNotice role="alert" tone="error">
+            {error || "La ficha no está disponible para editar."}
+          </OperationNotice>
+        )}
+        <Dialog open={readErrorOpen} onOpenChange={setReadErrorOpen}>
+          <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl transition-none">
+            <DialogHeader>
+              <DialogTitle>Consulta de zona no confirmada</DialogTitle>
+              <DialogDescription>
+                Carga una ficha válida antes de editar o eliminar.
+              </DialogDescription>
+            </DialogHeader>
+            <p
+              role="alert"
+              className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
+            >
+              {error}
+            </p>
+            <DialogFooter>
+              <Button onClick={() => setReadErrorOpen(false)}>Entendido</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+        <ZoneMutationDialog control={mutation} />
       </div>
     );
 
@@ -323,6 +290,15 @@ function ZoneEditor() {
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
               Recargar ficha
             </Button>
+            {mutation.operation && (
+              <Button
+                className={operationStyles.button}
+                disabled={mutation.sending || mutation.reading}
+                onClick={() => mutation.changeOpen(true)}
+              >
+                Revisar operación de zona
+              </Button>
+            )}
           </>
         }
       />
@@ -334,15 +310,6 @@ function ZoneEditor() {
         <Alert variant="destructive" className="bg-red-50 border-red-200">
           <AlertCircle className="h-4 w-4" />
           <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      {success && (
-        <Alert className="bg-green-50 border-green-200 text-green-800">
-          <CheckCircle className="h-4 w-4 text-green-600" />
-          <AlertDescription>
-            Zona actualizada correctamente. Redirigiendo...
-          </AlertDescription>
         </Alert>
       )}
 
@@ -376,6 +343,7 @@ function ZoneEditor() {
                   <Input
                     disabled={!canWrite}
                     id="name"
+                    maxLength={100}
                     value={formData.name}
                     onChange={(e) => handleChange("name", e.target.value)}
                     placeholder="Ej: Norte Industrial"
@@ -393,7 +361,7 @@ function ZoneEditor() {
                     }
                     placeholder="Ej: NRT"
                     className={cn(operationStyles.field, "uppercase font-mono")}
-                    maxLength={5}
+                    maxLength={20}
                   />
                 </div>
               </div>
@@ -590,7 +558,9 @@ function ZoneEditor() {
             <Button
               variant="destructive"
               className="w-full mt-4"
-              onClick={() => setShowDeleteDialog(true)}
+              onClick={() =>
+                mutation.beginDelete({ id: zoneId, name: currentZone.name })
+              }
             >
               <Trash2 className="w-4 h-4 mr-2" /> Eliminar Zona
             </Button>
@@ -631,55 +601,7 @@ function ZoneEditor() {
         )}
       </div>
 
-      {/* Diálogo de Eliminación */}
-      <Dialog
-        open={canWrite && showDeleteDialog}
-        onOpenChange={(open) => {
-          if (!deleting) setShowDeleteDialog(open);
-        }}
-      >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-600">
-              <AlertTriangle className="w-5 h-5" /> Eliminar Zona
-            </DialogTitle>
-            <DialogDescription>
-              ¿Estás seguro de eliminar la zona{" "}
-              <strong>{currentZone.name}</strong>
-              ?
-              <br />
-              <br />
-              <span className="text-orange-600 font-medium">
-                El backend liberará a los repartidores asignados a esta zona.
-                Esta acción no se puede deshacer.
-              </span>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setShowDeleteDialog(false)}
-              disabled={deleting}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDeleteConfirm}
-              disabled={deleting}
-            >
-              {deleting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />{" "}
-                  Eliminando...
-                </>
-              ) : (
-                "Sí, eliminar zona"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ZoneMutationDialog control={mutation} />
     </div>
   );
 }

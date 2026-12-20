@@ -1,5 +1,8 @@
 "use client";
-import { showAlert } from "@/lib/feedback";
+import {
+  useZoneMutation,
+  ZoneMutationDialog,
+} from "@/components/zones/ZoneMutationDialog";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -49,14 +52,6 @@ import {
   AlertTriangle,
   RefreshCw, // MODIFICACIÓN: Agregado RefreshCw
 } from "lucide-react";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { zoneService, Zone as ZoneType } from "@/services/zone.service";
 
@@ -121,8 +116,8 @@ function ZoneCatalog() {
   const [createPhase, setCreatePhase] = useState<ZoneCreatePhase>("editing");
 
   // Estado para eliminación
-  const [zoneToDelete, setZoneToDelete] = useState<ZoneDisplay | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const mutation = useZoneMutation({ onRefresh: () => handleRefresh() });
+  const createLocked = ["sending", "uncertain", "denied"].includes(createPhase);
 
   // Carga inicial de datos
   useEffect(() => {
@@ -193,25 +188,6 @@ function ZoneCatalog() {
     );
   }, [zones, searchTerm]);
 
-  const handleDeleteConfirm = async () => {
-    if (!canWrite || !zoneToDelete || deleting) return;
-    setDeleting(true);
-
-    try {
-      const task = capturePrivateTask();
-      await zoneService.delete(zoneToDelete.id);
-      if (!task.isCurrent()) return;
-      await loadZones(); // Recargar para reflejar cambios
-      setZoneToDelete(null);
-    } catch (err: any) {
-      showAlert(
-        "Error al eliminar: " + (err.message || "No se pudo eliminar la zona."),
-      );
-    } finally {
-      setDeleting(false);
-    }
-  };
-
   return (
     <div className={operationStyles.page}>
       {tariffError && (
@@ -235,6 +211,15 @@ function ZoneCatalog() {
         }
         actions={
           <>
+            {mutation.operation && (
+              <Button
+                className={operationStyles.button}
+                disabled={mutation.sending || mutation.reading}
+                onClick={() => mutation.changeOpen(true)}
+              >
+                Revisar eliminación pendiente
+              </Button>
+            )}
             <Button
               variant="outline"
               className={operationStyles.button}
@@ -251,7 +236,7 @@ function ZoneCatalog() {
               <Button
                 className={operationStyles.primaryButton}
                 onClick={() => setIsCreateOpen(true)}
-                disabled={loading || isRefreshing}
+                disabled={mutation.busy || loading || isRefreshing}
               >
                 <Plus aria-hidden="true" className="h-4 w-4" />
                 {createPhase === "uncertain"
@@ -511,8 +496,16 @@ function ZoneCatalog() {
                     variant="ghost"
                     size="icon"
                     className="text-red-500 hover:text-red-700 hover:bg-red-50"
-                    onClick={() => setZoneToDelete(zone)}
-                    aria-label={`Eliminar zona ${zone.name}`}
+                    disabled={
+                      createLocked ||
+                      (mutation.busy &&
+                        mutation.operation?.target.id !== zone.id)
+                    }
+                    onClick={() => {
+                      if (!createLocked)
+                        mutation.beginDelete({ id: zone.id, name: zone.name });
+                    }}
+                    aria-label={`${mutation.operation?.target.id === zone.id ? "Revisar eliminación de" : "Eliminar zona"} ${zone.name}`}
                     title="Eliminar zona"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -533,54 +526,7 @@ function ZoneCatalog() {
         />
       )}
 
-      {/* Diálogo de Confirmación de Eliminación */}
-      <Dialog
-        open={!!zoneToDelete}
-        onOpenChange={() => {
-          if (!deleting) setZoneToDelete(null);
-        }}
-      >
-        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-600">
-              <AlertTriangle className="w-5 h-5" /> Eliminar Zona
-            </DialogTitle>
-            <DialogDescription>
-              ¿Estás seguro de eliminar la zona{" "}
-              <strong>{zoneToDelete?.name}</strong>?
-              <br />
-              <br />
-              <span className="text-orange-600 font-medium text-sm">
-                Esta acción no se puede deshacer. Si hay repartidores asignados,
-                el backend los liberará de esta zona.
-              </span>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => setZoneToDelete(null)}
-              disabled={deleting}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={handleDeleteConfirm}
-              disabled={deleting}
-            >
-              {deleting ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />{" "}
-                  Eliminando...
-                </>
-              ) : (
-                "Sí, eliminar"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ZoneMutationDialog control={mutation} deleteLabel="Sí, eliminar" />
     </div>
   );
 }

@@ -124,10 +124,10 @@ export const zoneService = {
     }
   },
 
-  delete: async (id: string): Promise<void> => {
+  delete: async (id: string): Promise<unknown> => {
     if (!id || !isValidUuid(id)) throw new ZoneServiceError('ID de zona inválido', 400);
     try {
-      await api.delete(`/zones/${id}`);
+      return await api.delete<unknown>(`/zones/${id}`);
     } catch (error) {
       throw handleApiError(error, `Error deleting zone ${id}`);
     }

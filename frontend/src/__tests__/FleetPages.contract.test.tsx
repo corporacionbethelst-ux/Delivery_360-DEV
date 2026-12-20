@@ -93,27 +93,25 @@ beforeEach(() => {
   jest.spyOn(console, "error").mockImplementation(() => undefined);
   vehicles.getAll.mockResolvedValue([vehicle]);
   zones.getAll.mockResolvedValue([zone]);
-  jest
-    .mocked(zoneTariffService.getMany)
-    .mockImplementation(async (ids) =>
-      Object.fromEntries(
-        ids.map((id) => [
-          id,
-          {
-            version: 1,
-            scope: "zone_usd_tariff",
-            zone_id: id,
-            revision: 0,
-            currency: null,
-            base_usd: null,
-            per_km_usd: null,
-            updated_at: null,
-            updated_by: null,
-            application: "zone_configuration_only",
-          },
-        ]),
-      ),
-    );
+  jest.mocked(zoneTariffService.getMany).mockImplementation(async (ids) =>
+    Object.fromEntries(
+      ids.map((id) => [
+        id,
+        {
+          version: 1,
+          scope: "zone_usd_tariff",
+          zone_id: id,
+          revision: 0,
+          currency: null,
+          base_usd: null,
+          per_km_usd: null,
+          updated_at: null,
+          updated_by: null,
+          application: "zone_configuration_only",
+        },
+      ]),
+    ),
+  );
   zones.create.mockResolvedValue(zone);
   zones.delete.mockResolvedValue(undefined as never);
 });
@@ -310,8 +308,12 @@ it("locks the zone draft while its creation is pending", async () => {
 it("allows another zone deletion after the first confirmed operation completes", async () => {
   zones.getAll.mockResolvedValue([
     zone,
-    { ...zone, id: "second", name: "Segunda" },
+    { ...zone, id: "123e4567-e89b-42d3-a456-426614174002", name: "Segunda" },
   ]);
+  zones.delete.mockResolvedValue({
+    id: zone.id,
+    message: "Zona eliminada exitosamente",
+  });
   render(<Zones />);
   await screen.findByRole("article", { name: "Zona Centro" });
   fireEvent.click(screen.getByRole("button", { name: "Eliminar zona Centro" }));
@@ -320,6 +322,9 @@ it("allows another zone deletion after the first confirmed operation completes",
       name: "Sí, eliminar",
     }),
   );
+  await screen.findByText("Zona eliminada correctamente.");
+  expect(zones.getAll).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar catálogo" }));
   await waitFor(() =>
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
   );
@@ -332,7 +337,10 @@ it("allows another zone deletion after the first confirmed operation completes",
   expect(confirm).toBeEnabled();
   fireEvent.click(confirm);
   await waitFor(() =>
-    expect(zones.delete).toHaveBeenNthCalledWith(2, "second"),
+    expect(zones.delete).toHaveBeenNthCalledWith(
+      2,
+      "123e4567-e89b-42d3-a456-426614174002",
+    ),
   );
 });
 it("rejects a fractional vehicle year before creating the vehicle", async () => {
