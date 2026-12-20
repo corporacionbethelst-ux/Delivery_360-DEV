@@ -30,6 +30,7 @@ def main():
     seed = dict(
         id=seed_id,
         name="Centro",
+        metadata_revision="a" * 64,
         code="CTR",
         estimated_time_min=30,
         is_priority=False,

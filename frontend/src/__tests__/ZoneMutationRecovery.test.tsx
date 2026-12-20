@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   act,
   fireEvent,
@@ -40,24 +41,29 @@ const payload = {
   center_lat: 0,
   center_lng: null,
 };
-const row = { id, ...payload };
-const target = { id, name: "Centro cargado" };
+const row = { metadata_revision: "a".repeat(64), id, ...payload };
+const target = {
+  metadata_revision: "a".repeat(64),
+  id,
+  name: "Centro cargado",
+};
 const service = jest.mocked(zoneService),
   onRecord = jest.fn(),
   onRetire = jest.fn(),
   onRefresh = jest.fn();
-function Shell({ catalog = false }: { catalog?: boolean }) {
+function Shell({ catalog = false, missingRevision = false }: { catalog?: boolean; missingRevision?: boolean }) {
+  const [selected, setSelected] = useState({ ...target, metadata_revision: missingRevision ? undefined : target.metadata_revision });
   const c = useZoneMutation({
-    onRecord,
+    onRecord: (record) => { onRecord(record); setSelected({id:record.id, name:record.name, metadata_revision:record.metadata_revision}); },
     onRetire,
     ...(catalog ? { onRefresh } : {}),
   });
   return (
     <>
-      <button disabled={c.busy} onClick={() => c.save(target, payload)}>
+      <button disabled={c.busy} onClick={() => c.save(selected, payload)}>
         Guardar prueba
       </button>
-      <button disabled={c.busy} onClick={() => c.beginDelete(target)}>
+      <button disabled={c.busy} onClick={() => c.beginDelete(selected)}>
         Eliminar prueba
       </button>
       <button onClick={() => c.changeOpen(true)}>Reabrir prueba</button>
@@ -93,6 +99,7 @@ beforeEach(() => {
   service.delete.mockResolvedValue({
     id,
     message: "Zona eliminada exitosamente",
+    metadata_revision: "a".repeat(64),
   });
   service.getById.mockResolvedValue(row as never);
   onRefresh.mockResolvedValue(true);
@@ -123,7 +130,11 @@ it.each(["update", "delete"] as const)(
       pending.resolve(
         (kind === "update"
           ? row
-          : { id, message: "Zona eliminada exitosamente" }) as never,
+          : {
+              id,
+              message: "Zona eliminada exitosamente",
+              metadata_revision: "a".repeat(64),
+            }) as never,
       ),
     );
     await screen.findByRole("heading", { name: "Resultado confirmado" });
@@ -170,7 +181,11 @@ it.each(["update", "delete"] as const)(
     service[kind].mockResolvedValueOnce(
       (kind === "update"
         ? { ...row, code: "OTHER" }
-        : { id: other, message: "Zona eliminada exitosamente" }) as never,
+        : {
+            id: other,
+            message: "Zona eliminada exitosamente",
+            metadata_revision: "a".repeat(64),
+          }) as never,
     );
     render(<Shell />);
     start(kind);
@@ -392,4 +407,87 @@ it("reserves a single recovery GET and discards its late private response after 
   expect(onRecord).not.toHaveBeenCalled();
   expect(toast.success).not.toHaveBeenCalled();
   expect(service.update).toHaveBeenCalledTimes(1);
+});
+
+it.each(["update", "delete"] as const)(
+  "requires an explicit current read and a new action after a typed %s conflict",
+  async (kind) => {
+    service[kind].mockRejectedValueOnce({ status: 409, code: "ZONE_METADATA_CONFLICT" });
+    service.getById.mockResolvedValueOnce({ ...row, metadata_revision: "b".repeat(64) } as never);
+    render(<Shell />);
+    start(kind);
+    await screen.findByRole("heading", { name: "La zona cambió" });
+    expect(service[kind]).toHaveBeenCalledTimes(1);
+    expect(service.getById).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Guardar prueba", hidden: true })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Consultar ficha actual" }));
+    await waitFor(() => expect(screen.getByTestId("phase")).toHaveTextContent("idle"));
+    expect(onRecord).toHaveBeenCalledWith(expect.objectContaining({ metadata_revision: "b".repeat(64) }));
+    expect(service[kind]).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Guardar prueba", hidden: true })).toBeEnabled();
+    if(kind === "delete") service.delete.mockResolvedValueOnce({id, message:"Zona eliminada exitosamente", metadata_revision:"b".repeat(64)});
+    start(kind);
+    await screen.findByRole("heading", {name:"Resultado confirmado"});
+    expect(service[kind]).toHaveBeenCalledTimes(2);
+    if(kind === "update") expect(service.update).toHaveBeenLastCalledWith(id, payload, "b".repeat(64));
+    else expect(service.delete).toHaveBeenLastCalledWith(id, "b".repeat(64));
+  },
+);
+it.each(["update", "delete"] as const)(
+  "keeps an untyped %s 409 uncertain even after a valid read",
+  async (kind) => {
+    service[kind].mockRejectedValueOnce({ status: 409, code: "OTHER_CONFLICT" });
+    render(<Shell />); start(kind);
+    await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
+    fireEvent.click(screen.getByRole("button", { name: "Consultar ficha actual" }));
+    await waitFor(() => expect(onRecord).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("phase")).toHaveTextContent("uncertain");
+    expect(service[kind]).toHaveBeenCalledTimes(1);
+  },
+);
+it.each(["update", "delete"] as const)(
+  "does not unblock a %s conflict when the refreshed revision is missing",
+  async (kind) => {
+    service[kind].mockRejectedValueOnce({ status: 409, code: "ZONE_METADATA_CONFLICT" });
+    const { metadata_revision: _revision, ...legacy } = row;
+    service.getById.mockResolvedValueOnce(legacy as never);
+    render(<Shell />); start(kind);
+    await screen.findByRole("heading", { name: "La zona cambió" });
+    fireEvent.click(screen.getByRole("button", { name: "Consultar ficha actual" }));
+    await waitFor(() => expect(service.getById).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Consultar ficha actual" })).toBeEnabled());
+    expect(screen.getByTestId("phase")).toHaveTextContent("conflict");
+    expect(onRecord).not.toHaveBeenCalled();
+    expect(service[kind]).toHaveBeenCalledTimes(1);
+  },
+);
+it("rejects a deletion receipt for another revision", async () => {
+  service.delete.mockResolvedValueOnce({ id, message: "Zona eliminada exitosamente", metadata_revision: "b".repeat(64) });
+  render(<Shell />); start("delete");
+  await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
+  expect(toast.success).not.toHaveBeenCalled();
+});
+it("rejects an update acknowledgement without a revision", async () => {
+  const { metadata_revision: _revision, ...legacy } = row;
+  service.update.mockResolvedValueOnce(legacy as never);
+  render(<Shell />); start("update");
+  await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
+  expect(toast.success).not.toHaveBeenCalled();
+});
+
+it.each(["update", "delete"] as const)("does not send %s without a loaded revision", async kind => {
+  render(<Shell missingRevision />); start(kind);
+  await screen.findByRole("heading", {name:"Consultar ficha compatible"});
+  expect(service.update).not.toHaveBeenCalled(); expect(service.delete).not.toHaveBeenCalled();
+  expect(toast.success).not.toHaveBeenCalled();
+});
+it("requires a fresh explicit action after a 428 compatibility rejection", async () => {
+  service.update.mockRejectedValueOnce({status:428});
+  render(<Shell />); start("update");
+  await screen.findByRole("heading", {name:"Consultar ficha compatible"});
+  fireEvent.click(screen.getByRole("button", {name:"Consultar ficha actual"}));
+  await waitFor(() => expect(screen.getByTestId("phase")).toHaveTextContent("idle"));
+  expect(service.update).toHaveBeenCalledTimes(1);
+  expect(toast.success).not.toHaveBeenCalled();
 });

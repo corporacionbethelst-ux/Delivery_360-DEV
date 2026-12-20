@@ -282,3 +282,27 @@ it.each([new Error("offline"), undefined, "unknown"])(
     );
   },
 );
+
+it.each(["update", "delete"] as const)("sends conditional zone %s only to its guarded endpoint", async kind => {
+  if(kind === "update") await zoneService.update(id, {name:" Centro "}, revision);
+  else await zoneService.delete(id, revision);
+  expect(kind === "update" ? patch : remove).toHaveBeenCalledWith(`/zones/${id}/metadata`, ...(kind === "update" ? [{name:"Centro"}] : []), {headers:{"If-Match":`"${revision}"`}});
+});
+it.each(["", "a", "A".repeat(64), `W/"${revision}"`])("rejects an invalid zone revision locally: %s", async value => {
+  await expect(zoneService.update(id, {name:"Centro"}, value)).rejects.toThrow();
+  await expect(zoneService.delete(id, value)).rejects.toThrow();
+  expect(patch).not.toHaveBeenCalled(); expect(remove).not.toHaveBeenCalled();
+});
+it.each(["detail", "message"])("recognizes typed zone conflict in %s without falling back", async key => {
+  const error = new AxiosError("conflict", "ERR_BAD_REQUEST", undefined, undefined, {status:409, data:{[key]:{code:"ZONE_METADATA_CONFLICT",message:"changed"}}, headers:{}, config:{} as never, statusText:"Conflict"});
+  patch.mockRejectedValueOnce(error);
+  await expect(zoneService.update(id, {name:"Centro"}, revision)).rejects.toMatchObject({status:409,code:"ZONE_METADATA_CONFLICT"});
+  expect(patch).toHaveBeenCalledTimes(1);
+});
+
+it("does not retry a guarded request through a legacy route when /metadata is unavailable", async () => {
+  patch.mockRejectedValueOnce(new AxiosError("missing", "ERR_BAD_REQUEST", undefined, undefined, {status:404, data:{detail:"Not Found"}, headers:{}, config:{} as never, statusText:"Not Found"}));
+  await expect(zoneService.update(id, {name:"Centro"}, revision)).rejects.toMatchObject({status:404});
+  expect(patch).toHaveBeenCalledTimes(1);
+  expect(patch.mock.calls[0][0]).toBe(`/zones/${id}/metadata`);
+});

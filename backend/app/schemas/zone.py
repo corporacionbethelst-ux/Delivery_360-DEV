@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from typing import Optional, Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 import re
 
 HEX_COLOR_RE = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -87,6 +87,7 @@ class ZoneUpdate(BaseModel):
 
 class ZoneResponse(ZoneBase):
     id: str
+    metadata_revision: Optional[str] = None
     riders_count: int = 0
     active_orders_count: int = 0
     created_at: str
@@ -95,6 +96,72 @@ class ZoneResponse(ZoneBase):
     bonus_multiplier: float = 1.0
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ZoneMetadataUpdate(BaseModel):
+    """Sparse operational fields only; money and explicit nulls remain separate."""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    code: Optional[str] = Field(None, min_length=1, max_length=20)
+    description: Optional[str] = Field(None, max_length=1000)
+    estimated_time_min: Optional[float] = Field(None, ge=1, le=240)
+    is_priority: Optional[bool] = Field(None, strict=True)
+    is_active: Optional[bool] = Field(None, strict=True)
+    color_hex: Optional[str] = Field(None, min_length=7, max_length=7)
+    center_lat: Optional[float] = Field(None, ge=-90, le=90)
+    center_lng: Optional[float] = Field(None, ge=-180, le=180)
+
+    @field_validator("name", "code", "description", mode="before")
+    @classmethod
+    def strip_text(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("code")
+    @classmethod
+    def uppercase_code(cls, value):
+        return value.upper() if value is not None else value
+
+    @field_validator("color_hex")
+    @classmethod
+    def color(cls, value):
+        if value is not None and not HEX_COLOR_RE.fullmatch(value):
+            raise ValueError("Color inválido")
+        return value.lower() if value is not None else value
+
+    @field_validator("description")
+    @classmethod
+    def empty_description(cls, value):
+        return value or None
+
+    @field_validator(
+        "name", "code", "estimated_time_min", "is_priority", "is_active", "color_hex"
+    )
+    @classmethod
+    def nonnullable(cls, value):
+        if value is None:
+            raise ValueError("Este dato no puede ser nulo")
+        return value
+
+    @model_validator(mode="after")
+    def nonempty(self):
+        if not self.model_fields_set:
+            raise ValueError("Indica al menos un dato operativo")
+        return self
+
+
+class ZoneMetadataResponse(BaseModel):
+    id: str
+    name: str
+    code: str
+    description: Optional[str]
+    estimated_time_min: float
+    is_active: bool
+    is_priority: bool
+    color_hex: str
+    center_lat: Optional[float]
+    center_lng: Optional[float]
+    metadata_revision: str
 
 
 class ZoneTariffInput(BaseModel):

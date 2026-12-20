@@ -30,6 +30,7 @@ const payload = {
   center_lng: null,
 };
 const row = {
+  metadata_revision: "a".repeat(64),
   id,
   ...payload,
   bonus_multiplier: "1.250000000000000001",
@@ -139,7 +140,11 @@ it.each([
 it("accepts only the actual DELETE identity and fixed server acknowledgement", () =>
   expect(() =>
     readZoneDeletionAcknowledgement(
-      { id, message: "Zona eliminada exitosamente" },
+      {
+        id,
+        message: "Zona eliminada exitosamente",
+        metadata_revision: "a".repeat(64),
+      },
       id,
     ),
   ).not.toThrow());
@@ -148,9 +153,13 @@ it.each([
   null,
   {},
   [],
-  { id: other, message: "Zona eliminada exitosamente" },
+  {
+    id: other,
+    message: "Zona eliminada exitosamente",
+    metadata_revision: "a".repeat(64),
+  },
   { id, message: "ok" },
-  { message: "Zona eliminada exitosamente" },
+  { message: "Zona eliminada exitosamente", metadata_revision: "a".repeat(64) },
 ])("rejects a missing or contradictory deletion acknowledgement %#", (bad) =>
   expect(() => readZoneDeletionAcknowledgement(bad, id)).toThrow(),
 );

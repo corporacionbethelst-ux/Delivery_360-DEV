@@ -1,5 +1,6 @@
 import type { Zone, ZoneCreateInput } from "@/types/zone";
 import { prepareZoneCreate } from "@/lib/zone-create-outcome";
+import { isZoneMetadataRevision } from "@/lib/zone-metadata-revision";
 
 export type ZoneMetadata = Required<
   Pick<
@@ -29,6 +30,8 @@ export function prepareZoneMetadata(draft: ZoneCreateInput): ZoneMetadata {
     throw new Error("Revisa el estado activo de la zona.");
   if (draft.description != null && typeof draft.description !== "string")
     throw new Error("Revisa la descripción de la zona.");
+  if (draft.description && draft.description.trim().length > 1000)
+    throw new Error("La descripción admite hasta 1000 caracteres.");
   for (const [value, limit] of [
     [draft.center_lat, 90],
     [draft.center_lng, 180],
@@ -55,6 +58,11 @@ export function readZoneMetadata(value: unknown, id: string): Zone {
   )
     throw new Error("Ficha de zona no confirmada");
   const row = value as Record<string, unknown>;
+  if (
+    row.metadata_revision !== undefined &&
+    !isZoneMetadataRevision(row.metadata_revision)
+  )
+    throw new Error("Revisión de zona no confirmada");
   if (
     typeof row.id !== "string" ||
     row.id.toLowerCase() !== id.toLowerCase() ||
@@ -89,6 +97,8 @@ export function readZoneUpdateAcknowledgement(
   payload: ZoneMetadata,
 ): Zone {
   const row = readZoneMetadata(value, id);
+  if (!isZoneMetadataRevision(row.metadata_revision))
+    throw new Error("Revisión de zona no confirmada");
   for (const [key, expected] of Object.entries(payload))
     if ((row as unknown as Record<string, unknown>)[key] !== expected)
       throw new Error("Actualización de zona no confirmada");
@@ -97,6 +107,7 @@ export function readZoneUpdateAcknowledgement(
 export function readZoneDeletionAcknowledgement(
   value: unknown,
   id: string,
+  expectedRevision?: string,
 ): void {
   if (
     !uuid.test(id) ||
@@ -106,6 +117,12 @@ export function readZoneDeletionAcknowledgement(
   )
     throw new Error("Eliminación de zona no confirmada");
   const row = value as Record<string, unknown>;
+  if (
+    expectedRevision !== undefined &&
+    (!isZoneMetadataRevision(expectedRevision) ||
+      row.metadata_revision !== expectedRevision)
+  )
+    throw new Error("Revisión de eliminación no confirmada");
   if (
     typeof row.id !== "string" ||
     row.id.toLowerCase() !== id.toLowerCase() ||

@@ -1,3 +1,9 @@
+## Actualización 199: revisiones condicionales de metadatos
+
+El cliente actualizado usa PATCH/DELETE /zones/{id}/metadata con If-Match. Una revisión ausente no permite enviar; un servidor sin ese endpoint no provoca un fallback. ZONE_METADATA_CONFLICT exige GET explícito, revisión válida y una nueva acción con datos actuales. Un 409 desconocido conserva incertidumbre. El backend bloquea la zona y revalida al actor después de esperar. DELETE valida el estado antes de desasignar repartidores y confirma la revisión retirada. Precios y factores no invalidan esta revisión operativa.
+
+Es una revisión de contenido, no contador ni acuse de idempotencia persistente. Volver a los mismos valores produce la misma revisión. Las rutas antiguas conservan compatibilidad y no exigen precondición: actualizar todos los clientes es necesario. Los límites y descripción siguientes documentan la entrega 198 anterior; su pendiente de concurrencia condicional queda atendido para los consumidores del protocolo nuevo. Ver ENTREGA_199.md.
+
 # Operaciones de zonas: confirmación y lectura independiente
 
 Gerente o Superadmin puede guardar metadatos de `/manager/fleet/zones/{id}`

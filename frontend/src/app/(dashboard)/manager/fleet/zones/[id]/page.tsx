@@ -178,7 +178,11 @@ function ZoneEditor() {
   const handleSave = () => {
     const snapshot = snapshotRef.current;
     if (!canWrite || !snapshot || snapshot.id !== zoneId || busy) return;
-    const target = { id: zoneId, name: currentZone!.name };
+    const target = {
+      id: zoneId,
+      name: currentZone!.name,
+      metadata_revision: currentZone!.metadata_revision,
+    };
     try {
       mutation.save(target, prepareZoneMetadata(formData));
     } catch (error: unknown) {
@@ -559,7 +563,11 @@ function ZoneEditor() {
               variant="destructive"
               className="w-full mt-4"
               onClick={() =>
-                mutation.beginDelete({ id: zoneId, name: currentZone.name })
+                mutation.beginDelete({
+                  id: zoneId,
+                  name: currentZone.name,
+                  metadata_revision: currentZone.metadata_revision,
+                })
               }
             >
               <Trash2 className="w-4 h-4 mr-2" /> Eliminar Zona

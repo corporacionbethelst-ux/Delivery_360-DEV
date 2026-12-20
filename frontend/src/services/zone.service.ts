@@ -1,7 +1,8 @@
 import { apiDetail as formatApiDetail } from '@/lib/service-error';
 import { api } from '@/lib/api';
 import { AxiosError } from 'axios';
-import { Zone, ZoneCreateInput, ZoneFilters, ZoneUpdateInput } from '@/types/zone';
+import { zoneMetadataIfMatch } from '@/lib/zone-metadata-revision';
+import { Zone, ZoneCreateInput, ZoneFilters, ZoneUpdateInput, ZoneMetadataResponse } from '@/types/zone';
 
 export type { Zone, ZoneCreateInput, ZoneFilters, ZoneUpdateInput } from '@/types/zone';
 
@@ -23,7 +24,11 @@ const handleApiError = (error: unknown, context: string): never => {
 
   if (error instanceof AxiosError) {
     const message = formatApiDetail(error.response?.data) || error.message || 'Error desconocido';
-    throw new ZoneServiceError(message, error.response?.status, error.code);
+    const data = error.response?.data;
+    const conflict = error.response?.status === 409 && [data?.detail, data?.message].some(
+      value => value && typeof value === 'object' && value.code === 'ZONE_METADATA_CONFLICT'
+    );
+    throw new ZoneServiceError(message, error.response?.status, conflict ? 'ZONE_METADATA_CONFLICT' : error.code);
   }
 
   if (error instanceof Error) {
@@ -112,21 +117,31 @@ export const zoneService = {
     }
   },
 
-  update: async (id: string, data: ZoneUpdateInput): Promise<Zone> => {
+  update: async (id: string, data: ZoneUpdateInput, metadataRevision?: string): Promise<Zone | ZoneMetadataResponse> => {
     if (!id || !isValidUuid(id)) throw new ZoneServiceError('ID de zona inválido', 400);
     const payload = normalizeZonePayload(data);
     validateZonePayload(payload);
 
     try {
+      if (metadataRevision !== undefined) {
+        return await api.patch<ZoneMetadataResponse>(`/zones/${id}/metadata`, payload, {
+          headers: { 'If-Match': zoneMetadataIfMatch(metadataRevision) }
+        });
+      }
       return await api.patch<Zone>(`/zones/${id}`, payload);
     } catch (error) {
       throw handleApiError(error, `Error updating zone ${id}`);
     }
   },
 
-  delete: async (id: string): Promise<unknown> => {
+  delete: async (id: string, metadataRevision?: string): Promise<unknown> => {
     if (!id || !isValidUuid(id)) throw new ZoneServiceError('ID de zona inválido', 400);
     try {
+      if (metadataRevision !== undefined) {
+        return await api.delete<unknown>(`/zones/${id}/metadata`, {
+          headers: { 'If-Match': zoneMetadataIfMatch(metadataRevision) }
+        });
+      }
       return await api.delete<unknown>(`/zones/${id}`);
     } catch (error) {
       throw handleApiError(error, `Error deleting zone ${id}`);
