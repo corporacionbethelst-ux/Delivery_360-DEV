@@ -213,7 +213,7 @@ def main():
             elif path.endswith(("/auth/me", "/users/me")):
                 route.fulfill(
                     json={
-                        "id": "fleet-manager",
+                        "id": "11111111-1111-4111-8111-111111111111",
                         "email": "fleet@example.test",
                         "role": "GERENTE",
                         "is_active": True,
