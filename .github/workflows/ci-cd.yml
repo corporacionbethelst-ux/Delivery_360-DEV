@@ -102,7 +102,7 @@ jobs:
         if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' }}
         run: |
           cd backend
-          pytest tests/test_zone_metadata.py tests/test_zone_metadata_postgresql.py -q
+          pytest tests/test_zone_metadata.py tests/test_zone_metadata_postgresql.py tests/test_zone_deletion_receipts_postgresql.py -q
         env:
           DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
           TEST_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db

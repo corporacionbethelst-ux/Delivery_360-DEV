@@ -1,3 +1,7 @@
+## Entrega 201: comprobantes persistentes de eliminación de zonas
+
+API transaccional con clave por actor, repetición explícita segura, consulta privada de solo lectura, permisos finales y comprobantes inmutables. SDK tipado optativo y protección de la tabla en copias/snapshots. La interfaz aún no adopta el protocolo ni recupera solicitudes entre recargas. Conserva rutas anteriores y pruebas completas. Ver ENTREGA_201.md y AVANCE_201.md. La integración exige cerrar publicación200 y CI201. Global22/35(63%),13criterios pendientes.
+
 ## Entrega 200: permisos después de esperas y recuperación verificable
 
 Revalida al actor después de escrituras SQL de metadatos condicionales y revierte si sus permisos cambiaron durante la espera. Corrige el ensayo de resets móviles sin cambiar cuotas ni reintentar solicitudes; añade diagnósticos privados y preflight nativo de zonas. La integración exige cerrar CI/publicación199, cuya primera comprobación detectó un fallo conservado con sus artefactos. Ver ENTREGA_200.md y AVANCE_200.md. Continúan22/35 criterios cerrados(63%) y13pendientes.

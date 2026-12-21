@@ -13,6 +13,7 @@ from app.models.location import RiderLiveLocation, DeliveryRouteSnapshot
 from app.models.shift import Shift, ShiftStatus, CheckInOut
 from app.models.shift_creation import ShiftCreation
 from app.models.order_creation import OrderCreation
+from app.models.zone_deletion import ZoneDeletionReceipt
 from app.models.financial import (
     Financial,
     FinancialTransaction,
@@ -79,6 +80,7 @@ __all__ = [
     "Shift",
     "ShiftCreation",
     "OrderCreation",
+    "ZoneDeletionReceipt",
     "ShiftStatus",
     "CheckInOut",
     "Financial",

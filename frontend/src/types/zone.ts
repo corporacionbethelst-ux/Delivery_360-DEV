@@ -46,3 +46,13 @@ export interface ZoneFilters {
   limit?: number | null;
   page?: number | null;
 }
+
+export interface ZoneDeletionReceipt {
+  version: 1;
+  request_key: string;
+  actor_id: string;
+  zone_id: string;
+  metadata_revision: string;
+  created_at: string;
+  result: { id: string; message: "Zona eliminada exitosamente"; metadata_revision: string };
+}

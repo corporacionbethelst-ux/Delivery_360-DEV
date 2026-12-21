@@ -1,3 +1,5 @@
+import { readZoneDeletionReceipt } from '@/lib/zone-deletion-receipt';
+import type { ZoneDeletionReceipt } from '@/types/zone';
 import { apiDetail as formatApiDetail } from '@/lib/service-error';
 import { api } from '@/lib/api';
 import { AxiosError } from 'axios';
@@ -132,6 +134,23 @@ export const zoneService = {
     } catch (error) {
       throw handleApiError(error, `Error updating zone ${id}`);
     }
+  },
+
+  deleteWithReceipt: async (id: string, revision: string, requestKey: string, actorId: string): Promise<ZoneDeletionReceipt> => {
+    if (!isValidUuid(id) || !isValidUuid(requestKey) || !isValidUuid(actorId)) throw new ZoneServiceError('Identidad de solicitud inválida', 400);
+    const headers = { 'If-Match': zoneMetadataIfMatch(revision) };
+    try {
+      const value = await api.post<unknown>(`/zones/${id}/deletion-requests/${requestKey}`, undefined, { headers });
+      return readZoneDeletionReceipt(value, { requestKey, actorId, zoneId: id, metadataRevision: revision });
+    } catch (error) { throw handleApiError(error, 'Error confirming zone deletion receipt'); }
+  },
+
+  getDeletionReceipt: async (requestKey: string, actorId: string): Promise<ZoneDeletionReceipt> => {
+    if (!isValidUuid(requestKey) || !isValidUuid(actorId)) throw new ZoneServiceError('Identidad de solicitud inválida', 400);
+    try {
+      const value = await api.get<unknown>(`/zones/deletion-requests/${requestKey}`);
+      return readZoneDeletionReceipt(value, { requestKey, actorId });
+    } catch (error) { throw handleApiError(error, 'Error reading zone deletion receipt'); }
   },
 
   delete: async (id: string, metadataRevision?: string): Promise<unknown> => {

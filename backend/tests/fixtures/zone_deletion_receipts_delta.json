@@ -1,0 +1,293 @@
+{
+  "paths": {
+    "/api/v1/zones/{zone_id}/deletion-requests/{request_key}": {
+      "post": {
+        "tags": [
+          "Zones",
+          "Zones"
+        ],
+        "summary": "Delete Zone With Receipt",
+        "operationId": "delete_zone_with_receipt_api_v1_zones__zone_id__deletion_requests__request_key__post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "zone_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Zone Id"
+            }
+          },
+          {
+            "name": "request_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Key"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "If-Match"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneDeletionReceiptResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/zones/deletion-requests/{request_key}": {
+      "get": {
+        "tags": [
+          "Zones",
+          "Zones"
+        ],
+        "summary": "Get Zone Deletion Receipt",
+        "operationId": "get_zone_deletion_receipt_api_v1_zones_deletion_requests__request_key__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "request_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneDeletionReceiptResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "ZoneDeletionReceiptResponse": {
+      "properties": {
+        "version": {
+          "type": "integer",
+          "enum": [
+            1
+          ],
+          "const": 1,
+          "title": "Version"
+        },
+        "request_key": {
+          "type": "string",
+          "title": "Request Key"
+        },
+        "actor_id": {
+          "type": "string",
+          "title": "Actor Id"
+        },
+        "zone_id": {
+          "type": "string",
+          "title": "Zone Id"
+        },
+        "metadata_revision": {
+          "type": "string",
+          "title": "Metadata Revision"
+        },
+        "created_at": {
+          "type": "string",
+          "title": "Created At"
+        },
+        "result": {
+          "$ref": "#/components/schemas/ZoneDeletionResult"
+        }
+      },
+      "type": "object",
+      "required": [
+        "version",
+        "request_key",
+        "actor_id",
+        "zone_id",
+        "metadata_revision",
+        "created_at",
+        "result"
+      ],
+      "title": "ZoneDeletionReceiptResponse"
+    },
+    "ZoneDeletionResult": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "title": "Id"
+        },
+        "message": {
+          "type": "string",
+          "enum": [
+            "Zona eliminada exitosamente"
+          ],
+          "const": "Zona eliminada exitosamente",
+          "title": "Message"
+        },
+        "metadata_revision": {
+          "type": "string",
+          "title": "Metadata Revision"
+        }
+      },
+      "type": "object",
+      "required": [
+        "id",
+        "message",
+        "metadata_revision"
+      ],
+      "title": "ZoneDeletionResult"
+    }
+  },
+  "routes": [
+    {
+      "path": "/api/v1/zones/{zone_id}/deletion-requests/{request_key}",
+      "name": "delete_zone_with_receipt",
+      "route_class": "APIRoute",
+      "methods": [
+        "POST"
+      ],
+      "dependency_contract": "80dffd27ff7d4abef1f03337ca98b219c52948472ba3d6c6763a960b74f4bd2c",
+      "status_code": null,
+      "tags": [
+        "Zones",
+        "Zones"
+      ],
+      "include_in_schema": true
+    },
+    {
+      "path": "/api/v1/zones/deletion-requests/{request_key}",
+      "name": "get_zone_deletion_receipt",
+      "route_class": "APIRoute",
+      "methods": [
+        "GET"
+      ],
+      "dependency_contract": "6a6258cdd54f1a710c2bfacf929f9c9464f516acdb4c3f1bf5ebe8fe941301e2",
+      "status_code": null,
+      "tags": [
+        "Zones",
+        "Zones"
+      ],
+      "include_in_schema": true
+    }
+  ],
+  "dependencies": {
+    "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66": {
+      "call": "app.api.v1.auth.get_current_user",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e",
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9"
+      ]
+    },
+    "6a6258cdd54f1a710c2bfacf929f9c9464f516acdb4c3f1bf5ebe8fe941301e2": {
+      "call": "app.api.v1.zones.get_zone_deletion_receipt",
+      "name": null,
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81"
+      ]
+    },
+    "80dffd27ff7d4abef1f03337ca98b219c52948472ba3d6c6763a960b74f4bd2c": {
+      "call": "app.api.v1.zones.delete_zone_with_receipt",
+      "name": null,
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81"
+      ]
+    },
+    "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e": {
+      "call": "fastapi.security.oauth2.OAuth2PasswordBearer",
+      "name": "token",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    },
+    "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9": {
+      "call": "app.core.database.get_db",
+      "name": "db",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    },
+    "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81": {
+      "call": "app.api.v1.auth.require_role.<locals>.checker",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "roles": [
+        "SUPERADMIN",
+        "GERENTE"
+      ],
+      "dependencies": [
+        "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66"
+      ]
+    }
+  }
+}

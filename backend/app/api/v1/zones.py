@@ -18,6 +18,8 @@ from fastapi import (
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.schemas.zone_deletion import ZoneDeletionReceiptResponse
+from app.services import zone_deletion
 from app.api.v1.auth import get_current_user, require_role
 from app.core.database import get_db
 from app.core.zone_metadata import (
@@ -451,6 +453,7 @@ async def _delete_zone_record(
     db: AsyncSession,
     zone: Zone,
     before_commit: Optional[Callable[[], Awaitable[None]]] = None,
+    commit: bool = True,
 ) -> dict:
 
     await db.execute(
@@ -468,7 +471,8 @@ async def _delete_zone_record(
     if before_commit is not None:
         await db.flush()
         await before_commit()
-    await db.commit()
+    if commit:
+        await db.commit()
     return {"message": "Zona eliminada exitosamente", "id": str(zone.id)}
 
 
@@ -568,3 +572,64 @@ async def delete_zone_metadata(
 
     result = await _delete_zone_record(db, zone, before_commit=recheck)
     return {**result, "metadata_revision": revision}
+
+
+# Separate paths fail closed against servers that do not implement receipts.
+
+
+@router.post(
+    "/{zone_id}/deletion-requests/{request_key}",
+    response_model=ZoneDeletionReceiptResponse,
+)
+async def delete_zone_with_receipt(
+    zone_id: str,
+    request_key: uuid.UUID,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+    if_match: Annotated[Optional[str], Header(alias="If-Match")] = None,
+):
+    response.headers.update(zone_deletion.PRIVATE)
+    if request.query_params or await request.body():
+        raise HTTPException(
+            422,
+            "La solicitud no admite cuerpo ni parámetros adicionales",
+            headers=zone_deletion.PRIVATE,
+        )
+    expected = metadata_precondition(if_match)
+    target = _parse_uuid(zone_id, "zone_id")
+    actor_id, version = current_user.id, current_user.token_version
+
+    async def remove():
+        zone = await _metadata_writer(db, str(target), current_user)
+        ensure_zone_metadata_revision(zone, expected)
+        return await _delete_zone_record(db, zone, commit=False)
+
+    value = await zone_deletion.delete_receipted(
+        db, actor_id, version, request_key, target, expected, remove
+    )
+    await db.commit()
+    return value
+
+
+@router.get(
+    "/deletion-requests/{request_key}", response_model=ZoneDeletionReceiptResponse
+)
+async def get_zone_deletion_receipt(
+    request_key: uuid.UUID,
+    request: Request,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+):
+    response.headers.update(zone_deletion.PRIVATE)
+    if request.query_params:
+        raise HTTPException(
+            422,
+            "La consulta no admite parámetros adicionales",
+            headers=zone_deletion.PRIVATE,
+        )
+    return await zone_deletion.read_receipt(
+        db, current_user.id, current_user.token_version, request_key
+    )
