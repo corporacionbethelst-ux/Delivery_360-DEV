@@ -1,3 +1,12 @@
+## Entrega 206: reenvío explícito con identidad original
+
+Consulta, revisión y confirmación separadas para recuperar una eliminación
+incierta usando la misma cuenta, zona, revisión y clave. Aprovecha el protocolo
+idempotente existente; diario verificado, sin sobrescrituras ni reenvíos automáticos.
+La confirmación puede ejecutar la eliminación por primera vez si aún no ocurrió.
+Ver ENTREGA_206.md y PRUEBAS_206.md. Continúan respaldo automático, coordinación
+entre clientes y los 13 criterios productivos. Avance 22/35 (63%).
+
 ## Entrega 205: copia local transaccional y retirada verificada
 
 Copia explícita por cuenta en IndexedDB, recuperación tras cerrar la pestaña sin
