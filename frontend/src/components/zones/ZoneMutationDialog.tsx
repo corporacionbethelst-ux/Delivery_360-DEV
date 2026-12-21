@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { ZoneRecoveryVault } from "@/components/zones/ZoneRecoveryVault";
 import { useRouter } from "next/navigation";
 import { Loader2, ShieldAlert, CheckCircle, Trash2 } from "lucide-react";
 import { useAuthStore } from "@/stores/authStore";
@@ -669,6 +670,10 @@ export function ZoneMutationDialog({
           data-zone-mutation-actions
           className="shrink-0 flex-col gap-2 sm:flex-col sm:space-x-0"
         >
+          {op.kind === "delete" && op.phase === "uncertain" && op.actorId && op.requestKey && op.target.metadata_revision && (
+            <ZoneRecoveryVault disabled={pending} pending={{ version: 1, actorId: op.actorId,
+              requestKey: op.requestKey, zoneId: op.target.id, metadataRevision: op.target.metadata_revision }} />
+          )}
           {op.kind === "delete" && ["ready", "rejected"].includes(op.phase) && (
             <Button
               className="w-full"
