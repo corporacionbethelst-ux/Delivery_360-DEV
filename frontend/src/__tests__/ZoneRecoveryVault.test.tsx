@@ -15,7 +15,7 @@ const receipt=()=>({version:1,actor_id:actor,request_key:record.requestKey,zone_
 const save=saveZoneRecoveryCopy as jest.Mock, load=loadZoneRecoveryCopy as jest.Mock, remove=removeVerifiedZoneRecoveryCopy as jest.Mock, get=zoneService.getDeletionReceipt as jest.Mock;
 beforeEach(()=>{jest.clearAllMocks();sessionStorage.clear();clearStoredTokens();storeTokens({access_token:'synthetic205',refresh_token:'refresh205'});mockActor=actor;mockRole='GERENTE';mockAuthenticated=true;save.mockResolvedValue(undefined);load.mockResolvedValue(record);remove.mockResolvedValue(true);get.mockResolvedValue(receipt());});
 afterEach(()=>clearStoredTokens());
-const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name,exact:true}));
+const click=(name:string)=>fireEvent.click(screen.getByRole('button',{name}));
 function open(){click('Recuperar copia de este navegador');}
 async function read(){click('Leer copia local');await screen.findByText(/Copia leída/);}
 it.each(['GERENTE','SUPERADMIN'])('requires explicit reads and recovery for %s',async role=>{mockRole=role;render(<ZoneRecoveryVault/>);expect(load).not.toHaveBeenCalled();open();expect(load).not.toHaveBeenCalled();await read();expect(get).not.toHaveBeenCalled();expect(readPendingZoneDeletion(actor)).toBeNull();click('Recuperar en esta pestaña');await waitFor(()=>expect(readPendingZoneDeletion(actor)).toEqual(record));expect(get).not.toHaveBeenCalled();expect(remove).not.toHaveBeenCalled();});
