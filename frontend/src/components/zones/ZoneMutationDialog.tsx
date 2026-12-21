@@ -13,6 +13,8 @@ import {
 import { isZoneMetadataRevision } from "@/lib/zone-metadata-revision";
 import { readZoneDeletionReceipt } from "@/lib/zone-deletion-receipt";
 import { createZoneDeletionKey } from "@/lib/zone-deletion-request";
+import { readPendingZoneDeletion, rememberZoneDeletion, forgetZoneDeletion,
+  type PendingZoneDeletion } from "@/lib/zone-deletion-journal";
 import type { ZoneDeletionReceipt, Zone } from "@/types/zone";
 import { toast } from "@/lib/feedback";
 import {
@@ -27,6 +29,7 @@ import { Button } from "@/components/ui/button";
 
 type Target = Pick<Zone, "id" | "name" | "metadata_revision">;
 type Phase =
+  | "storage-blocked"
   | "ready"
   | "sending"
   | "rejected"
@@ -80,16 +83,44 @@ export function useZoneMutation({
     current.current = null;
     setOperation(null);
     setOpen(false);
+    if (permitted) restorePending();
+    // Only account/role transitions restore; never fetch or replay automatically.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actorKey]);
   const replace = (next: ZoneMutation | null) => {
     operationOwner.current = actorIdentity.current;
     current.current = next;
     setOperation(next);
   };
-  const available = () =>
-    permitted &&
-    !readLock.current &&
-    (!current.current || current.current.phase === "rejected");
+  const restorePending = () => {
+    try {
+      const pending = readPendingZoneDeletion(user!.id);
+      if (!pending) return false;
+      replace({ kind: "delete", phase: "uncertain",
+        actorId: pending.actorId, requestKey: pending.requestKey,
+        target: { id: pending.zoneId, name: "Zona con eliminación pendiente",
+          metadata_revision: pending.metadataRevision },
+        message: "Se recuperó una solicitud pendiente de esta pestaña. Consulta su comprobante; no se repetirá la eliminación." });
+    } catch {
+      replace({ kind: "delete", phase: "storage-blocked",
+        target: { id: "", name: "Revisar registro pendiente" },
+        message: "No se pudo leer el registro de esta pestaña. Las escrituras de zonas permanecen bloqueadas. Conserva las claves disponibles y revisa el almacenamiento antes de continuar." });
+    }
+    setOpen(true);
+    return true;
+  };
+  const available = () => {
+    if (!permitted || readLock.current ||
+      (current.current && current.current.phase !== "rejected")) return false;
+    return !restorePending();
+  };
+  const journal = (op: ZoneMutation): PendingZoneDeletion => ({
+    version: 1, actorId: op.actorId!, requestKey: op.requestKey!,
+    zoneId: op.target.id, metadataRevision: op.target.metadata_revision!,
+  });
+  const clearJournal = (op: ZoneMutation) => {
+    if (op.kind === "delete") forgetZoneDeletion(journal(op));
+  };
   const retire = (op: ZoneMutation) => {
     callbacks.current.onRetire?.();
     replace({
@@ -118,6 +149,17 @@ export function useZoneMutation({
     }
     if (op.kind === "delete" && (!op.requestKey || op.actorId !== user?.id))
       return;
+    if (op.kind === "delete") {
+      try { rememberZoneDeletion(journal(op)); }
+      catch {
+        if (!restorePending()) {
+          replace({ ...op, phase: "storage-blocked", message:
+            "No se pudo conservar la solicitud en esta pestaña. No se envió la eliminación. Revisa el almacenamiento antes de continuar." });
+          setOpen(true);
+        }
+        return;
+      }
+    }
     const actor = actorIdentity.current;
     let receipt: ZoneDeletionReceipt | undefined;
     replace({ ...op, phase: "sending", message: undefined, notice: undefined });
@@ -150,6 +192,7 @@ export function useZoneMutation({
           metadataRevision: op.target.metadata_revision,
         });
       }
+      clearJournal(op);
       replace({
         ...op,
         phase: "confirmed",
@@ -175,6 +218,9 @@ export function useZoneMutation({
         failure && typeof failure === "object" && "status" in failure
           ? failure.status
           : undefined;
+      if (status === 400 || status === 422 || status === 428 ||
+        (status === 409 && failure && typeof failure === "object" &&
+          "code" in failure && failure.code === "ZONE_METADATA_CONFLICT")) clearJournal(op);
       if (status === 401 || status === 403) retire(op);
       else if (
         status === 409 &&
@@ -397,6 +443,7 @@ export function useZoneMutation({
         zoneId: op.target.id,
         metadataRevision: op.target.metadata_revision,
       });
+      clearJournal(op);
       replace({
         ...op,
         receipt,
@@ -491,7 +538,9 @@ export function ZoneMutationDialog({
                 ? "Procesando zona"
                 : op.phase === "confirmed"
                   ? "Resultado confirmado"
-                  : op.phase === "denied"
+                  : op.phase === "storage-blocked"
+                    ? "Revisar almacenamiento"
+                    : op.phase === "denied"
                     ? "Revisar acceso"
                     : op.phase === "conflict"
                       ? "La zona cambió"
@@ -510,9 +559,11 @@ export function ZoneMutationDialog({
           <p className="break-words font-semibold text-slate-950">
             <strong>{op.target.name}</strong>
           </p>
-          <p className="break-all font-mono text-xs text-slate-600">
-            ID zona: {op.target.id}
-          </p>
+          {op.target.id && (
+            <p className="break-all font-mono text-xs text-slate-600">
+              ID zona: {op.target.id}
+            </p>
+          )}
           {op.kind === "delete" && op.requestKey && (
             <div className="space-y-2 rounded-xl border border-violet-200 bg-gradient-to-br from-violet-50 to-cyan-50 p-3">
               <label
@@ -531,8 +582,9 @@ export function ZoneMutationDialog({
                 spellCheck={false}
               />
               <p className="text-xs leading-relaxed text-slate-700">
-                Conserva esta clave para consultar el resultado si sales o
-                recargas. La consulta del comprobante no repite la eliminación.
+                Esta pestaña conserva la clave antes del envío para recuperarla
+                al recargar. Guarda también una copia si vas a cerrar la pestaña.
+                Consultar el comprobante no repite la eliminación.
               </p>
               {op.receipt && (
                 <p role="status" className="text-sm text-emerald-900">
@@ -585,9 +637,9 @@ export function ZoneMutationDialog({
             <p className="rounded-xl bg-gradient-to-br from-violet-50 to-cyan-50 p-3 text-sm leading-relaxed text-blue-950">
               Consultar la ficha solo lee el estado actual. No confirma ni
               revierte el envío anterior y mantiene bloqueadas nuevas escrituras
-              desde esta pantalla, incluso al cerrar y reabrir el diálogo. Salir
-              o recargar descarta esta barrera local. Una consulta posterior no
-              garantiza que un envío anterior haya terminado.
+              desde esta pantalla, incluso al cerrar y reabrir el diálogo.
+              {op.kind === "delete" ? " La solicitud se conserva al recargar esta pestaña; otras pestañas y el cierre de la sesión del navegador requieren conservar la clave por separado." : " Recargar descarta la barrera local de edición."}
+              Una consulta posterior no garantiza que un envío anterior haya terminado.
             </p>
           )}
         </div>

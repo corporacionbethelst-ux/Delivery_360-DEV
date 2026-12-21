@@ -129,6 +129,7 @@ function start(kind: "update" | "delete") {
     fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar zona" }));
 }
 beforeEach(() => {
+  sessionStorage.clear();
   jest.clearAllMocks();
   Object.defineProperty(globalThis.crypto, "randomUUID", {
     configurable: true,
@@ -765,4 +766,78 @@ it("preserves the same request identity across an explicit retry of a known reje
     [id, target.metadata_revision, requestKey, mockUser],
     [id, target.metadata_revision, requestKey, mockUser],
   ]);
+});
+
+const journalKey = 'delivery360:pending-zone-deletion:v1:11111111-1111-4111-8111-111111111111';
+const savedDeletion = {version: 1, actorId: '11111111-1111-4111-8111-111111111111',
+  zoneId: id, metadataRevision: target.metadata_revision, requestKey};
+it('persists identity before POST and clears only after its valid receipt', async () => {
+  service.deleteWithReceipt.mockImplementationOnce(async () => {
+    expect(JSON.parse(sessionStorage.getItem(journalKey)!)).toEqual(savedDeletion);
+    return deletion();
+  });
+  render(<Shell />); start('delete'); await screen.findByText('Zona eliminada correctamente.');
+  expect(sessionStorage.getItem(journalKey)).toBeNull();
+});
+it('recovers a lost response after remount without a second POST or automatic GET', async () => {
+  service.deleteWithReceipt.mockRejectedValueOnce(new Error('lost'));
+  const first = render(<Shell />); start('delete'); await screen.findByText(/No se pudo confirmar el resultado/);
+  first.unmount(); render(<Shell />);
+  expect(screen.getByText(/Se recuperó una solicitud pendiente/)).toBeInTheDocument();
+  expect(screen.getByLabelText('Clave del comprobante')).toHaveValue(requestKey);
+  expect(screen.getByRole('button', {name: 'Eliminar prueba', hidden: true})).toBeDisabled();
+  expect(service.getDeletionReceipt).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name: 'Consultar comprobante'}));
+  await screen.findByText(/El comprobante confirma/);
+  expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1); expect(sessionStorage.getItem(journalKey)).toBeNull();
+});
+it.each([404, 500])('retains a recovered barrier on receipt HTTP %s', async status => {
+  sessionStorage.setItem(journalKey, JSON.stringify(savedDeletion));
+  service.getDeletionReceipt.mockRejectedValueOnce({status}); render(<Shell />);
+  fireEvent.click(screen.getByRole('button', {name: 'Consultar comprobante'}));
+  await waitFor(() => expect(service.getDeletionReceipt).toHaveBeenCalledTimes(1));
+  expect(sessionStorage.getItem(journalKey)).not.toBeNull(); expect(service.deleteWithReceipt).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', {name: 'Guardar prueba', hidden: true})).toBeDisabled();
+});
+it('does not clear a recovered key for a contradictory receipt', async () => {
+  sessionStorage.setItem(journalKey, JSON.stringify(savedDeletion));
+  service.getDeletionReceipt.mockResolvedValueOnce({...deletion(), zone_id: other}); render(<Shell />);
+  fireEvent.click(screen.getByRole('button', {name: 'Consultar comprobante'}));
+  await screen.findByText(/No se pudo confirmar el comprobante/);
+  expect(sessionStorage.getItem(journalKey)).not.toBeNull(); expect(screen.getByTestId('phase')).toHaveTextContent('uncertain');
+});
+it('hides pending identity from another account and restores it for its owner', () => {
+  sessionStorage.setItem(journalKey, JSON.stringify(savedDeletion));
+  const view = render(<Shell />); mockUser = other; view.rerender(<Shell />);
+  expect(screen.queryByLabelText('Clave del comprobante')).not.toBeInTheDocument();
+  mockUser = savedDeletion.actorId; view.rerender(<Shell />);
+  expect(screen.getByLabelText('Clave del comprobante')).toHaveValue(requestKey);
+  expect(service.getDeletionReceipt).not.toHaveBeenCalled();
+});
+it('retains a denied pending request for its owner after a new mount', async () => {
+  sessionStorage.setItem(journalKey, JSON.stringify(savedDeletion));
+  service.getDeletionReceipt.mockRejectedValueOnce({status: 403}); const first = render(<Shell />);
+  fireEvent.click(screen.getByRole('button', {name: 'Consultar comprobante'}));
+  await screen.findByText(/El acceso no permite continuar/); first.unmount(); render(<Shell />);
+  expect(screen.getByTestId('phase')).toHaveTextContent('uncertain'); expect(service.deleteWithReceipt).not.toHaveBeenCalled();
+});
+it.each(['broken', 'quota', 'silent'])('sends no POST when storage is %s', mode => {
+  render(<Shell />); fireEvent.click(screen.getByRole('button', {name: 'Eliminar prueba', hidden: true}));
+  if (mode === 'broken') sessionStorage.setItem(journalKey, 'bad');
+  else jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {if (mode === 'quota') throw Error('private detail');});
+  fireEvent.click(screen.getByRole('button', {name: 'Sí, eliminar zona'}));
+  expect(service.deleteWithReceipt).not.toHaveBeenCalled(); expect(screen.getByTestId('phase')).toHaveTextContent('storage-blocked');
+  expect(screen.queryByText('private detail')).not.toBeInTheDocument(); jest.restoreAllMocks();
+});
+it('restores an in-flight reservation and ignores the old mounted response', async () => {
+  const pending = deferred<ReturnType<typeof deletion>>(); service.deleteWithReceipt.mockReturnValueOnce(pending.promise);
+  const first = render(<Shell />); start('delete'); first.unmount(); render(<Shell />);
+  await act(async () => pending.resolve(deletion()));
+  expect(screen.getByTestId('phase')).toHaveTextContent('uncertain'); expect(sessionStorage.getItem(journalKey)).not.toBeNull();
+  expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
+});
+it('does not retain a definitively rejected deletion after remount', async () => {
+  service.deleteWithReceipt.mockRejectedValueOnce({status: 422}); const first = render(<Shell />); start('delete');
+  await screen.findByText(/La eliminación fue rechazada/); expect(sessionStorage.getItem(journalKey)).toBeNull();
+  first.unmount(); render(<Shell />); expect(screen.getByTestId('phase')).toHaveTextContent('idle');
 });
