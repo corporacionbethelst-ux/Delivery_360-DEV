@@ -189,6 +189,10 @@ def main():
         screens.append(file)
         d.get_by_role("button", name="Actualizar catálogo", exact=True).click()
         expect(page.get_by_role("dialog")).to_have_count(0)
+        c.close()
+        c, page, headers, reopened_owner = login("SUPERADMIN")
+        assert reopened_owner == owner
+        page.goto(base + "/manager/fleet/zones", wait_until="domcontentloaded")
         page.get_by_role(
             "button", name="Consultar comprobante de eliminación", exact=True
         ).click()
@@ -202,7 +206,7 @@ def main():
         ).to_contain_text(target)
         assert len(writes) == 1
         passed(
-            "standalone read-only lookup recovers the real actor-owned receipt and does not resend deletion"
+            "standalone lookup after a new login recovers the actor-owned receipt without resending deletion"
         )
         file = "receipt-lookup-390.png"
         page.screenshot(path=str(a.artifacts_dir / file), animations="disabled")
@@ -257,6 +261,10 @@ def main():
                 receipt_actor_id=owner,
                 retained_zone_deletion_receipt=True,
                 original_protected_data_unchanged=True,
+                original_snapshot_before=before,
+                original_snapshot_after={t: after[t] for t in sorted(tables)},
+                original_receipt_digest_before=receipt_before,
+                original_receipt_digest_after_excluding_fixture=receipt_excluding_fixture,
                 receipt_fixture_only_added=True,
                 protected_table_count=len(tables),
                 deleted_fixture_zone_absent=True,
