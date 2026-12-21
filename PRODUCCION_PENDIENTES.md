@@ -1,3 +1,13 @@
+## Entrega 207: copias operativas y evidencia con API real
+
+Descarga explícita del comprobante completo validado, con identidad y sesión
+vigentes, en ambas vistas. Formato diferente de la solicitud pendiente; sin
+firma digital, credenciales, importación o HTTP adicional. Nuevo ensayo real de
+replay de un comprobante ya confirmado, descargas móviles y tablas protegidas
+sin cambios; CI amplía de 29 a 30 escenarios conservando los anteriores.
+Ver ENTREGA_207.md y PRUEBAS_207.md. La aceptación, infraestructura y proveedores
+siguen pendientes: 22/35 criterios (63%).
+
 ## Entrega 206: reenvío explícito con identidad original
 
 Consulta, revisión y confirmación separadas para recuperar una eliminación
