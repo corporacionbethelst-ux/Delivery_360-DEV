@@ -48,6 +48,8 @@ export interface ZoneMutation {
   requestKey?: string;
   actorId?: string;
   receipt?: ZoneDeletionReceipt;
+  retryAvailable?: boolean;
+  retryRequested?: boolean;
   message?: string;
   notice?: string;
 }
@@ -137,6 +139,8 @@ export function useZoneMutation({
       ...op,
       payload: undefined,
       phase: "denied",
+      retryAvailable: false,
+      retryRequested: false,
       requestKey: undefined,
       actorId: undefined,
       receipt: undefined,
@@ -334,6 +338,7 @@ export function useZoneMutation({
   const changeOpen = (value: boolean) => {
     if (current.current?.phase === "sending" || readLock.current) return;
     if (!value && current.current?.phase === "ready") replace(null);
+    else if (!value && current.current?.retryRequested) replace({ ...current.current, retryRequested: false });
     setOpen(value);
   };
   const read = async () => {
@@ -342,6 +347,7 @@ export function useZoneMutation({
       !permitted ||
       !op ||
       readLock.current ||
+      op.retryRequested ||
       !["uncertain", "confirmed", "conflict", "incompatible"].includes(op.phase)
     )
       return;
@@ -430,6 +436,7 @@ export function useZoneMutation({
       !op ||
       op.kind !== "delete" ||
       op.phase !== "uncertain" ||
+      op.retryRequested ||
       !op.requestKey ||
       op.actorId !== user?.id ||
       readLock.current
@@ -438,6 +445,7 @@ export function useZoneMutation({
     const actor = actorIdentity.current;
     readLock.current = true;
     setReading(true);
+    replace({ ...op, retryAvailable: false, retryRequested: false });
     let task: ReturnType<typeof capturePrivateTask> | undefined;
     try {
       task = capturePrivateTask();
@@ -458,6 +466,8 @@ export function useZoneMutation({
         ...op,
         receipt,
         phase: "confirmed",
+        retryAvailable: false,
+        retryRequested: false,
         message: "El comprobante confirma la eliminación de esta zona.",
         notice: undefined,
       });
@@ -476,6 +486,8 @@ export function useZoneMutation({
       else
         replace({
           ...op,
+          retryAvailable: status === 404,
+          retryRequested: false,
           notice:
             status === 404
               ? "No hay un comprobante disponible en esta consulta. La solicitud podría seguir en curso; se conserva el bloqueo y no se reenvía."
@@ -486,9 +498,60 @@ export function useZoneMutation({
       if (alive.current) setReading(false);
     }
   };
-  const exportRecovery = () => {
+  const samePending = (op: ZoneMutation) => {
+    const saved = readPendingZoneDeletion(user!.id);
+    return !!saved && saved.actorId === user!.id && saved.actorId === op.actorId &&
+      saved.zoneId === op.target.id && saved.requestKey === op.requestKey &&
+      saved.metadataRevision === op.target.metadata_revision;
+  };
+  const retryUnavailable = (op: ZoneMutation) => replace({ ...op,
+    retryAvailable: false, retryRequested: false,
+    notice: "El registro pendiente no permite preparar este reenvío. Conserva la clave; no se envió otra solicitud ni se reemplazó el registro." });
+  const prepareRetry = () => {
     const op = current.current;
     if (!permitted || !op || op.kind !== "delete" || op.phase !== "uncertain" ||
+      !op.retryAvailable || op.retryRequested || readLock.current || op.actorId !== user?.id) return;
+    try {
+      capturePrivateTask().assertCurrent();
+      if (!samePending(op)) { retryUnavailable(op); return; }
+      replace({ ...op, retryRequested: true, notice: undefined }); setOpen(true);
+    } catch { retryUnavailable(op); }
+  };
+  const confirmRetry = async () => {
+    const op = current.current;
+    if (!permitted || !op || op.kind !== "delete" || op.phase !== "uncertain" ||
+      !op.retryAvailable || !op.retryRequested || !op.requestKey ||
+      op.actorId !== user?.id || readLock.current) return;
+    const actor = actorIdentity.current;
+    let task: ReturnType<typeof capturePrivateTask>;
+    try {
+      task = capturePrivateTask();
+      if (!samePending(op)) { retryUnavailable(op); return; }
+    } catch { retryUnavailable(op); return; }
+    // Reserve synchronously. The existing key, actor, zone and revision never change.
+    replace({ ...op, phase: "sending", retryAvailable: false, retryRequested: false, message: undefined, notice: undefined });
+    try {
+      const value = await zoneService.deleteWithReceipt(op.target.id,
+        op.target.metadata_revision!, op.requestKey, op.actorId!);
+      task.assertCurrent();
+      if (!alive.current || actorIdentity.current !== actor) return;
+      const receipt = readZoneDeletionReceipt(value, { requestKey: op.requestKey,
+        actorId: op.actorId!, zoneId: op.target.id, metadataRevision: op.target.metadata_revision });
+      clearJournal(op);
+      replace({ ...op, phase: "confirmed", retryAvailable: false, retryRequested: false,
+        receipt, message: "El comprobante confirma la eliminación de esta zona.", notice: undefined });
+      toast.success("Eliminación confirmada por su comprobante.");
+    } catch (failure: unknown) {
+      if (!alive.current || actorIdentity.current !== actor || !task.isCurrent()) return;
+      const status = failure && typeof failure === "object" && "status" in failure ? failure.status : undefined;
+      if (status === 401 || status === 403) retire(op);
+      else replace({ ...op, phase: "uncertain", retryAvailable: false, retryRequested: false,
+        notice: "No se pudo confirmar el reenvío. Conserva la clave y consulta el comprobante antes de decidir otra acción; el registro pendiente se mantiene." });
+    }
+  };
+  const exportRecovery = () => {
+    const op = current.current;
+    if (!permitted || !op || op.kind !== "delete" || op.phase !== "uncertain" || op.retryRequested ||
       !op.requestKey || op.actorId !== user?.id || readLock.current) return;
     try {
       capturePrivateTask().assertCurrent();
@@ -499,6 +562,8 @@ export function useZoneMutation({
     }
   };
   return {
+    prepareRetry,
+    confirmRetry,
     exportRecovery,
     operation: operationOwner.current === actorKey ? operation : null,
     open: operationOwner.current === actorKey && open,
@@ -555,7 +620,7 @@ export function ZoneMutationDialog({
             )}
           </div>
           <DialogTitle>
-            {op.phase === "ready"
+            {op.retryRequested ? "Confirmar reenvío de solicitud" : op.phase === "ready"
               ? "Eliminar Zona"
               : op.phase === "sending"
                 ? "Procesando zona"
@@ -616,6 +681,12 @@ export function ZoneMutationDialog({
               )}
             </div>
           )}
+          {op.retryRequested && <p className="rounded-xl border border-violet-200 bg-gradient-to-br from-violet-50 to-cyan-50 p-3 text-sm text-violet-950">
+            Se reenviará la solicitud con su misma cuenta, clave y revisión originales.
+            Si aún no se ejecutó, puede eliminar la zona y liberar a sus repartidores ahora.
+            Si ya se confirmó, el servidor devolverá el mismo comprobante.
+            Revisa el ID de la zona y la clave antes de confirmar.
+          </p>}
           {op.phase === "ready" && (
             <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
               Esta acción no se puede deshacer. El backend liberará a los
@@ -670,7 +741,7 @@ export function ZoneMutationDialog({
           data-zone-mutation-actions
           className="shrink-0 flex-col gap-2 sm:flex-col sm:space-x-0"
         >
-          {op.kind === "delete" && op.phase === "uncertain" && op.actorId && op.requestKey && op.target.metadata_revision && (
+          {op.kind === "delete" && op.phase === "uncertain" && !op.retryRequested && op.actorId && op.requestKey && op.target.metadata_revision && (
             <ZoneRecoveryVault disabled={pending} pending={{ version: 1, actorId: op.actorId,
               requestKey: op.requestKey, zoneId: op.target.id, metadataRevision: op.target.metadata_revision }} />
           )}
@@ -685,6 +756,7 @@ export function ZoneMutationDialog({
           )}
           {op.kind === "delete" &&
             op.phase === "uncertain" &&
+            !op.retryRequested &&
             op.requestKey && (
               <Button
                 className="w-full"
@@ -695,11 +767,11 @@ export function ZoneMutationDialog({
                 {reading ? "Consultando…" : "Consultar comprobante"}
               </Button>
             )}
-          {op.kind === "delete" && op.phase === "uncertain" && op.requestKey && (
+          {op.kind === "delete" && op.phase === "uncertain" && !op.retryRequested && op.requestKey && (
             <Button className="w-full border-violet-200 text-violet-900" variant="outline"
               disabled={pending} onClick={control.exportRecovery}>Guardar archivo de recuperación</Button>
           )}
-          {(["uncertain", "conflict", "incompatible"].includes(op.phase) ||
+          {!op.retryRequested && (["uncertain", "conflict", "incompatible"].includes(op.phase) ||
             (op.phase === "confirmed" &&
               (op.kind === "update" || control.catalog))) && (
             <Button
@@ -717,7 +789,7 @@ export function ZoneMutationDialog({
                   : "Consultar ficha actual"}
             </Button>
           )}
-          {["confirmed", "uncertain"].includes(op.phase) &&
+          {!op.retryRequested && ["confirmed", "uncertain"].includes(op.phase) &&
             !control.catalog && (
               <Button
                 className="w-full"
@@ -727,13 +799,20 @@ export function ZoneMutationDialog({
                 Volver al catálogo
               </Button>
             )}
+          {op.kind === "delete" && op.phase === "uncertain" && op.retryAvailable && (
+            <Button className="h-auto min-h-10 w-full whitespace-normal" disabled={pending}
+              variant={op.retryRequested ? "destructive" : "outline"}
+              onClick={() => op.retryRequested ? void control.confirmRetry() : control.prepareRetry()}>
+              {op.retryRequested ? "Sí, reenviar con la misma clave" : "Revisar reenvío con la misma clave"}
+            </Button>
+          )}
           <Button
             className="w-full"
             variant="outline"
             disabled={pending}
             onClick={() => changeOpen(false)}
           >
-            {op.phase === "sending"
+            {op.retryRequested ? "Cancelar reenvío" : op.phase === "sending"
               ? op.kind === "update"
                 ? "Guardando..."
                 : "Eliminando..."
