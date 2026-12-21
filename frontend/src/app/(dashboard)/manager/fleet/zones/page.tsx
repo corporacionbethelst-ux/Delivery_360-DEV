@@ -288,7 +288,7 @@ function ZoneCatalog() {
       )}
 
       {canWrite && <><ZoneDeletionReceiptLookup /><ZoneDeletionRecoveryFile disabled={mutation.busy} />
-          <ZoneRecoveryVault disabled={mutation.busy} /></>}
+          <ZoneRecoveryVault disabled={mutation.sending || mutation.reading} /></>}
 
       {/* Barra de Búsqueda y Filtros Rápidos */}
       <Card className={operationStyles.panel}>

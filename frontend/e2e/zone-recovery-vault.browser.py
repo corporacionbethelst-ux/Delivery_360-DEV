@@ -279,7 +279,11 @@ def main():
                     second.close();d=vault()
                 else:
                     value=dict(record,token='private extra') if case=='vault-corrupt' else dict(record,actorId=other) if case=='vault-foreign' else record
-                    put(value);d=read_copy()
+                    put(value)
+                    if case=='retire-confirmed':
+                        pending(page,dict(record,requestKey=other))
+                        page.get_by_role('dialog',name='Revisar resultado pendiente',exact=True).get_by_role('button',name='Entendido',exact=True).click()
+                    d=read_copy()
                     if case in ('vault-corrupt','vault-foreign'):
                         expect(d.get_by_role('alert')).to_contain_text('no se reemplaza');assert stored()==value
                         assert len(writes)==nw and len(reads)==nr

@@ -14,7 +14,8 @@ dos pestañas no sobrescriben sus copias, incluso si intentan conservarlas junta
 
 El catálogo permite leer explícitamente la copia de la cuenta actual y
 recuperarla en la pestaña, sin consultar el servidor ni reenviar la eliminación.
-No reemplaza un diario de pestaña ocupado. Se vuelve a leer la copia antes de
+No reemplaza un diario de pestaña ocupado. La lectura de copias permanece disponible
+con una solicitud incierta; se bloquea mientras hay un envío o consulta en curso. Se vuelve a leer la copia antes de
 importarla para rechazar cambios desde su revisión anterior.
 
 La copia se puede verificar mediante GET explícito del comprobante. Solo un
