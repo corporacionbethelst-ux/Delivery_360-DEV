@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright, expect
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts import local_test
 from scripts.recovery import Recovery
-from scripts.local_read_benchmark import verify_target, snapshot
+from scripts.local_read_benchmark import verify_target, snapshot, OPERATIONAL_TABLES
 
 
 def main():
@@ -43,7 +43,8 @@ def main():
     def protected():
         tables = tool.source_tables()
         result = snapshot(tool, "operational-pages")
-        assert len(result) == 26 and "audit_logs" in tables
+        assert set(result) == OPERATIONAL_TABLES
+        assert "zone_deletion_receipts" in result and "audit_logs" in tables
         return {**result, "audit_logs": tables["audit_logs"]}
 
     with sync_playwright() as pw:

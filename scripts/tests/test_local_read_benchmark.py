@@ -329,6 +329,13 @@ class BenchmarkTests(unittest.TestCase):
         self.assertFalse(result["protected_data_unchanged"])
         self.assertEqual(sum(s["failed"] for s in result["stages"]), 0)
 
+    def test_zone_deletion_receipt_mutation_fails_despite_successful_reads(self):
+        result, _, _ = self.exercise(mutation=True, profile="operational-pages",
+                                     mutation_table="zone_deletion_receipts")
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["protected_data_unchanged"])
+        self.assertEqual(sum(s["failed"] for s in result["stages"]), 0)
+
     def test_p95_objective_is_per_endpoint_and_stage_and_boundary_is_inclusive(self):
         result, _, _ = self.exercise(profile="operational-pages", max_p95_ms=4)
         self.assertFalse(result["passed"])

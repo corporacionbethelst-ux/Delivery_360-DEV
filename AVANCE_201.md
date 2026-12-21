@@ -22,7 +22,7 @@ existentes; no sustituyen la aceptación humana ni la infraestructura pendiente.
 - Comprobantes persistentes por actor y clave UUID para eliminar una zona con revisión original. La eliminación, desasignación y comprobante se confirman en una sola transacción.
 - Repetir explícitamente la misma solicitud devuelve su comprobante sin eliminar otra vez; reutilizar la clave con otro contenido produce conflicto. La consulta independiente solo lee el comprobante del usuario autenticado.
 - Revalidación de sesión/rol antes del commit; comprobantes inmutables en PostgreSQL y migración que impide su eliminación mediante downgrade destructivo.
-- Servicio tipado optativo con validación estricta de procedencia, revisión y resultado, sin reintentos ni fallback hacia rutas antiguas. Pruebas reales de concurrencia, rollback y aislamiento, además de contratos frontend.
+- Servicio tipado optativo con validación estricta de procedencia, revisión y resultado, sin reintentos de negocio añadidos ni fallback hacia rutas antiguas. Pruebas reales de concurrencia, rollback y aislamiento, además de contratos frontend.
 - La nueva tabla se incluye en los snapshots de protección operativa y las copias generales.
 
 La interfaz existente conserva su estructura y colores. **La recuperación visual tras recargar y la adopción del nuevo protocolo por la pantalla siguen pendientes**; esta entrega prepara API y SDK, no declara idempotencia de todas las operaciones. No cambia cobros, OTP ni dependencias. Estos cierres técnicos no sustituyen los 13 criterios productivos pendientes, por lo que el porcentaje global permanece en 63%.

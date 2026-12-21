@@ -71,7 +71,7 @@ it("sends one explicit POST with the original key and quoted revision", async ()
   );
   expect(api.delete).not.toHaveBeenCalled();
 });
-it.each([404, 409, 500])(
+it.each([401, 404, 409, 500])(
   "does not fall back or retry on HTTP %s",
   async (status) => {
     jest.mocked(api.post).mockRejectedValue({ response: { status } });
