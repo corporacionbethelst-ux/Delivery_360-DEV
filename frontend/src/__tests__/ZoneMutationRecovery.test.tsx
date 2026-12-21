@@ -25,11 +25,35 @@ jest.mock("@/stores/authStore", () => ({
   }),
 }));
 jest.mock("@/services/zone.service", () => ({
-  zoneService: { update: jest.fn(), delete: jest.fn(), getById: jest.fn() },
+  zoneService: {
+    update: jest.fn(),
+    delete: jest.fn(),
+    deleteWithReceipt: jest.fn(),
+    getDeletionReceipt: jest.fn(),
+    getById: jest.fn(),
+  },
 }));
 jest.mock("@/lib/feedback", () => ({ toast: { success: jest.fn() } }));
 const id = "123e4567-e89b-42d3-a456-426614174000",
   other = "123e4567-e89b-42d3-a456-426614174001";
+const requestKey = "11111111-1111-4111-8111-111111111120";
+function deletion(
+  result = {
+    id,
+    message: "Zona eliminada exitosamente" as const,
+    metadata_revision: "a".repeat(64),
+  },
+) {
+  return {
+    version: 1 as const,
+    actor_id: mockUser,
+    request_key: requestKey,
+    zone_id: id,
+    metadata_revision: result.metadata_revision,
+    created_at: "2026-12-21T00:00:00Z",
+    result,
+  };
+}
 const payload = {
   name: "Centro nuevo",
   code: "AB CD",
@@ -51,10 +75,26 @@ const service = jest.mocked(zoneService),
   onRecord = jest.fn(),
   onRetire = jest.fn(),
   onRefresh = jest.fn();
-function Shell({ catalog = false, missingRevision = false }: { catalog?: boolean; missingRevision?: boolean }) {
-  const [selected, setSelected] = useState({ ...target, metadata_revision: missingRevision ? undefined : target.metadata_revision });
+function Shell({
+  catalog = false,
+  missingRevision = false,
+}: {
+  catalog?: boolean;
+  missingRevision?: boolean;
+}) {
+  const [selected, setSelected] = useState({
+    ...target,
+    metadata_revision: missingRevision ? undefined : target.metadata_revision,
+  });
   const c = useZoneMutation({
-    onRecord: (record) => { onRecord(record); setSelected({id:record.id, name:record.name, metadata_revision:record.metadata_revision}); },
+    onRecord: (record) => {
+      onRecord(record);
+      setSelected({
+        id: record.id,
+        name: record.name,
+        metadata_revision: record.metadata_revision,
+      });
+    },
     onRetire,
     ...(catalog ? { onRefresh } : {}),
   });
@@ -90,17 +130,19 @@ function start(kind: "update" | "delete") {
 }
 beforeEach(() => {
   jest.clearAllMocks();
+  Object.defineProperty(globalThis.crypto, "randomUUID", {
+    configurable: true,
+    writable: true,
+    value: jest.fn(() => requestKey),
+  });
   clearStoredTokens();
   storeTokens({ access_token: "synthetic198", refresh_token: "refresh198" });
   mockRole = "GERENTE";
   mockUser = "11111111-1111-4111-8111-111111111111";
   mockAuthenticated = true;
   service.update.mockResolvedValue(row as never);
-  service.delete.mockResolvedValue({
-    id,
-    message: "Zona eliminada exitosamente",
-    metadata_revision: "a".repeat(64),
-  });
+  service.deleteWithReceipt.mockResolvedValue(deletion());
+  service.getDeletionReceipt.mockResolvedValue(deletion());
   service.getById.mockResolvedValue(row as never);
   onRefresh.mockResolvedValue(true);
 });
@@ -109,7 +151,10 @@ it.each(["update", "delete"] as const)(
   "reserves a single same-tick %s and does not read or navigate automatically",
   async (kind) => {
     const pending = deferred<never>();
-    service[kind].mockReturnValueOnce(pending.promise);
+    (kind === "update"
+      ? service.update
+      : service.deleteWithReceipt
+    ).mockReturnValueOnce(pending.promise);
     render(<Shell />);
     if (kind === "delete")
       fireEvent.click(screen.getByRole("button", { name: "Eliminar prueba" }));
@@ -120,22 +165,16 @@ it.each(["update", "delete"] as const)(
       button.click();
       button.click();
     });
-    expect(service[kind]).toHaveBeenCalledTimes(1);
+    expect(
+      kind === "update" ? service.update : service.deleteWithReceipt,
+    ).toHaveBeenCalledTimes(1);
     expect(
       screen.getByRole("button", {
         name: kind === "update" ? "Guardando..." : "Eliminando...",
       }),
     ).toBeDisabled();
     await act(async () =>
-      pending.resolve(
-        (kind === "update"
-          ? row
-          : {
-              id,
-              message: "Zona eliminada exitosamente",
-              metadata_revision: "a".repeat(64),
-            }) as never,
-      ),
+      pending.resolve((kind === "update" ? row : deletion()) as never),
     );
     await screen.findByRole("heading", { name: "Resultado confirmado" });
     expect(service.getById).not.toHaveBeenCalled();
@@ -148,9 +187,10 @@ it.each(["update", "delete"] as const)(
 it.each(["update", "delete"] as const)(
   "keeps an ambiguous %s blocked across close/reopen and a valid GET without attribution",
   async (kind) => {
-    service[kind].mockRejectedValueOnce(
-      new Error("private transport diagnostic"),
-    );
+    (kind === "update"
+      ? service.update
+      : service.deleteWithReceipt
+    ).mockRejectedValueOnce(new Error("private transport diagnostic"));
     render(<Shell />);
     start(kind);
     await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
@@ -171,21 +211,26 @@ it.each(["update", "delete"] as const)(
     expect(service.getById).toHaveBeenCalledWith(id);
     expect(onRecord).toHaveBeenCalledWith(row);
     expect(screen.getByTestId("phase")).toHaveTextContent("uncertain");
-    expect(service[kind]).toHaveBeenCalledTimes(1);
+    expect(
+      kind === "update" ? service.update : service.deleteWithReceipt,
+    ).toHaveBeenCalledTimes(1);
     expect(toast.success).not.toHaveBeenCalled();
   },
 );
 it.each(["update", "delete"] as const)(
   "does not accept a contradictory %s receipt",
   async (kind) => {
-    service[kind].mockResolvedValueOnce(
+    (kind === "update"
+      ? service.update
+      : service.deleteWithReceipt
+    ).mockResolvedValueOnce(
       (kind === "update"
         ? { ...row, code: "OTHER" }
-        : {
+        : deletion({
             id: other,
             message: "Zona eliminada exitosamente",
             metadata_revision: "a".repeat(64),
-          }) as never,
+          })) as never,
     );
     render(<Shell />);
     start(kind);
@@ -232,20 +277,20 @@ it.each([401, 403])(
 it.each([409, 404, 500])(
   "keeps an unrecognized mutation result %s uncertain",
   async (status) => {
-    service.delete.mockRejectedValueOnce(
+    service.deleteWithReceipt.mockRejectedValueOnce(
       Object.assign(new Error("private"), { status }),
     );
     render(<Shell />);
     start("delete");
     await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
-    expect(service.delete).toHaveBeenCalledTimes(1);
+    expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
     expect(toast.success).not.toHaveBeenCalled();
   },
 );
 it.each([404, 500])(
   "does not turn a recovery GET %s into a deletion receipt",
   async (status) => {
-    service.delete.mockRejectedValueOnce(new Error("lost"));
+    service.deleteWithReceipt.mockRejectedValueOnce(new Error("lost"));
     service.getById.mockRejectedValueOnce(
       Object.assign(new Error("private read"), { status }),
     );
@@ -261,7 +306,7 @@ it.each([404, 500])(
         : /No se pudo confirmar la ficha/,
     );
     expect(screen.getByTestId("phase")).toHaveTextContent("uncertain");
-    expect(service.delete).toHaveBeenCalledTimes(1);
+    expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
     expect(toast.success).not.toHaveBeenCalled();
   },
 );
@@ -324,7 +369,7 @@ it.each([false, "throw"])(
         : /La eliminación sigue confirmada/,
     );
     expect(screen.getByTestId("phase")).toHaveTextContent("confirmed");
-    expect(service.delete).toHaveBeenCalledTimes(1);
+    expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
     expect(
       screen.queryByRole("button", { name: "Sí, eliminar zona" }),
     ).not.toBeInTheDocument();
@@ -339,7 +384,7 @@ it("releases a confirmed catalog deletion only after its explicit successful ref
     expect(screen.getByTestId("phase")).toHaveTextContent("idle"),
   );
   expect(screen.getByRole("button", { name: "Eliminar prueba" })).toBeEnabled();
-  expect(service.delete).toHaveBeenCalledTimes(1);
+  expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
 });
 it.each(["credentials", "role", "account", "unmount"])(
   "discards a late result after %s",
@@ -372,7 +417,7 @@ it.each(["OPERADOR", "RIDER", "CLIENTE"])(
     fireEvent.click(screen.getByRole("button", { name: "Guardar prueba" }));
     fireEvent.click(screen.getByRole("button", { name: "Eliminar prueba" }));
     expect(service.update).not.toHaveBeenCalled();
-    expect(service.delete).not.toHaveBeenCalled();
+    expect(service.deleteWithReceipt).not.toHaveBeenCalled();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   },
 );
@@ -382,7 +427,7 @@ it("does not send operations without an authenticated session", () => {
   fireEvent.click(screen.getByRole("button", { name: "Guardar prueba" }));
   fireEvent.click(screen.getByRole("button", { name: "Eliminar prueba" }));
   expect(service.update).not.toHaveBeenCalled();
-  expect(service.delete).not.toHaveBeenCalled();
+  expect(service.deleteWithReceipt).not.toHaveBeenCalled();
 });
 it("reserves a single recovery GET and discards its late private response after credentials change", async () => {
   service.update.mockRejectedValueOnce(new Error("lost"));
@@ -412,82 +457,312 @@ it("reserves a single recovery GET and discards its late private response after 
 it.each(["update", "delete"] as const)(
   "requires an explicit current read and a new action after a typed %s conflict",
   async (kind) => {
-    service[kind].mockRejectedValueOnce({ status: 409, code: "ZONE_METADATA_CONFLICT" });
-    service.getById.mockResolvedValueOnce({ ...row, metadata_revision: "b".repeat(64) } as never);
+    (kind === "update"
+      ? service.update
+      : service.deleteWithReceipt
+    ).mockRejectedValueOnce({ status: 409, code: "ZONE_METADATA_CONFLICT" });
+    service.getById.mockResolvedValueOnce({
+      ...row,
+      metadata_revision: "b".repeat(64),
+    } as never);
     render(<Shell />);
     start(kind);
     await screen.findByRole("heading", { name: "La zona cambió" });
-    expect(service[kind]).toHaveBeenCalledTimes(1);
+    expect(
+      kind === "update" ? service.update : service.deleteWithReceipt,
+    ).toHaveBeenCalledTimes(1);
     expect(service.getById).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Guardar prueba", hidden: true })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Consultar ficha actual" }));
-    await waitFor(() => expect(screen.getByTestId("phase")).toHaveTextContent("idle"));
-    expect(onRecord).toHaveBeenCalledWith(expect.objectContaining({ metadata_revision: "b".repeat(64) }));
-    expect(service[kind]).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByRole("button", { name: "Guardar prueba", hidden: true }),
+    ).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Consultar ficha actual" }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("phase")).toHaveTextContent("idle"),
+    );
+    expect(onRecord).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata_revision: "b".repeat(64) }),
+    );
+    expect(
+      kind === "update" ? service.update : service.deleteWithReceipt,
+    ).toHaveBeenCalledTimes(1);
     expect(toast.success).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Guardar prueba", hidden: true })).toBeEnabled();
-    if(kind === "delete") service.delete.mockResolvedValueOnce({id, message:"Zona eliminada exitosamente", metadata_revision:"b".repeat(64)});
+    expect(
+      screen.getByRole("button", { name: "Guardar prueba", hidden: true }),
+    ).toBeEnabled();
+    if (kind === "delete")
+      service.deleteWithReceipt.mockResolvedValueOnce(
+        deletion({
+          id,
+          message: "Zona eliminada exitosamente",
+          metadata_revision: "b".repeat(64),
+        }),
+      );
     start(kind);
-    await screen.findByRole("heading", {name:"Resultado confirmado"});
-    expect(service[kind]).toHaveBeenCalledTimes(2);
-    if(kind === "update") expect(service.update).toHaveBeenLastCalledWith(id, payload, "b".repeat(64));
-    else expect(service.delete).toHaveBeenLastCalledWith(id, "b".repeat(64));
+    await screen.findByRole("heading", { name: "Resultado confirmado" });
+    expect(
+      kind === "update" ? service.update : service.deleteWithReceipt,
+    ).toHaveBeenCalledTimes(2);
+    if (kind === "update")
+      expect(service.update).toHaveBeenLastCalledWith(
+        id,
+        payload,
+        "b".repeat(64),
+      );
+    else
+      expect(service.deleteWithReceipt).toHaveBeenLastCalledWith(
+        id,
+        "b".repeat(64),
+        requestKey,
+        mockUser,
+      );
   },
 );
 it.each(["update", "delete"] as const)(
   "keeps an untyped %s 409 uncertain even after a valid read",
   async (kind) => {
-    service[kind].mockRejectedValueOnce({ status: 409, code: "OTHER_CONFLICT" });
-    render(<Shell />); start(kind);
+    (kind === "update"
+      ? service.update
+      : service.deleteWithReceipt
+    ).mockRejectedValueOnce({ status: 409, code: "OTHER_CONFLICT" });
+    render(<Shell />);
+    start(kind);
     await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
-    fireEvent.click(screen.getByRole("button", { name: "Consultar ficha actual" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Consultar ficha actual" }),
+    );
     await waitFor(() => expect(onRecord).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId("phase")).toHaveTextContent("uncertain");
-    expect(service[kind]).toHaveBeenCalledTimes(1);
+    expect(
+      kind === "update" ? service.update : service.deleteWithReceipt,
+    ).toHaveBeenCalledTimes(1);
   },
 );
 it.each(["update", "delete"] as const)(
   "does not unblock a %s conflict when the refreshed revision is missing",
   async (kind) => {
-    service[kind].mockRejectedValueOnce({ status: 409, code: "ZONE_METADATA_CONFLICT" });
+    (kind === "update"
+      ? service.update
+      : service.deleteWithReceipt
+    ).mockRejectedValueOnce({ status: 409, code: "ZONE_METADATA_CONFLICT" });
     const { metadata_revision: _revision, ...legacy } = row;
     service.getById.mockResolvedValueOnce(legacy as never);
-    render(<Shell />); start(kind);
+    render(<Shell />);
+    start(kind);
     await screen.findByRole("heading", { name: "La zona cambió" });
-    fireEvent.click(screen.getByRole("button", { name: "Consultar ficha actual" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Consultar ficha actual" }),
+    );
     await waitFor(() => expect(service.getById).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(screen.getByRole("button", { name: "Consultar ficha actual" })).toBeEnabled());
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Consultar ficha actual" }),
+      ).toBeEnabled(),
+    );
     expect(screen.getByTestId("phase")).toHaveTextContent("conflict");
     expect(onRecord).not.toHaveBeenCalled();
-    expect(service[kind]).toHaveBeenCalledTimes(1);
+    expect(
+      kind === "update" ? service.update : service.deleteWithReceipt,
+    ).toHaveBeenCalledTimes(1);
   },
 );
 it("rejects a deletion receipt for another revision", async () => {
-  service.delete.mockResolvedValueOnce({ id, message: "Zona eliminada exitosamente", metadata_revision: "b".repeat(64) });
-  render(<Shell />); start("delete");
+  service.deleteWithReceipt.mockResolvedValueOnce(
+    deletion({
+      id,
+      message: "Zona eliminada exitosamente",
+      metadata_revision: "b".repeat(64),
+    }),
+  );
+  render(<Shell />);
+  start("delete");
   await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
   expect(toast.success).not.toHaveBeenCalled();
 });
 it("rejects an update acknowledgement without a revision", async () => {
   const { metadata_revision: _revision, ...legacy } = row;
   service.update.mockResolvedValueOnce(legacy as never);
-  render(<Shell />); start("update");
+  render(<Shell />);
+  start("update");
   await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
   expect(toast.success).not.toHaveBeenCalled();
 });
 
-it.each(["update", "delete"] as const)("does not send %s without a loaded revision", async kind => {
-  render(<Shell missingRevision />); start(kind);
-  await screen.findByRole("heading", {name:"Consultar ficha compatible"});
-  expect(service.update).not.toHaveBeenCalled(); expect(service.delete).not.toHaveBeenCalled();
-  expect(toast.success).not.toHaveBeenCalled();
-});
+it.each(["update", "delete"] as const)(
+  "does not send %s without a loaded revision",
+  async (kind) => {
+    render(<Shell missingRevision />);
+    start(kind);
+    await screen.findByRole("heading", { name: "Consultar ficha compatible" });
+    expect(service.update).not.toHaveBeenCalled();
+    expect(service.deleteWithReceipt).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+  },
+);
 it("requires a fresh explicit action after a 428 compatibility rejection", async () => {
-  service.update.mockRejectedValueOnce({status:428});
-  render(<Shell />); start("update");
-  await screen.findByRole("heading", {name:"Consultar ficha compatible"});
-  fireEvent.click(screen.getByRole("button", {name:"Consultar ficha actual"}));
-  await waitFor(() => expect(screen.getByTestId("phase")).toHaveTextContent("idle"));
+  service.update.mockRejectedValueOnce({ status: 428 });
+  render(<Shell />);
+  start("update");
+  await screen.findByRole("heading", { name: "Consultar ficha compatible" });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar ficha actual" }),
+  );
+  await waitFor(() =>
+    expect(screen.getByTestId("phase")).toHaveTextContent("idle"),
+  );
   expect(service.update).toHaveBeenCalledTimes(1);
   expect(toast.success).not.toHaveBeenCalled();
+});
+
+it("prepares a visible key before submission and binds the new protocol to the actor", async () => {
+  render(<Shell />);
+  fireEvent.click(screen.getByRole("button", { name: "Eliminar prueba" }));
+  expect(screen.getByLabelText("Clave del comprobante")).toHaveValue(
+    requestKey,
+  );
+  expect(service.deleteWithReceipt).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar zona" }));
+  await screen.findByRole("heading", { name: "Resultado confirmado" });
+  expect(service.deleteWithReceipt).toHaveBeenCalledWith(
+    id,
+    target.metadata_revision,
+    requestKey,
+    mockUser,
+  );
+  expect(zoneService.delete).not.toHaveBeenCalled();
+});
+it("confirms a lost acknowledgement only through an explicit bound receipt GET", async () => {
+  service.deleteWithReceipt.mockRejectedValueOnce(new Error("lost"));
+  render(<Shell catalog />);
+  start("delete");
+  await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
+  expect(service.getDeletionReceipt).not.toHaveBeenCalled();
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar comprobante" }),
+  );
+  await screen.findByText(
+    "El comprobante confirma la eliminación de esta zona.",
+  );
+  expect(service.getDeletionReceipt).toHaveBeenCalledWith(requestKey, mockUser);
+  expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
+  expect(onRefresh).not.toHaveBeenCalled();
+  expect(service.getById).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar catálogo" }));
+  await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+  expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
+});
+it.each([404, 500])(
+  "keeps a receipt lookup %s uncertain without replay or release",
+  async (status) => {
+    service.deleteWithReceipt.mockRejectedValueOnce(new Error("lost"));
+    service.getDeletionReceipt.mockRejectedValueOnce({ status });
+    render(<Shell />);
+    start("delete");
+    await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Consultar comprobante" }),
+    );
+    await screen.findByText(
+      status === 404
+        ? /La solicitud podría seguir en curso/
+        : /No se pudo confirmar el comprobante/,
+    );
+    expect(screen.getByTestId("phase")).toHaveTextContent("uncertain");
+    expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Entendido" }));
+    expect(
+      screen.getByRole("button", { name: "Eliminar prueba" }),
+    ).toBeDisabled();
+  },
+);
+it.each([
+  { actor_id: other },
+  { request_key: other },
+  { zone_id: other },
+  { metadata_revision: "b".repeat(64) },
+  { version: 2 },
+  { created_at: "not-a-date" },
+  { result: { ...deletion().result, id: other } },
+])("rejects contradictory recovered receipt %j", async (change) => {
+  service.deleteWithReceipt.mockRejectedValueOnce(new Error("lost"));
+  service.getDeletionReceipt.mockResolvedValueOnce({
+    ...deletion(),
+    ...change,
+  } as never);
+  render(<Shell />);
+  start("delete");
+  await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
+  fireEvent.click(
+    screen.getByRole("button", { name: "Consultar comprobante" }),
+  );
+  await screen.findByText(/No se pudo confirmar el comprobante/);
+  expect(screen.getByTestId("phase")).toHaveTextContent("uncertain");
+  expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
+});
+it.each([401, 403])(
+  "retires the private receipt key after lookup access denial %s",
+  async (status) => {
+    service.deleteWithReceipt.mockRejectedValueOnce(new Error("lost"));
+    service.getDeletionReceipt.mockRejectedValueOnce({ status });
+    render(<Shell />);
+    start("delete");
+    await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Consultar comprobante" }),
+    );
+    await screen.findByRole("heading", { name: "Revisar acceso" });
+    expect(
+      screen.queryByLabelText("Clave del comprobante"),
+    ).not.toBeInTheDocument();
+    expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
+  },
+);
+it("reserves a single receipt read and drops a late result after account change", async () => {
+  service.deleteWithReceipt.mockRejectedValueOnce(new Error("lost"));
+  const pending = deferred<never>();
+  service.getDeletionReceipt.mockReturnValueOnce(pending.promise);
+  const view = render(<Shell />);
+  start("delete");
+  await screen.findByRole("heading", { name: "Revisar resultado pendiente" });
+  const button = screen.getByRole("button", { name: "Consultar comprobante" });
+  act(() => {
+    button.click();
+    button.click();
+  });
+  expect(service.getDeletionReceipt).toHaveBeenCalledTimes(1);
+  mockUser = other;
+  view.rerender(<Shell />);
+  await act(async () => pending.resolve(deletion() as never));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(onRefresh).not.toHaveBeenCalled();
+});
+it.each([undefined, () => "not-a-uuid"])(
+  "fails before any write when secure UUID generation is unavailable",
+  (value) => {
+    Object.defineProperty(globalThis.crypto, "randomUUID", {
+      configurable: true,
+      writable: true,
+      value,
+    });
+    render(<Shell />);
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar prueba" }));
+    expect(
+      screen.getByText(/No se pudo preparar una clave segura/),
+    ).toBeInTheDocument();
+    expect(service.deleteWithReceipt).not.toHaveBeenCalled();
+    expect(zoneService.delete).not.toHaveBeenCalled();
+  },
+);
+it("preserves the same request identity across an explicit retry of a known rejection", async () => {
+  service.deleteWithReceipt.mockRejectedValueOnce({ status: 422 });
+  render(<Shell />);
+  start("delete");
+  await screen.findByRole("heading", { name: "Revisa los datos de la zona" });
+  fireEvent.click(screen.getByRole("button", { name: "Sí, eliminar zona" }));
+  await screen.findByRole("heading", { name: "Resultado confirmado" });
+  expect(service.deleteWithReceipt.mock.calls).toEqual([
+    [id, target.metadata_revision, requestKey, mockUser],
+    [id, target.metadata_revision, requestKey, mockUser],
+  ]);
 });

@@ -1,3 +1,7 @@
+## Entrega202: interfaz de comprobantes y prueba de recuperación poblada
+
+Adopta el protocolo de eliminación con clave visible y lectura explícita del comprobante; añade consulta independiente por cuenta y conserva el bloqueo ante404. Amplía pruebas móviles y recupera un comprobante real desde la copia sin repetir escrituras. No declara un diario persistente ni barreras entre recargas/pestañas. Ver ENTREGA_202.md y AVANCE_202.md. Integración condicionada a CI completo y publicación201 verificada. Avance22/35(63%),13criterios pendientes.
+
 ## Entrega 201: comprobantes persistentes de eliminación de zonas
 
 API transaccional con clave por actor, repetición explícita segura, consulta privada de solo lectura, permisos finales y comprobantes inmutables. SDK tipado optativo y protección de la tabla en copias/snapshots. La interfaz aún no adopta el protocolo ni recupera solicitudes entre recargas. Conserva rutas anteriores y pruebas completas. Ver ENTREGA_201.md y AVANCE_201.md. La integración exige cerrar publicación200 y CI201. Global22/35(63%),13criterios pendientes.

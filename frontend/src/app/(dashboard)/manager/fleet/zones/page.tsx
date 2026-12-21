@@ -4,6 +4,8 @@ import {
   ZoneMutationDialog,
 } from "@/components/zones/ZoneMutationDialog";
 
+import { ZoneDeletionReceiptLookup } from "@/components/zones/ZoneDeletionReceiptLookup";
+
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -282,6 +284,8 @@ function ZoneCatalog() {
           </Button>
         </Alert>
       )}
+
+      {canWrite && <ZoneDeletionReceiptLookup />}
 
       {/* Barra de Búsqueda y Filtros Rápidos */}
       <Card className={operationStyles.panel}>

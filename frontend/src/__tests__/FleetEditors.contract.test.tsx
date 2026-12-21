@@ -32,7 +32,7 @@ jest.mock("@/services/vehicle.service", () => ({
   vehicleService: { getById: jest.fn(), update: jest.fn() },
 }));
 jest.mock("@/services/zone.service", () => ({
-  zoneService: { getById: jest.fn(), update: jest.fn(), delete: jest.fn() },
+  zoneService: { getById: jest.fn(), update: jest.fn(), delete: jest.fn(), deleteWithReceipt: jest.fn(), getDeletionReceipt: jest.fn() },
 }));
 jest.mock("@/components/ui/select", () => ({
   Select: ({ children, value, onValueChange }: any) => (
@@ -95,6 +95,8 @@ jest.mock("@/stores/authStore", () => ({
   }),
 }));
 beforeEach(() => {
+  let keyCounter = 0;
+  Object.defineProperty(globalThis.crypto, "randomUUID", { configurable:true, writable:true, value:jest.fn(() => "00000000-0000-4000-8000-"+String(++keyCounter).padStart(12,"0")) });
   clearStoredTokens();
   storeTokens({ access_token: "fleet-test", refresh_token: "fleet-refresh" });
   jest.clearAllMocks();
@@ -103,7 +105,7 @@ beforeEach(() => {
   vehicles.update.mockResolvedValue(vehicle);
   zones.getById.mockResolvedValue(zone);
   zones.update.mockResolvedValue(zone);
-  zones.delete.mockResolvedValue(undefined as never);
+  zones.deleteWithReceipt.mockResolvedValue(undefined as never);
 });
 afterEach(() => {
   jest.restoreAllMocks();
@@ -345,17 +347,17 @@ it.each([
   },
 );
 it("requires confirmation before zone deletion and retains a delete failure for review", async () => {
-  zones.delete.mockRejectedValueOnce(new Error("Zona no eliminada"));
+  zones.deleteWithReceipt.mockRejectedValueOnce(new Error("Zona no eliminada"));
   render(<ZoneEditor />);
   await screen.findByDisplayValue("Centro");
   fireEvent.click(screen.getByRole("button", { name: "Eliminar Zona" }));
-  expect(zones.delete).not.toHaveBeenCalled();
+  expect(zones.deleteWithReceipt).not.toHaveBeenCalled();
   fireEvent.click(
     within(screen.getByRole("dialog")).getByRole("button", {
       name: "Cancelar",
     }),
   );
-  expect(zones.delete).not.toHaveBeenCalled();
+  expect(zones.deleteWithReceipt).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Eliminar Zona" }));
   fireEvent.click(
     within(screen.getByRole("dialog")).getByRole("button", {
@@ -365,7 +367,7 @@ it("requires confirmation before zone deletion and retains a delete failure for 
   await screen.findByText(/No se pudo confirmar el resultado/);
   expect(screen.queryByText("Zona no eliminada")).not.toBeInTheDocument();
   expect(screen.getByLabelText("Nombre de la Zona *")).toBeDisabled();
-  expect(zones.delete).toHaveBeenCalledTimes(1);
+  expect(zones.deleteWithReceipt).toHaveBeenCalledTimes(1);
 });
 it("identifies the loaded zone instead of an unsaved name in delete confirmation", async () => {
   render(<ZoneEditor />);
@@ -380,11 +382,11 @@ it("identifies the loaded zone instead of an unsaved name in delete confirmation
   expect(
     within(screen.getByRole("dialog")).queryByText("Nombre sin guardar"),
   ).not.toBeInTheDocument();
-  expect(zones.delete).not.toHaveBeenCalled();
+  expect(zones.deleteWithReceipt).not.toHaveBeenCalled();
 });
 it("does not navigate away from a newer zone when an older deletion resolves", async () => {
   const pending = deferred<never>();
-  zones.delete.mockReturnValueOnce(pending.promise);
+  zones.deleteWithReceipt.mockReturnValueOnce(pending.promise);
   const { rerender } = render(<ZoneEditor />);
   await screen.findByDisplayValue("Centro");
   fireEvent.click(screen.getByRole("button", { name: "Eliminar Zona" }));

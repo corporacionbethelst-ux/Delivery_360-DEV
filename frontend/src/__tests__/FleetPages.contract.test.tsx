@@ -26,7 +26,7 @@ jest.mock("@/services/vehicle.service", () => ({
   vehicleService: { getAll: jest.fn(), create: jest.fn() },
 }));
 jest.mock("@/services/zone.service", () => ({
-  zoneService: { getAll: jest.fn(), create: jest.fn(), delete: jest.fn() },
+  zoneService: { getAll: jest.fn(), create: jest.fn(), delete: jest.fn(), deleteWithReceipt: jest.fn(), getDeletionReceipt: jest.fn() },
 }));
 jest.mock("@/components/ui/select", () => ({
   Select: ({ children, value, disabled, onValueChange }: any) => (
@@ -88,6 +88,8 @@ jest.mock("@/stores/authStore", () => ({
   }),
 }));
 beforeEach(() => {
+  let keyCounter = 0;
+  Object.defineProperty(globalThis.crypto, "randomUUID", { configurable:true, writable:true, value:jest.fn(() => "00000000-0000-4000-8000-"+String(++keyCounter).padStart(12,"0")) });
   clearStoredTokens();
   storeTokens({ access_token: "fleet-test", refresh_token: "fleet-refresh" });
   jest.clearAllMocks();
@@ -114,7 +116,7 @@ beforeEach(() => {
     ),
   );
   zones.create.mockResolvedValue(zone);
-  zones.delete.mockResolvedValue(undefined as never);
+  zones.deleteWithReceipt.mockResolvedValue(undefined as never);
 });
 afterEach(() => {
   jest.restoreAllMocks();
@@ -311,11 +313,7 @@ it("allows another zone deletion after the first confirmed operation completes",
     zone,
     { ...zone, id: "123e4567-e89b-42d3-a456-426614174002", name: "Segunda" },
   ]);
-  zones.delete.mockResolvedValue({
-    id: zone.id,
-    message: "Zona eliminada exitosamente",
-    metadata_revision: "a".repeat(64),
-  });
+  zones.deleteWithReceipt.mockImplementation(async (id, revision, requestKey, actorId) => ({version:1,request_key:requestKey,actor_id:actorId,zone_id:id,metadata_revision:revision,created_at:"2026-12-21T00:00:00Z",result:{id,message:"Zona eliminada exitosamente",metadata_revision:revision}}));
   render(<Zones />);
   await screen.findByRole("article", { name: "Zona Centro" });
   fireEvent.click(screen.getByRole("button", { name: "Eliminar zona Centro" }));
@@ -339,10 +337,12 @@ it("allows another zone deletion after the first confirmed operation completes",
   expect(confirm).toBeEnabled();
   fireEvent.click(confirm);
   await waitFor(() =>
-    expect(zones.delete).toHaveBeenNthCalledWith(
+    expect(zones.deleteWithReceipt).toHaveBeenNthCalledWith(
       2,
       "123e4567-e89b-42d3-a456-426614174002",
       "a".repeat(64),
+      expect.any(String),
+      "11111111-1111-4111-8111-111111111111",
     ),
   );
 });
