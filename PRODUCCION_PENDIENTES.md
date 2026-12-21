@@ -1,3 +1,7 @@
+## Entrega 200: permisos después de esperas y recuperación verificable
+
+Revalida al actor después de escrituras SQL de metadatos condicionales y revierte si sus permisos cambiaron durante la espera. Corrige el ensayo de resets móviles sin cambiar cuotas ni reintentar solicitudes; añade diagnósticos privados y preflight nativo de zonas. La integración exige cerrar CI/publicación199, cuya primera comprobación detectó un fallo conservado con sus artefactos. Ver ENTREGA_200.md y AVANCE_200.md. Continúan22/35 criterios cerrados(63%) y13pendientes.
+
 ## Entrega 199: protocolo condicional de metadatos
 
 Implementa revisión de contenido y bloqueo de fila en PATCH/DELETE /zones/{id}/metadata, revalida permisos tras la espera y exige consulta explícita tras conflictos tipados. Conserva revisiones financieras independientes. Clientes antiguos conservan sus rutas; no se presenta como idempotencia entre sesiones ni contador de eventos. Ver ENTREGA_199.md y AVANCE_199.md. Continúan 22/35 criterios cerrados y 13 pendientes de aceptación e infraestructura.
