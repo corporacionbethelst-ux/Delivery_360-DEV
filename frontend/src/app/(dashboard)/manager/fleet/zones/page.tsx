@@ -4,6 +4,7 @@ import {
   ZoneMutationDialog,
 } from "@/components/zones/ZoneMutationDialog";
 
+import { ZoneDeletionRecoveryFile } from "@/components/zones/ZoneDeletionRecoveryFile";
 import { ZoneDeletionReceiptLookup } from "@/components/zones/ZoneDeletionReceiptLookup";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
@@ -285,7 +286,7 @@ function ZoneCatalog() {
         </Alert>
       )}
 
-      {canWrite && <ZoneDeletionReceiptLookup />}
+      {canWrite && <><ZoneDeletionReceiptLookup /><ZoneDeletionRecoveryFile disabled={mutation.busy} /></>}
 
       {/* Barra de Búsqueda y Filtros Rápidos */}
       <Card className={operationStyles.panel}>
