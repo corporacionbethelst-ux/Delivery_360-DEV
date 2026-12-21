@@ -39,6 +39,7 @@ OPERATIONAL_TABLES = recovery.FINANCIAL_TABLES | {
     "notification_preferences",
     "shift_creation_receipts",
     "order_creation_receipts",
+    "zone_deletion_receipts",
 }
 MAX_BODY = 2 * 1024 * 1024
 

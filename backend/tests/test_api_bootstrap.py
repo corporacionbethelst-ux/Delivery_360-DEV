@@ -84,6 +84,15 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    receipt_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/zone_deletion_receipts_delta.json"
+        ).read_text()
+    )
+    for path, expected in receipt_delta["paths"].items():
+        assert schema["paths"].pop(path) == expected
+    for name, expected in receipt_delta["schemas"].items():
+        assert schema["components"]["schemas"].pop(name) == expected
     metadata_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/zone_metadata_conditional_delta.json"
@@ -340,6 +349,18 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    receipt_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/zone_deletion_receipts_delta.json"
+        ).read_text()
+    )
+    added_receipts = [
+        row for row in current["routes"] if row["path"] in receipt_delta["paths"]
+    ]
+    assert added_receipts == receipt_delta["routes"]
+    for key, expected in receipt_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    current["routes"] = [row for row in current["routes"] if row not in added_receipts]
     metadata_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/zone_metadata_conditional_delta.json"
@@ -1018,4 +1039,27 @@ def test_zone_metadata_addition_is_exact_and_preserves_the_historical_surface():
     for method in ["patch", "delete"]:
         headers = [p for p in operations[method]["parameters"] if p["in"] == "header"]
         assert [p["name"] for p in headers] == ["If-Match"]
+    assert surface_before_settings() == json.loads(EXPECTED.read_text())
+
+
+def test_deletion_receipts_only_add_the_explicit_owner_scoped_contract():
+    delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/zone_deletion_receipts_delta.json"
+        ).read_text()
+    )
+    assert set(delta["paths"]) == {
+        "/api/v1/zones/{zone_id}/deletion-requests/{request_key}",
+        "/api/v1/zones/deletion-requests/{request_key}",
+    }
+    assert [row["methods"] for row in delta["routes"]] == [["POST"], ["GET"]]
+    assert all(
+        value["roles"] == ["SUPERADMIN", "GERENTE"]
+        for value in delta["dependencies"].values()
+        if "roles" in value
+    )
+    assert set(delta["schemas"]) == {
+        "ZoneDeletionResult",
+        "ZoneDeletionReceiptResponse",
+    }
     assert surface_before_settings() == json.loads(EXPECTED.read_text())

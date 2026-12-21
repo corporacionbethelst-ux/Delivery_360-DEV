@@ -290,8 +290,9 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result["version"], 2)
         self.assertEqual(set(c.args[0] for c in client.sample.call_args_list),
                          {"order_page", "delivery_page", "zones"})
-        self.assertEqual(len(result["protected_tables"]), 26)
+        self.assertEqual(len(result["protected_tables"]), 27)
         self.assertIn("order_creation_receipts", result["protected_tables"])
+        self.assertIn("zone_deletion_receipts", result["protected_tables"])
         self.assertFalse(result["workload"]["representative_production_data"])
         self.assertIsNone(result["latency_objective"]["max_p95_ms"])
 
@@ -304,7 +305,7 @@ class BenchmarkTests(unittest.TestCase):
             tool.run.assert_not_called()
 
     def test_missing_operational_table_is_rejected(self):
-        for table in ["shifts", "order_creation_receipts", "notification_preferences"]:
+        for table in ["shifts", "order_creation_receipts", "notification_preferences", "zone_deletion_receipts"]:
             tool = self.tool()
             del tool.source_tables.return_value[table]
             with self.subTest(table=table), self.assertRaises(ValueError):
@@ -324,6 +325,13 @@ class BenchmarkTests(unittest.TestCase):
     def test_operational_receipt_mutation_fails_despite_successful_reads(self):
         result, _, _ = self.exercise(mutation=True, profile="operational-pages",
                                      mutation_table="order_creation_receipts")
+        self.assertFalse(result["passed"])
+        self.assertFalse(result["protected_data_unchanged"])
+        self.assertEqual(sum(s["failed"] for s in result["stages"]), 0)
+
+    def test_zone_deletion_receipt_mutation_fails_despite_successful_reads(self):
+        result, _, _ = self.exercise(mutation=True, profile="operational-pages",
+                                     mutation_table="zone_deletion_receipts")
         self.assertFalse(result["passed"])
         self.assertFalse(result["protected_data_unchanged"])
         self.assertEqual(sum(s["failed"] for s in result["stages"]), 0)

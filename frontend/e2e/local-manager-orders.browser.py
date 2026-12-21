@@ -63,12 +63,13 @@ def main():
                     "notification_preferences",
                     "shift_creation_receipts",
         "order_creation_receipts",
+        "zone_deletion_receipts",
                 }
             )
         }
 
     before = snapshot()
-    assert len(before) == 26
+    assert len(before) == 27
     checks = []
     errors = []
     writes = []

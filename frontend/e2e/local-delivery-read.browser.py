@@ -30,9 +30,10 @@ def main():
         "notification_preferences",
         "shift_creation_receipts",
         "order_creation_receipts",
+        "zone_deletion_receipts",
     }
     before = {k: v for k, v in tool.source_tables().items() if k in protected}
-    assert len(before) == 26
+    assert len(before) == 27
     accounts = json.loads(local_test.ACCOUNTS.read_text())
     base = "http://localhost:" + str(tool.source["web_port"])
     args.artifacts_dir.mkdir(parents=True, exist_ok=True)
@@ -445,7 +446,7 @@ def main():
         assert before == after, "Original protected delivery data changed"
     assert not rejected and not errors and len(proofs) == 1
     passed(
-        "zero business writes or fixtures; all 26 original protected tables remain identical"
+        "zero business writes or fixtures; all 27 original protected tables remain identical"
     )
     (args.artifacts_dir / "results.json").write_text(
         json.dumps(
