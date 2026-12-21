@@ -890,6 +890,7 @@ it("keeps the request blocked and private when download preparation fails", asyn
 
 it("can query an imported actor UUID with equivalent casing using the current session identity", async () => {
   mockUser = "abcdef01-abcd-4abc-8abc-abcdef012345";
+  service.getDeletionReceipt.mockResolvedValueOnce(deletion());
   render(<Shell />);
   act(() => importZoneDeletionRecovery(JSON.stringify({...savedDeletion,actorId:mockUser.toUpperCase()}),mockUser));
   fireEvent.click(screen.getByRole("button", {name: "Consultar comprobante"}));
