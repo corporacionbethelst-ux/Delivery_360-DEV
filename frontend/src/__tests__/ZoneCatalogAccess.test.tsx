@@ -34,7 +34,7 @@ jest.mock("@/services/zone.service", () => ({
     getById: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
-    delete: jest.fn(),
+    delete: jest.fn(), deleteWithReceipt: jest.fn(), getDeletionReceipt: jest.fn(),
   },
 }));
 jest.mock("@/services/zone-tariff.service", () => ({
@@ -77,6 +77,8 @@ const row = {
   created_at: "2026-01-01",
 };
 beforeEach(() => {
+  let keyCounter = 0;
+  Object.defineProperty(globalThis.crypto, "randomUUID", { configurable:true, writable:true, value:jest.fn(() => "00000000-0000-4000-8000-"+String(++keyCounter).padStart(12,"0")) });
   jest.clearAllMocks();
   mockRole = "GERENTE";
   mockAuthenticated = true;
@@ -103,7 +105,7 @@ it("allows Operator to consult the catalog while hiding unsupported creation and
   fireEvent.click(screen.getByRole("button", { name: "Consultar" }));
   expect(mockRouter.push).toHaveBeenCalledWith("/manager/fleet/zones/" + id);
   expect(service.create).not.toHaveBeenCalled();
-  expect(service.delete).not.toHaveBeenCalled();
+  expect(service.deleteWithReceipt).not.toHaveBeenCalled();
 });
 it("keeps Operator metadata read-only without disabling the independent tariff and factor read controls", async () => {
   mockRole = "OPERADOR";
@@ -134,7 +136,7 @@ it("keeps Operator metadata read-only without disabling the independent tariff a
   expect(mockReadTariff).toHaveBeenCalledTimes(1);
   expect(mockReadFactor).toHaveBeenCalledTimes(1);
   expect(service.update).not.toHaveBeenCalled();
-  expect(service.delete).not.toHaveBeenCalled();
+  expect(service.deleteWithReceipt).not.toHaveBeenCalled();
 });
 it.each(["GERENTE", "SUPERADMIN"])(
   "retains the existing metadata writer controls for %s",
@@ -272,7 +274,7 @@ it("drops an old catalog response after credentials change", async () => {
   ).not.toBeInTheDocument();
 });
 it("retains a lost catalog deletion across filtering and reopening and keeps other writes blocked", async () => {
-  service.delete.mockRejectedValueOnce(new Error("private-delete"));
+  service.deleteWithReceipt.mockRejectedValueOnce(new Error("private-delete"));
   render(<Catalog />);
   await screen.findByRole("article", { name: "Zona Centro" });
   fireEvent.click(screen.getByRole("button", { name: "Eliminar zona Centro" }));
@@ -295,15 +297,11 @@ it("retains a lost catalog deletion across filtering and reopening and keeps oth
   );
   await screen.findByText(/Ficha consultada. Lo observado no demuestra/);
   expect(service.getById).toHaveBeenCalledWith(id);
-  expect(service.delete).toHaveBeenCalledTimes(1);
+  expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
   expect(toast.success).not.toHaveBeenCalled();
 });
 it("keeps a catalog deletion confirmed when a subsequent explicit catalog read fails", async () => {
-  service.delete.mockResolvedValueOnce({
-    id,
-    message: "Zona eliminada exitosamente",
-    metadata_revision: "a".repeat(64),
-  });
+  service.deleteWithReceipt.mockImplementationOnce(async (id, revision, requestKey, actorId) => ({version:1,request_key:requestKey,actor_id:actorId,zone_id:id,metadata_revision:revision,created_at:"2026-12-21T00:00:00Z",result:{id,message:"Zona eliminada exitosamente",metadata_revision:revision}}));
   render(<Catalog />);
   await screen.findByRole("article", { name: "Zona Centro" });
   fireEvent.click(screen.getByRole("button", { name: "Eliminar zona Centro" }));
@@ -313,7 +311,7 @@ it("keeps a catalog deletion confirmed when a subsequent explicit catalog read f
   service.getAll.mockRejectedValueOnce(new Error("private catalog"));
   fireEvent.click(screen.getByRole("button", { name: "Actualizar catálogo" }));
   await screen.findByText(/La eliminación sigue confirmada/);
-  expect(service.delete).toHaveBeenCalledTimes(1);
+  expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
   expect(
     screen.getByRole("heading", { name: "Resultado confirmado" }),
   ).toBeInTheDocument();

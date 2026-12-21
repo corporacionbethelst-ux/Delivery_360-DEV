@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from uuid import UUID
 import sys
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -83,6 +84,19 @@ def probe(config):
         if status != 200 or any(actual.get(k) != v for k, v in expected.items()):
             raise ValueError("Restored creation receipt differs from the backup")
         checks.append("restored_order_creation_receipt_matches_backup_without_post")
+    for expected in config.get("zone_deletion_receipts", []):
+        key = expected.get("request_key")
+        if not isinstance(key, str) or not re.fullmatch(r"[0-9a-f-]{36}", key):
+            raise ValueError("Invalid restored zone deletion key")
+        try:
+            if str(UUID(key)) != key:
+                raise ValueError("Noncanonical key")
+        except ValueError:
+            raise ValueError("Invalid restored zone deletion key") from None
+        status, raw = request("/api/v1/zones/deletion-requests/" + key, token=token)
+        if status != 200 or json.loads(raw) != expected:
+            raise ValueError("Restored zone deletion receipt differs from the backup")
+        checks.append("restored_zone_deletion_receipt_matches_backup_without_mutation")
     document = config.get("document")
     if not document:
         raise ValueError("A restored document is required for the download probe")

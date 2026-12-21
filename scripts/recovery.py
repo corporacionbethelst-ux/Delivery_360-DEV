@@ -1,6 +1,7 @@
 """Private offline backup and isolated restore rehearsal for the marked local lab."""
 
 import argparse
+from datetime import datetime
 import hashlib
 import io
 import ipaddress
@@ -707,6 +708,41 @@ class Recovery:
                     )
                 )
             api_config.update(creation_receipts=[r["receipt"] for r in receipt_rows])
+            deletion_rows = []
+            if m["tables"].get("zone_deletion_receipts", {}).get("rows", 0):
+                deletion_rows = json.loads(
+                    self.sql(
+                        "SELECT coalesce(json_agg(r),'[]'::json) FROM (SELECT actor_id,request_key,zone_id,metadata_revision,to_char(created_at,'YYYY-MM-DD HH24:MI:SS.US') AS created_at FROM zone_deletion_receipts WHERE actor_id=(SELECT id FROM users WHERE email='"
+                        + account["email"].replace("'", "''")
+                        + "') ORDER BY request_key LIMIT 10) r"
+                    )
+                )
+            deletion_receipts = []
+            for row in deletion_rows:
+                stamp = datetime.fromisoformat(row["created_at"])
+                if stamp.tzinfo is not None:
+                    raise ValueError("Unexpected deletion receipt timezone")
+                deletion_receipts.append(
+                    dict(
+                        version=1,
+                        **{
+                            key: row[key]
+                            for key in (
+                                "actor_id",
+                                "request_key",
+                                "zone_id",
+                                "metadata_revision",
+                            )
+                        },
+                        created_at=stamp.isoformat() + "Z",
+                        result=dict(
+                            id=row["zone_id"],
+                            message="Zona eliminada exitosamente",
+                            metadata_revision=row["metadata_revision"],
+                        )
+                    )
+                )
+            api_config.update(zone_deletion_receipts=deletion_receipts)
             api_config.update(account=account, document=document)
             probe_command = self.probe_command(names, python)
             for _ in range(60):
@@ -756,6 +792,12 @@ class Recovery:
                 "order_creation_receipts"
             ):
                 raise ValueError("Restored creation receipts changed during API reads")
+            if after.get("zone_deletion_receipts") != m["tables"].get(
+                "zone_deletion_receipts"
+            ):
+                raise ValueError(
+                    "Restored zone deletion receipts changed during API reads"
+                )
             if set(after) != set(m["tables"]):
                 raise ValueError("El arranque cambió el inventario de tablas")
             if any(after.get(t) != m["tables"].get(t) for t in FINANCIAL_TABLES):

@@ -8,11 +8,12 @@ import { zoneService } from "@/services/zone.service";
 import {
   readZoneMetadata,
   readZoneUpdateAcknowledgement,
-  readZoneDeletionAcknowledgement,
   type ZoneMetadata,
 } from "@/lib/zone-mutation-outcome";
 import { isZoneMetadataRevision } from "@/lib/zone-metadata-revision";
-import type { Zone } from "@/types/zone";
+import { readZoneDeletionReceipt } from "@/lib/zone-deletion-receipt";
+import { createZoneDeletionKey } from "@/lib/zone-deletion-request";
+import type { ZoneDeletionReceipt, Zone } from "@/types/zone";
 import { toast } from "@/lib/feedback";
 import {
   Dialog,
@@ -39,6 +40,9 @@ export interface ZoneMutation {
   phase: Phase;
   target: Target;
   payload?: ZoneMetadata;
+  requestKey?: string;
+  actorId?: string;
+  receipt?: ZoneDeletionReceipt;
   message?: string;
   notice?: string;
 }
@@ -55,6 +59,7 @@ export function useZoneMutation({
   const actorKey = JSON.stringify([user?.id, user?.role, isAuthenticated]);
   const actorIdentity = useRef(actorKey);
   actorIdentity.current = actorKey;
+  const operationOwner = useRef(actorKey);
   const permitted =
     isAuthenticated && !!user && ["GERENTE", "SUPERADMIN"].includes(user.role);
   const [operation, setOperation] = useState<ZoneMutation | null>(null),
@@ -71,7 +76,13 @@ export function useZoneMutation({
       alive.current = false;
     };
   }, []);
+  useEffect(() => {
+    current.current = null;
+    setOperation(null);
+    setOpen(false);
+  }, [actorKey]);
   const replace = (next: ZoneMutation | null) => {
+    operationOwner.current = actorIdentity.current;
     current.current = next;
     setOperation(next);
   };
@@ -85,6 +96,9 @@ export function useZoneMutation({
       ...op,
       payload: undefined,
       phase: "denied",
+      requestKey: undefined,
+      actorId: undefined,
+      receipt: undefined,
       message:
         "El acceso no permite continuar. Los cambios del borrador se retiraron.",
       notice: undefined,
@@ -102,7 +116,10 @@ export function useZoneMutation({
       setOpen(true);
       return;
     }
+    if (op.kind === "delete" && (!op.requestKey || op.actorId !== user?.id))
+      return;
     const actor = actorIdentity.current;
+    let receipt: ZoneDeletionReceipt | undefined;
     replace({ ...op, phase: "sending", message: undefined, notice: undefined });
     setOpen(true);
     let task: ReturnType<typeof capturePrivateTask> | undefined;
@@ -118,21 +135,25 @@ export function useZoneMutation({
         if (!alive.current || actorIdentity.current !== actor) return;
         readZoneUpdateAcknowledgement(result, op.target.id, op.payload!);
       } else {
-        const result = await zoneService.delete(
+        const result = await zoneService.deleteWithReceipt(
           op.target.id,
           op.target.metadata_revision,
+          op.requestKey!,
+          op.actorId!,
         );
         task.assertCurrent();
         if (!alive.current || actorIdentity.current !== actor) return;
-        readZoneDeletionAcknowledgement(
-          result,
-          op.target.id,
-          op.target.metadata_revision,
-        );
+        receipt = readZoneDeletionReceipt(result, {
+          requestKey: op.requestKey!,
+          actorId: op.actorId!,
+          zoneId: op.target.id,
+          metadataRevision: op.target.metadata_revision,
+        });
       }
       replace({
         ...op,
         phase: "confirmed",
+        receipt,
         message:
           op.kind === "update"
             ? "Zona actualizada correctamente."
@@ -222,7 +243,24 @@ export function useZoneMutation({
       setOpen(true);
       return;
     }
-    replace({ kind: "delete", phase: "ready", target: { ...target } });
+    try {
+      const requestKey = createZoneDeletionKey();
+      replace({
+        kind: "delete",
+        phase: "ready",
+        target: { ...target },
+        requestKey,
+        actorId: user!.id,
+      });
+    } catch {
+      replace({
+        kind: "delete",
+        phase: "incompatible",
+        target: { ...target },
+        message:
+          "No se pudo preparar una clave segura. Usa un navegador compatible antes de eliminar; no se envió la solicitud.",
+      });
+    }
     setOpen(true);
   };
   const confirmDelete = () => {
@@ -329,15 +367,78 @@ export function useZoneMutation({
       if (alive.current) setReading(false);
     }
   };
+  const readReceipt = async () => {
+    const op = current.current;
+    if (
+      !permitted ||
+      !op ||
+      op.kind !== "delete" ||
+      op.phase !== "uncertain" ||
+      !op.requestKey ||
+      op.actorId !== user?.id ||
+      readLock.current
+    )
+      return;
+    const actor = actorIdentity.current;
+    readLock.current = true;
+    setReading(true);
+    let task: ReturnType<typeof capturePrivateTask> | undefined;
+    try {
+      task = capturePrivateTask();
+      const value = await zoneService.getDeletionReceipt(
+        op.requestKey,
+        op.actorId,
+      );
+      task.assertCurrent();
+      if (!alive.current || actorIdentity.current !== actor) return;
+      const receipt = readZoneDeletionReceipt(value, {
+        requestKey: op.requestKey,
+        actorId: op.actorId,
+        zoneId: op.target.id,
+        metadataRevision: op.target.metadata_revision,
+      });
+      replace({
+        ...op,
+        receipt,
+        phase: "confirmed",
+        message: "El comprobante confirma la eliminación de esta zona.",
+        notice: undefined,
+      });
+    } catch (failure: unknown) {
+      if (
+        !alive.current ||
+        actorIdentity.current !== actor ||
+        (task && !task.isCurrent())
+      )
+        return;
+      const status =
+        failure && typeof failure === "object" && "status" in failure
+          ? failure.status
+          : undefined;
+      if (status === 401 || status === 403) retire(op);
+      else
+        replace({
+          ...op,
+          notice:
+            status === 404
+              ? "No hay un comprobante disponible en esta consulta. La solicitud podría seguir en curso; se conserva el bloqueo y no se reenvía."
+              : "No se pudo confirmar el comprobante. Conserva la clave; la operación sigue bloqueada y no se reenvía.",
+        });
+    } finally {
+      readLock.current = false;
+      if (alive.current) setReading(false);
+    }
+  };
   return {
-    operation,
-    open,
+    operation: operationOwner.current === actorKey ? operation : null,
+    open: operationOwner.current === actorKey && open,
     reading,
     changeOpen,
     save,
     validate,
     beginDelete,
     confirmDelete,
+    readReceipt,
     read,
     catalog: !!onRefresh,
     busy: !!operation && operation.phase !== "rejected",
@@ -360,6 +461,7 @@ export function ZoneMutationDialog({
     reading,
     changeOpen,
     confirmDelete,
+    readReceipt,
     read,
   } = control;
   useEffect(() => {
@@ -411,6 +513,34 @@ export function ZoneMutationDialog({
           <p className="break-all font-mono text-xs text-slate-600">
             ID zona: {op.target.id}
           </p>
+          {op.kind === "delete" && op.requestKey && (
+            <div className="space-y-2 rounded-xl border border-violet-200 bg-gradient-to-br from-violet-50 to-cyan-50 p-3">
+              <label
+                htmlFor="zone-deletion-key"
+                className="text-sm font-semibold text-violet-950"
+              >
+                Clave del comprobante
+              </label>
+              <input
+                id="zone-deletion-key"
+                aria-label="Clave del comprobante"
+                readOnly
+                value={op.requestKey}
+                className="w-full min-w-0 rounded-lg border border-violet-200 bg-white p-2 font-mono text-xs"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              <p className="text-xs leading-relaxed text-slate-700">
+                Conserva esta clave para consultar el resultado si sales o
+                recargas. La consulta del comprobante no repite la eliminación.
+              </p>
+              {op.receipt && (
+                <p role="status" className="text-sm text-emerald-900">
+                  Comprobante verificado para esta zona y solicitud.
+                </p>
+              )}
+            </div>
+          )}
           {op.phase === "ready" && (
             <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
               Esta acción no se puede deshacer. El backend liberará a los
@@ -453,11 +583,11 @@ export function ZoneMutationDialog({
           )}
           {op.phase === "uncertain" && (
             <p className="rounded-xl bg-gradient-to-br from-violet-50 to-cyan-50 p-3 text-sm leading-relaxed text-blue-950">
-              Consultar solo lee el estado actual. No confirma ni revierte el
-              envío anterior y mantiene bloqueadas nuevas escrituras desde esta
-              pantalla, incluso al cerrar y reabrir el diálogo. Salir o recargar
-              descarta esta barrera local. Una consulta posterior no garantiza
-              que un envío anterior haya terminado.
+              Consultar la ficha solo lee el estado actual. No confirma ni
+              revierte el envío anterior y mantiene bloqueadas nuevas escrituras
+              desde esta pantalla, incluso al cerrar y reabrir el diálogo. Salir
+              o recargar descarta esta barrera local. Una consulta posterior no
+              garantiza que un envío anterior haya terminado.
             </p>
           )}
         </div>
@@ -474,6 +604,18 @@ export function ZoneMutationDialog({
               {deleteLabel}
             </Button>
           )}
+          {op.kind === "delete" &&
+            op.phase === "uncertain" &&
+            op.requestKey && (
+              <Button
+                className="w-full"
+                variant="outline"
+                disabled={pending}
+                onClick={readReceipt}
+              >
+                {reading ? "Consultando…" : "Consultar comprobante"}
+              </Button>
+            )}
           {(["uncertain", "conflict", "incompatible"].includes(op.phase) ||
             (op.phase === "confirmed" &&
               (op.kind === "update" || control.catalog))) && (

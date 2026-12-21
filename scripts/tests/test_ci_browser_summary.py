@@ -19,11 +19,11 @@ class BrowserSummaryTests(unittest.TestCase):
     def test_complete_success_is_explicit_and_source_bound(self):
         statuses = {key: "success" for key, _ in summary.SCENARIOS}
         data, markdown = summary.report(statuses, REVISION, "123")
-        self.assertEqual(data["total"], 28)
-        self.assertEqual(data["counts"]["success"], 28)
+        self.assertEqual(data["total"], 29)
+        self.assertEqual(data["counts"]["success"], 29)
         self.assertTrue(data["all_scenarios_succeeded"])
         self.assertEqual(data["source_revision"], REVISION)
-        self.assertIn("Aprobados: 28/28", markdown)
+        self.assertIn("Aprobados: 29/29", markdown)
 
     def test_failure_cancellation_and_skip_never_become_success(self):
         for outcome in ("failure", "cancelled", "skipped", ""):
@@ -32,14 +32,14 @@ class BrowserSummaryTests(unittest.TestCase):
                 statuses["sessions"] = outcome
                 data, _ = summary.report(statuses, REVISION, "123")
                 self.assertFalse(data["all_scenarios_succeeded"])
-                self.assertEqual(data["counts"]["success"], 27)
+                self.assertEqual(data["counts"]["success"], 28)
                 self.assertEqual(data["counts"][outcome], 1)
 
     def test_missing_steps_remain_unexecuted(self):
         data, markdown = summary.report({}, REVISION, "123")
-        self.assertEqual(data["counts"][""], 28)
+        self.assertEqual(data["counts"][""], 29)
         self.assertFalse(data["all_scenarios_succeeded"])
-        self.assertIn("Sin ejecutar: 28", markdown)
+        self.assertIn("Sin ejecutar: 29", markdown)
 
     def test_unreviewed_metadata_is_rejected_without_echoing_payloads(self):
         for outcomes, revision, run in (

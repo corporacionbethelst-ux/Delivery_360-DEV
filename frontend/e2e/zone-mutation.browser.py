@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from uuid import UUID
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright, expect
 
@@ -110,7 +111,7 @@ def main():
                     headers = {
                         "access-control-allow-origin": base,
                         "access-control-allow-headers": "authorization,content-type",
-                        "access-control-allow-methods": "GET,PATCH,DELETE,OPTIONS",
+                        "access-control-allow-methods": "GET,PATCH,POST,DELETE,OPTIONS",
                     }
                     if request.method == "OPTIONS":
                         route.fulfill(status=204, headers=headers)
@@ -147,7 +148,7 @@ def main():
                                 ],
                                 headers=headers,
                             )
-                    elif path in ("/api/v1/zones/" + ident, "/api/v1/zones/" + ident + "/metadata"):
+                    elif path in ("/api/v1/zones/" + ident, "/api/v1/zones/" + ident + "/metadata") or path.startswith("/api/v1/zones/" + ident + "/deletion-requests/"):
                         if request.method == "GET":
                             reads.append(
                                 dict(
@@ -224,15 +225,17 @@ def main():
                                         },
                                         headers=headers,
                                     )
-                        elif request.method == "DELETE":
-                            assert path.endswith("/metadata") and request.headers.get("if-match") == '"' + "a" * 64 + '"'
+                        elif request.method == "POST":
+                            key = path.rsplit("/", 1)[1]
+                            assert str(UUID(key)) == key and UUID(key).version == 4
+                            assert path == "/api/v1/zones/" + ident + "/deletion-requests/" + key and request.headers.get("if-match") == '"' + "a" * 64 + '"'
                             assert request.post_data is None
                             writes.append(
                                 dict(
                                     width=width,
                                     scenario=scenario,
                                     path=path,
-                                    method="DELETE",
+                                    method="POST",
                                 )
                             )
                             state["deleted"] = scenario != "delete-catalog-lost-found"
@@ -240,9 +243,7 @@ def main():
                                 route.abort("failed")
                             else:
                                 route.fulfill(
-                                    json=dict(
-                                        id=ident, message="Zona eliminada exitosamente", metadata_revision="a" * 64
-                                    ),
+                                    json=dict(version=1, request_key=key, actor_id="11111111-1111-4111-8111-111111111111", zone_id=ident, metadata_revision="a" * 64, created_at="2026-12-21T00:00:00Z", result=dict(id=ident, message="Zona eliminada exitosamente", metadata_revision="a" * 64)),
                                     headers=headers,
                                 )
                         else:
@@ -549,7 +550,7 @@ def main():
         json.dumps(report, indent=2) + "\n"
     )
     print(
-        "PASS: 20 zone mutation scenarios, 10 PATCH, 8 DELETE, 32 operational GET, 22 screenshots; no financial writes"
+        "PASS: 20 zone mutation scenarios, 10 PATCH, 8 keyed deletion POST, 32 operational GET, 22 screenshots; no financial writes"
     )
 
 

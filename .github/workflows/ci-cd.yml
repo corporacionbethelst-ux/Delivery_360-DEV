@@ -831,6 +831,7 @@ jobs:
           python frontend/e2e/vehicle-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-create
           python frontend/e2e/zone-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-create
           python frontend/e2e/zone-mutation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-mutation
+          python frontend/e2e/zone-deletion-receipts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-deletion-receipts
           python frontend/e2e/riders.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/riders
           python frontend/e2e/rider-profile-documents.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/profile-documents
           python frontend/e2e/shifts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/shifts
@@ -1026,6 +1027,12 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-delivery-read.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/delivery-reads
+      - name: Verify real zone deletion receipts and preserve one for recovery
+        id: zone_receipts
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-zone-deletion-receipts.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/zone-deletion-receipts
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1087,6 +1094,7 @@ jobs:
               "maps": "${{ steps.maps.outcome }}",
               "shifts": "${{ steps.shifts.outcome }}",
               "delivery_reads": "${{ steps.delivery_reads.outcome }}",
+              "zone_receipts": "${{ steps.zone_receipts.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }

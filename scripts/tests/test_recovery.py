@@ -381,6 +381,89 @@ class RecoveryTests(unittest.TestCase):
         ), self.assertRaisesRegex(ValueError, "differs"):
             recovery_probe.probe(config)
 
+    def zone_deletion_probe_fixture(self, change=None, status=200):
+        opener, config = self.receipt_probe_fixture()
+        config.pop("creation_receipts")
+        responses = list(opener.open.side_effect)
+        expected = dict(
+            version=1,
+            request_key="00000000-0000-4000-8000-000000000202",
+            actor_id="00000000-0000-4000-8000-000000000001",
+            zone_id="00000000-0000-4000-8000-000000000002",
+            metadata_revision="a" * 64,
+            created_at="2026-12-21T00:00:00.123400Z",
+            result=dict(
+                id="00000000-0000-4000-8000-000000000002",
+                message="Zona eliminada exitosamente",
+                metadata_revision="a" * 64,
+            ),
+        )
+        response = MagicMock()
+        response.code = status
+        response.read.return_value = json.dumps({**expected, **(change or {})}).encode()
+        response.__enter__.return_value = response
+        responses[7] = response
+        opener.open.side_effect = responses
+        config["zone_deletion_receipts"] = [expected]
+        return opener, config
+
+    def test_populated_zone_deletion_receipt_is_verified_without_mutation(self):
+        opener, config = self.zone_deletion_probe_fixture()
+        with patch.object(recovery_probe, "build_opener", return_value=opener):
+            checks = recovery_probe.probe(config)
+        self.assertIn(
+            "restored_zone_deletion_receipt_matches_backup_without_mutation", checks
+        )
+        calls = [c.args[0] for c in opener.open.call_args_list]
+        self.assertEqual(
+            [r.full_url for r in calls if r.get_method() != "GET"],
+            ["http://127.0.0.1:8000/api/v1/auth/login"],
+        )
+        self.assertTrue(
+            any(
+                r.full_url.endswith(
+                    "/zones/deletion-requests/00000000-0000-4000-8000-000000000202"
+                )
+                for r in calls
+            )
+        )
+
+    def test_changed_zone_deletion_receipt_is_refused(self):
+        for change in [
+            {"actor_id": "another"},
+            {"zone_id": "another"},
+            {"metadata_revision": "b" * 64},
+            {"created_at": "2026-12-22T00:00:00Z"},
+            {"result": {}},
+        ]:
+            with self.subTest(change=change):
+                opener, config = self.zone_deletion_probe_fixture(change)
+                with patch.object(
+                    recovery_probe, "build_opener", return_value=opener
+                ), self.assertRaisesRegex(ValueError, "differs"):
+                    recovery_probe.probe(config)
+
+    def test_missing_restored_zone_deletion_receipt_is_not_confirmation(self):
+        opener, config = self.zone_deletion_probe_fixture(status=404)
+        with patch.object(
+            recovery_probe, "build_opener", return_value=opener
+        ), self.assertRaisesRegex(ValueError, "differs"):
+            recovery_probe.probe(config)
+
+    def test_invalid_restored_zone_deletion_key_is_refused_before_lookup(self):
+        opener, config = self.zone_deletion_probe_fixture()
+        config["zone_deletion_receipts"][0]["request_key"] = "private-invalid-key"
+        with patch.object(
+            recovery_probe, "build_opener", return_value=opener
+        ), self.assertRaisesRegex(ValueError, "Invalid restored zone deletion key"):
+            recovery_probe.probe(config)
+        self.assertFalse(
+            any(
+                "/zones/deletion-requests/" in c.args[0].full_url
+                for c in opener.open.call_args_list
+            )
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
