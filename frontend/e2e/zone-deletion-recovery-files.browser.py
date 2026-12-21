@@ -16,7 +16,7 @@ def main():
     base = a.base_url.rstrip("/")
     assert urlparse(base).hostname in ("localhost", "127.0.0.1")
     a.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    actor = "11111111-1111-4111-8111-111111111111"
+    actor = "abcdef01-abcd-4abc-8abc-abcdef012345"
     zone = "123e4567-e89b-42d3-a456-426614174000"
     other = "123e4567-e89b-42d3-a456-426614174002"
     fixed = "11111111-1111-4111-8111-111111111120"
@@ -224,6 +224,8 @@ def main():
                 page.get_by_role("button", name="Recuperar solicitud desde archivo", exact=True).click()
                 d = page.get_by_role("dialog")
                 raw = json.dumps(record)
+                if case in ("file-confirmed", "file-missing", "file-contradictory"):
+                    raw = json.dumps(dict(record, actorId=actor.upper()))
                 if case == "file-foreign": raw = json.dumps(dict(record, actorId=other))
                 if case == "file-corrupt": raw = json.dumps(dict(record, token="private diagnostic"))
                 if case == "file-oversized": raw = "x"*1025

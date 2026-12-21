@@ -18,7 +18,10 @@ Superadmin. No experimentar con zonas operativas.
    registro ni se envía una eliminación. No limpiar una incertidumbre real para
    repetir: investigar primero su comprobante con la cuenta original.
 
-Automatización: suite Jest, tipos, lint y compilación de frontend. El CI conserva
+Automatización: suite Jest, tipos, lint y compilación de frontend. La recuperación también debe admitir la escritura equivalente de UUID en
+mayúsculas y consultar usando la cuenta de la sesión.
+
+El CI conserva
 los358checks anteriores y añade16 casos a320/390px:6descargas reales seguidas del
 cierre de pestaña,6POSTsimulados únicos y6GETexplícitos; archivos ajenos,alterados,
 excesivos,reservas existentes y almacenamiento rechazado no generan escrituras.

@@ -24,6 +24,9 @@ consulta explícitamente el comprobante; cuenta/clave/zona/revisión y resultado
 completo deben coincidir.404, error o contradicción conservan el bloqueo. Solo
 un comprobante válido confirma y retira la reserva correspondiente.
 
+Los UUID de cuenta equivalentes en mayúsculas se vinculan al identificador de
+la sesión, manteniendo consultable el registro recuperado.
+
 La lectura asíncrona del archivo queda vinculada a la cuenta y generación de
 credenciales. Cerrar, desmontar, cambiar de cuenta, rotar credenciales o iniciar
 otra operación descarta una lectura tardía. El controlador observa únicamente

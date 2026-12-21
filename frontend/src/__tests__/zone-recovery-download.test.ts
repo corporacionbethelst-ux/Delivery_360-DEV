@@ -9,3 +9,9 @@ it.each([{...record,token:'not-exported'},{...record,metadataRevision:'invalid'}
 it('emits no import event when existing data prevents recovery',()=>{importZoneDeletionRecovery(JSON.stringify(record),actor);const event=jest.fn();window.addEventListener(ZONE_DELETION_IMPORTED,event);try{expect(()=>importZoneDeletionRecovery(JSON.stringify(record),actor)).toThrow();expect(event).not.toHaveBeenCalled();expect(readPendingZoneDeletion(actor)).toEqual(record);}finally{window.removeEventListener(ZONE_DELETION_IMPORTED,event);}});
 it('downloads only on explicit invocation and releases the temporary object URL',()=>{const click=jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function(this:HTMLAnchorElement){expect(this.download).toBe('delivery360-solicitud-pendiente.json');expect(this.href).toBe('blob:synthetic204');expect(this.isConnected).toBe(true);});downloadZoneDeletionRecovery(record);expect(click).toHaveBeenCalledTimes(1);expect(document.querySelector('a[download]')).toBeNull();expect(URL.revokeObjectURL).not.toHaveBeenCalled();jest.advanceTimersByTime(1000);expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:synthetic204');expect(readPendingZoneDeletion(actor)).toBeNull();});
 it('also cleans up when the browser download fails',()=>{jest.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{throw Error('unsupported');});expect(()=>downloadZoneDeletionRecovery(record)).toThrow();expect(document.querySelector('a[download]')).toBeNull();jest.advanceTimersByTime(1000);expect(URL.revokeObjectURL).toHaveBeenCalledTimes(1);});
+
+it('binds equivalent UUID casing to the authenticated actor representation',()=>{
+ const account='abcdef01-abcd-4abc-8abc-abcdef012345';
+ importZoneDeletionRecovery(JSON.stringify({...record,actorId:account.toUpperCase()}),account);
+ expect(readPendingZoneDeletion(account)?.actorId).toBe(account);
+});

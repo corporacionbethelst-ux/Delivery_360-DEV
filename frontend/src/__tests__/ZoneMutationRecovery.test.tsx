@@ -887,3 +887,13 @@ it("keeps the request blocked and private when download preparation fails", asyn
   expect(sessionStorage.getItem(journalKey)).not.toBeNull();
   expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
 });
+
+it("can query an imported actor UUID with equivalent casing using the current session identity", async () => {
+  mockUser = "abcdef01-abcd-4abc-8abc-abcdef012345";
+  render(<Shell />);
+  act(() => importZoneDeletionRecovery(JSON.stringify({...savedDeletion,actorId:mockUser.toUpperCase()}),mockUser));
+  fireEvent.click(screen.getByRole("button", {name: "Consultar comprobante"}));
+  await screen.findByText(/El comprobante confirma/);
+  expect(service.getDeletionReceipt).toHaveBeenCalledWith(requestKey,mockUser);
+  expect(service.deleteWithReceipt).not.toHaveBeenCalled();
+});

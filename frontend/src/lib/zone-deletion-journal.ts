@@ -64,6 +64,7 @@ export function serializeZoneDeletionRecovery(value: PendingZoneDeletion): strin
 /** Explicit offline import; refuses another account or an occupied tab journal. */
 export function importZoneDeletionRecovery(raw: string, actor: string): void {
   const value = parse(raw, actor);
-  rememberZoneDeletion(value);
+  // UUID comparison is case-insensitive; controller ownership uses the session ID.
+  rememberZoneDeletion({ ...value, actorId: actor });
   window.dispatchEvent(new CustomEvent(ZONE_DELETION_IMPORTED, { detail: actor }));
 }
