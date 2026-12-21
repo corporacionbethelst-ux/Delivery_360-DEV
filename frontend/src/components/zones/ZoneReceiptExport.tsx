@@ -15,7 +15,10 @@ export function ZoneReceiptExport({ receipt, expected }: {
   const { user, isAuthenticated } = useAuthStore();
   const [failed, setFailed] = useState(false);
   const task = useMemo(() => {
-    try { return capturePrivateTask(); } catch { return null; }
+    try {
+      if (receipt.actor_id.toLowerCase() !== expected.actorId.toLowerCase()) return null;
+      return capturePrivateTask();
+    } catch { return null; }
   }, [receipt, expected.actorId]);
   if (!isAuthenticated || !user || user.id !== expected.actorId ||
     typeof receipt.actor_id !== "string" ||
