@@ -1,3 +1,11 @@
+## Entrega203: recuperación en la misma pestaña
+
+Reserva verificada antes del POST y recuperación explícita tras recargar,
+conservando cuenta/zona/revisión/clave; sin escrituras automáticas. Pruebas y
+límites en ENTREGA_203.md. Aún pendiente coordinación entre pestañas/dispositivos
+y persistencia tras cerrar la pestaña. Avance22/35(63%); no reemplaza aceptación
+humana, infraestructura definitiva ni acuerdos SLO/RPO/RTO.
+
 ## Entrega202: interfaz de comprobantes y prueba de recuperación poblada
 
 Adopta el protocolo de eliminación con clave visible y lectura explícita del comprobante; añade consulta independiente por cuenta y conserva el bloqueo ante404. Amplía pruebas móviles y recupera un comprobante real desde la copia sin repetir escrituras. No declara un diario persistente ni barreras entre recargas/pestañas. Ver ENTREGA_202.md y AVANCE_202.md. Integración condicionada a CI completo y publicación201 verificada. Avance22/35(63%),13criterios pendientes.

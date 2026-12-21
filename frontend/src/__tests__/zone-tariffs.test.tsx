@@ -42,6 +42,7 @@ const saved = () => ({
   updated_by: actor,
 });
 beforeEach(() => {
+  sessionStorage.clear();
   jest.resetAllMocks();
   mockRole = "GERENTE";
   clearStoredTokens();

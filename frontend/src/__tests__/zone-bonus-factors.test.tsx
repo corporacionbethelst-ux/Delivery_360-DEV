@@ -56,6 +56,7 @@ const frozen = () => ({
   basis: "declared_exact",
 });
 beforeEach(() => {
+  sessionStorage.clear();
   jest.resetAllMocks();
   mockRole = "GERENTE";
   clearStoredTokens();
