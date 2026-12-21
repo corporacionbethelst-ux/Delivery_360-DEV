@@ -4,6 +4,7 @@ import {
   ZoneMutationDialog,
 } from "@/components/zones/ZoneMutationDialog";
 
+import { ZoneRecoveryVault } from "@/components/zones/ZoneRecoveryVault";
 import { ZoneDeletionRecoveryFile } from "@/components/zones/ZoneDeletionRecoveryFile";
 import { ZoneDeletionReceiptLookup } from "@/components/zones/ZoneDeletionReceiptLookup";
 
@@ -286,7 +287,8 @@ function ZoneCatalog() {
         </Alert>
       )}
 
-      {canWrite && <><ZoneDeletionReceiptLookup /><ZoneDeletionRecoveryFile disabled={mutation.busy} /></>}
+      {canWrite && <><ZoneDeletionReceiptLookup /><ZoneDeletionRecoveryFile disabled={mutation.busy} />
+          <ZoneRecoveryVault disabled={mutation.sending || mutation.reading} /></>}
 
       {/* Barra de Búsqueda y Filtros Rápidos */}
       <Card className={operationStyles.panel}>

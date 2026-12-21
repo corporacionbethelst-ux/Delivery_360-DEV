@@ -1,3 +1,12 @@
+## Entrega 205: copia local transaccional y retirada verificada
+
+Copia explícita por cuenta en IndexedDB, recuperación tras cerrar la pestaña sin
+replay y retirada exacta tras comprobante completo. Reserva local transaccional
+entre pestañas, sin coordinar escrituras de negocio. Protección de sesión y
+contratos/móvil con IndexedDB nativo. Ver ENTREGA_205.md y PRUEBAS_205.md.
+Continúan respaldo automático, coordinación de negocio, recuperación de PATCH y
+los 13 criterios productivos. Avance 22/35 (63%).
+
 ## Entrega204: archivo manual de recuperación
 
 Descarga mínima de solicitud incierta e importación por su cuenta original tras
