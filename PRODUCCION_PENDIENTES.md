@@ -1,3 +1,11 @@
+## Entrega204: archivo manual de recuperación
+
+Descarga mínima de solicitud incierta e importación por su cuenta original tras
+cerrar la pestaña. Consulta posterior explícita; sin replay, sobrescrituras ni
+consultas automáticas. Contratos y descargas móviles verificables. Ver
+ENTREGA_204.md. Continúan pendientes coordinación entre pestañas/dispositivos y
+respaldo automático. Avance22/35(63%);13criterios productivos sin cerrar.
+
 ## Entrega203: recuperación en la misma pestaña
 
 Reserva verificada antes del POST y recuperación explícita tras recargar,

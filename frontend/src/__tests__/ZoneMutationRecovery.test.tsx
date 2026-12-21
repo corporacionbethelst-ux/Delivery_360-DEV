@@ -1,3 +1,4 @@
+import { importZoneDeletionRecovery, ZONE_DELETION_IMPORTED } from "@/lib/zone-deletion-journal";
 import { useState } from "react";
 import {
   act,
@@ -840,4 +841,49 @@ it('does not retain a definitively rejected deletion after remount', async () =>
   service.deleteWithReceipt.mockRejectedValueOnce({status: 422}); const first = render(<Shell />); start('delete');
   await screen.findByText(/La eliminación fue rechazada/); expect(sessionStorage.getItem(journalKey)).toBeNull();
   first.unmount(); render(<Shell />); expect(screen.getByTestId('phase')).toHaveTextContent('idle');
+});
+
+it("recovers an explicitly imported identity into the mounted controller without HTTP", async () => {
+  render(<Shell />);
+  act(() => importZoneDeletionRecovery(JSON.stringify(savedDeletion), mockUser));
+  expect(screen.getByTestId("phase")).toHaveTextContent("uncertain");
+  expect(screen.getByLabelText("Clave del comprobante")).toHaveValue(requestKey);
+  expect(service.deleteWithReceipt).not.toHaveBeenCalled();
+  expect(service.getDeletionReceipt).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name: "Consultar comprobante"}));
+  await screen.findByText(/El comprobante confirma/);
+  expect(service.getDeletionReceipt).toHaveBeenCalledWith(requestKey, mockUser);
+  expect(sessionStorage.getItem(journalKey)).toBeNull();
+});
+it("ignores import notices for another account", () => {
+  render(<Shell />);
+  sessionStorage.setItem(journalKey, JSON.stringify(savedDeletion));
+  act(() => window.dispatchEvent(new CustomEvent(ZONE_DELETION_IMPORTED, {detail: other})));
+  expect(screen.getByTestId("phase")).toHaveTextContent("idle");
+  expect(service.getDeletionReceipt).not.toHaveBeenCalled();
+});
+it("exports an uncertain request only on explicit action without another business call", async () => {
+  Object.defineProperty(URL, "createObjectURL", {configurable: true, value: jest.fn(() => "blob:synthetic204")});
+  Object.defineProperty(URL, "revokeObjectURL", {configurable: true, value: jest.fn()});
+  const click = jest.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  service.deleteWithReceipt.mockRejectedValueOnce(Error("lost"));
+  render(<Shell />); start("delete"); await screen.findByRole("heading", {name: "Revisar resultado pendiente"});
+  const before = sessionStorage.getItem(journalKey);
+  fireEvent.click(screen.getByRole("button", {name: "Guardar archivo de recuperación"}));
+  expect(click).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.getItem(journalKey)).toBe(before);
+  expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
+  expect(service.getDeletionReceipt).not.toHaveBeenCalled();
+  expect(screen.getByTestId("phase")).toHaveTextContent("uncertain");
+  click.mockRestore();
+});
+it("keeps the request blocked and private when download preparation fails", async () => {
+  Object.defineProperty(URL, "createObjectURL", {configurable: true, value: jest.fn(() => {throw Error("private path");})});
+  service.deleteWithReceipt.mockRejectedValueOnce(Error("lost"));
+  render(<Shell />); start("delete"); await screen.findByRole("heading", {name: "Revisar resultado pendiente"});
+  fireEvent.click(screen.getByRole("button", {name: "Guardar archivo de recuperación"}));
+  expect(await screen.findByText(/No se pudo preparar el archivo/)).not.toHaveTextContent("private path");
+  expect(screen.getByTestId("phase")).toHaveTextContent("uncertain");
+  expect(sessionStorage.getItem(journalKey)).not.toBeNull();
+  expect(service.deleteWithReceipt).toHaveBeenCalledTimes(1);
 });

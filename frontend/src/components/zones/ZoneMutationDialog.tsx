@@ -14,7 +14,8 @@ import { isZoneMetadataRevision } from "@/lib/zone-metadata-revision";
 import { readZoneDeletionReceipt } from "@/lib/zone-deletion-receipt";
 import { createZoneDeletionKey } from "@/lib/zone-deletion-request";
 import { readPendingZoneDeletion, rememberZoneDeletion, forgetZoneDeletion,
-  type PendingZoneDeletion } from "@/lib/zone-deletion-journal";
+  ZONE_DELETION_IMPORTED, type PendingZoneDeletion } from "@/lib/zone-deletion-journal";
+import { downloadZoneDeletionRecovery } from "@/lib/zone-recovery-download";
 import type { ZoneDeletionReceipt, Zone } from "@/types/zone";
 import { toast } from "@/lib/feedback";
 import {
@@ -84,6 +85,14 @@ export function useZoneMutation({
     setOperation(null);
     setOpen(false);
     if (permitted) restorePending();
+    const imported = (event: Event) => {
+      if (!permitted || !alive.current || actorIdentity.current !== actorKey ||
+        (event as CustomEvent<unknown>).detail !== user?.id ||
+        current.current?.phase === "sending" || readLock.current) return;
+      restorePending();
+    };
+    window.addEventListener(ZONE_DELETION_IMPORTED, imported);
+    return () => window.removeEventListener(ZONE_DELETION_IMPORTED, imported);
     // Only account/role transitions restore; never fetch or replay automatically.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [actorKey]);
@@ -476,7 +485,20 @@ export function useZoneMutation({
       if (alive.current) setReading(false);
     }
   };
+  const exportRecovery = () => {
+    const op = current.current;
+    if (!permitted || !op || op.kind !== "delete" || op.phase !== "uncertain" ||
+      !op.requestKey || op.actorId !== user?.id || readLock.current) return;
+    try {
+      capturePrivateTask().assertCurrent();
+      downloadZoneDeletionRecovery(journal(op));
+      toast.success("Archivo de recuperación preparado. No confirma la eliminación.");
+    } catch {
+      replace({ ...op, notice: "No se pudo preparar el archivo. Conserva la clave visible; el envío sigue bloqueado y no se repite." });
+    }
+  };
   return {
+    exportRecovery,
     operation: operationOwner.current === actorKey ? operation : null,
     open: operationOwner.current === actorKey && open,
     reading,
@@ -668,6 +690,10 @@ export function ZoneMutationDialog({
                 {reading ? "Consultando…" : "Consultar comprobante"}
               </Button>
             )}
+          {op.kind === "delete" && op.phase === "uncertain" && op.requestKey && (
+            <Button className="w-full border-violet-200 text-violet-900" variant="outline"
+              disabled={pending} onClick={control.exportRecovery}>Guardar archivo de recuperación</Button>
+          )}
           {(["uncertain", "conflict", "incompatible"].includes(op.phase) ||
             (op.phase === "confirmed" &&
               (op.kind === "update" || control.catalog))) && (

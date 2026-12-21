@@ -9,6 +9,7 @@ export interface PendingZoneDeletion {
   requestKey: string;
 }
 const prefix = "delivery360:pending-zone-deletion:v1:";
+export const ZONE_DELETION_IMPORTED = "delivery360:zone-deletion-imported";
 const storageKey = (actor: string) => {
   if (!uuid.test(actor)) throw new Error("Identidad de consulta incompatible");
   return prefix + actor.toLowerCase();
@@ -52,4 +53,17 @@ export function forgetZoneDeletion(value: PendingZoneDeletion): boolean {
     window.sessionStorage.removeItem(storageKey(value.actorId));
     return readPendingZoneDeletion(value.actorId) === null;
   } catch { return false; }
+}
+
+/** A bounded portable identity; the server receipt remains the only proof. */
+export function serializeZoneDeletionRecovery(value: PendingZoneDeletion): string {
+  const raw = JSON.stringify(value);
+  parse(raw, value.actorId);
+  return raw;
+}
+/** Explicit offline import; refuses another account or an occupied tab journal. */
+export function importZoneDeletionRecovery(raw: string, actor: string): void {
+  const value = parse(raw, actor);
+  rememberZoneDeletion(value);
+  window.dispatchEvent(new CustomEvent(ZONE_DELETION_IMPORTED, { detail: actor }));
 }
