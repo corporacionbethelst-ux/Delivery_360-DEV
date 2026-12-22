@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderCreationReceiptExport } from "@/components/orders/OrderCreationReceiptExport";
 import React, { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { OrderCreateInput, PriorityLevel } from "@/services/order.service";
@@ -261,7 +262,7 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
         );
 
   return (
-    <div className="p-6 bg-gray-50 min-h-screen">
+    <div className={`p-6 bg-gray-50 min-h-screen ${creation.created ? "pb-32" : ""}`}>
       <div className="max-w-4xl mx-auto space-y-6">
         {/* Header */}
         <div className="flex items-center gap-4 mb-6">
@@ -394,6 +395,7 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
                 Preparar otra orden
               </Button>
             </div>
+            <OrderCreationReceiptExport receipt={creation.created} expected={{ actorId: owner, requestKey: creation.created.request_key, orderId: creation.created.order_id }} />
             {conservedIdentity}
           </section>
         )}

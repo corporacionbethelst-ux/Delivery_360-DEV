@@ -1,3 +1,12 @@
+## Entrega 209: copias operativas de creación de órdenes
+
+Descarga explícita desde confirmación y consulta, identidad y sesión vigentes,
+comprobante completo e importes originales exactos. Sin HTTP adicional, reenvío,
+cambios del recordatorio, firma digital o confirmación de pago. Errores centrales
+y ajuste móvil ante avisos inferiores. 24 casos nuevos / 20 archivos y un ensayo real
+con ambas vistas; 32 escenarios funcionales conservando los 31 anteriores.
+Ver ENTREGA_209.md y PRUEBAS_209.md. Avance 22/35 (63%); 13 criterios externos pendientes.
+
 ## Entrega 208: comprobantes originales de creación de órdenes
 
 Clave conservada visible y consulta manual por cuenta, sin reenvíos ni cambios
