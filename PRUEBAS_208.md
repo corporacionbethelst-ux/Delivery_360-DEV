@@ -1,9 +1,9 @@
 # Verificación de la entrega 208
 
-- Treinta y un contratos nuevos de lectura explícita, roles, importes originales,
+- Treinta y dos contratos nuevos de lectura explícita, roles, importes originales,
   validación, privacidad, sesiones, respuestas tardías, navegación y conservación
   de recordatorios. Los 31 contratos anteriores del formulario se conservan.
-- Suite frontend de4.976 pruebas/215 suites, tipos y compilación;497 herramientas.
+- Suite frontend de4.977 pruebas/215 suites, tipos y compilación;497 herramientas.
 - Dieciocho recorridos sintéticos a 320/390 px con 16 GET explícitos y cero POST:
   Superadmin, Gerente, Operador,404,403, precio contradictorio, clave inválida,
   recordatorio pendiente y nonce antiguo. Las APIs están interceptadas.

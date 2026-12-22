@@ -45,7 +45,7 @@ export function OrderCreationReceiptLookup() {
   };
   const lookup = async () => {
     if (!authorizedNow() || lock.current) return;
-    const requestKey = key.trim();
+    const requestKey = key.trim().toLowerCase();
     setReceipt(null); setError(null);
     if (!uuid.test(requestKey)) { setError("Introduce la clave UUID completa de creación."); return; }
     const actor = identity, owner = user!.id, ticket = ++sequence.current;
@@ -95,7 +95,7 @@ export function OrderCreationReceiptLookup() {
           <label htmlFor="order-creation-receipt-key" className="text-sm font-semibold text-slate-900">Clave de creación a consultar</label>
           <Input id="order-creation-receipt-key" value={key} disabled={pending}
             onChange={e => { setKey(e.target.value); setReceipt(null); setError(null); }}
-            autoComplete="off" spellCheck={false} className="font-mono text-xs" />
+            autoComplete="off" autoCapitalize="none" spellCheck={false} className="font-mono text-xs" />
           {pending && <p role="status" className="flex items-center gap-2 text-sm text-blue-900"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />Consultando creación…</p>}
           {error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">{error}</p>}
           {receipt && <section role="status" aria-label="Creación original verificada" className="space-y-3 rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-cyan-50 p-4 text-sm text-emerald-950">

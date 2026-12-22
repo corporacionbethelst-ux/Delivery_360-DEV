@@ -12,6 +12,9 @@ con la cuenta original, sin crear ni reenviar órdenes y sin cerrar o sustituir
 recordatorios. No consulta al abrir ni genera claves. Un 404 no demuestra que
 una solicitud anterior haya fallado o terminado.
 
+La clave escrita manualmente se normaliza a minúsculas sin cambiar su UUID,
+y el campo evita las mayúsculas automáticas del teclado móvil.
+
 La respuesta usa el validador existente de identidad, fecha, versión y precios
 decimales exactos. Presenta subtotal, envío y total USD originales, revisión uno,
 fecha en Caracas e identidad. No acredita cobro, precio vigente ni estado actual.

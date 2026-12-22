@@ -30,6 +30,13 @@ it.each(["SUPERADMIN", "GERENTE", "OPERADOR"])("reads original exact USD only on
   expect(mockRouter.push).toHaveBeenCalledWith(role === "OPERADOR" ? `/operator/orders/${order}` : `/manager/operations/orders/${order}`);
 });
 it.each(["", "bad-key", key + "suffix"])("rejects invalid UUID %s without HTTP", value => { render(<OrderCreationReceiptLookup />); open(); query(value); expect(get).not.toHaveBeenCalled(); expect(screen.getByRole("alert")).toHaveTextContent("UUID completa"); });
+it("canonicalizes a manually copied uppercase UUID before identity validation", async () => {
+  const canonical = "abcdefab-cdef-4abc-8abc-abcdefabcdef";
+  get.mockResolvedValueOnce({ ...receipt(), request_key: canonical } as never);
+  render(<OrderCreationReceiptLookup />); open(); query("  " + canonical.toUpperCase() + "  ");
+  expect(await verified()).toHaveTextContent(canonical);
+  expect(get).toHaveBeenCalledWith("/orders/creation-requests/" + canonical);
+});
 it.each([404, 401, 403, 500])("keeps HTTP%s private and never offers a creation or navigation", async status => {
   get.mockRejectedValueOnce({ status, message: "private server details" }); render(<OrderCreationReceiptLookup />); open(); query();
   expect(await screen.findByRole("alert")).not.toHaveTextContent("private server details");
