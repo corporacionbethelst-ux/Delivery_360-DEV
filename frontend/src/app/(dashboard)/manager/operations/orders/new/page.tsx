@@ -30,6 +30,7 @@ import { exactMoneyLabel, priceOrder } from "@/lib/order-pricing";
 import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
 import { useAuthStore } from "@/stores/authStore";
 import { useOrderCreation } from "@/hooks/useOrderCreation";
+import { OrderCreationReceiptLookup } from "@/components/orders/OrderCreationReceiptLookup";
 import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
 import {
   Dialog,
@@ -77,7 +78,8 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
   const router = useRouter();
   const actionClass =
     "min-h-11 h-auto min-w-0 max-w-full whitespace-normal px-3 py-2";
-  const owner = useAuthStore().user!.id;
+  const user = useAuthStore().user!;
+  const owner = user.id;
   const creation = useOrderCreation(owner);
   const [proposal, setProposal] = useState<OrderCreateInput | null>(null);
   const [closing, setClosing] = useState(false),
@@ -250,6 +252,14 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
       : null;
   };
 
+  const conservedIdentity = creation.pending.requestKey && !creation.pending.invalid && (
+          <section aria-label="Identidad de creación conservada" className="space-y-2 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-violet-50 p-4 shadow-sm">
+            <Label htmlFor="order-conserved-creation-key">Clave de creación conservada</Label>
+            <Input id="order-conserved-creation-key" readOnly value={creation.pending.requestKey} autoComplete="off" spellCheck={false} className="font-mono text-xs" />
+            <p className="text-xs leading-relaxed text-slate-600">Conserva esta clave antes de cerrar la pestaña. Permite consultar la creación con tu cuenta original; no confirma que la orden se haya creado ni autoriza un reenvío.</p>
+          </section>
+        );
+
   return (
     <div className="p-6 bg-gray-50 min-h-screen">
       <div className="max-w-4xl mx-auto space-y-6">
@@ -274,6 +284,8 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
           </div>
         </div>
 
+        <OrderCreationReceiptLookup />
+        {!creation.created && conservedIdentity}
         {creation.checking && (
           <p role="status">Verificando envíos anteriores en esta pestaña…</p>
         )}
@@ -363,7 +375,9 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
                 type="button"
                 onClick={() =>
                   router.push(
-                    `/manager/operations/orders/${encodeURIComponent(creation.created!.order_id)}`,
+                    user.role === "OPERADOR"
+                      ? `/operator/orders/${encodeURIComponent(creation.created!.order_id)}`
+                      : `/manager/operations/orders/${encodeURIComponent(creation.created!.order_id)}`,
                   )
                 }
               >
@@ -380,6 +394,7 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
                 Preparar otra orden
               </Button>
             </div>
+            {conservedIdentity}
           </section>
         )}
         <form

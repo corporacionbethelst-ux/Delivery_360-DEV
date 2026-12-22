@@ -12,6 +12,7 @@ SCENARIOS = (
     ('lifecycle', 'Ciclo de órdenes'),
     ('currency', 'Tasas USD/VES'),
     ('order_pricing', 'Precios y comprobantes de creación'),
+    ('order_creation_lookup', 'Consulta del precio original de creación'),
     ('order_currency', 'Moneda de órdenes'),
     ('collections', 'Cobros de clientes'),
     ('refunds', 'Devoluciones de clientes'),

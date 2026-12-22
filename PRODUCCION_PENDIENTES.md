@@ -1,3 +1,12 @@
+## Entrega 208: comprobantes originales de creación de órdenes
+
+Clave conservada visible y consulta manual por cuenta, sin reenvíos ni cambios
+del recordatorio. Importes USD originales diferenciados del precio vigente y
+del cobro; navegación por rol, sesiones y diálogos móviles protegidos.
+Nuevo escenario con API real y 31 recorridos funcionales conservando los anteriores.
+Ver ENTREGA_208.md y PRUEBAS_208.md. Continúan los 13 criterios de aceptación,
+infraestructura y proveedores: 22/35 (63%).
+
 ## Entrega 207: copias operativas y evidencia con API real
 
 Descarga explícita del comprobante completo validado, con identidad y sesión
