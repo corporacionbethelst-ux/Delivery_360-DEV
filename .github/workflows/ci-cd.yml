@@ -836,6 +836,7 @@ jobs:
           python frontend/e2e/zone-deletion-recovery-files.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-deletion-recovery-files
           python frontend/e2e/zone-recovery-vault.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-recovery-vault
           python frontend/e2e/zone-deletion-same-key-recovery.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-deletion-same-key-recovery
+          python frontend/e2e/zone-receipt-evidence.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-receipt-evidence
           python frontend/e2e/riders.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/riders
           python frontend/e2e/rider-profile-documents.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/profile-documents
           python frontend/e2e/shifts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/shifts
@@ -1037,6 +1038,12 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-zone-deletion-receipts.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/zone-deletion-receipts
+      - name: Verify real receipt evidence downloads and immutable same-key replay
+        id: zone_receipt_evidence
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-zone-receipt-evidence.browser.py --chromium "$chromium" --wait-request-window --fixture-results browser-real/zone-deletion-receipts/results.json --artifacts-dir browser-real/zone-receipt-evidence
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1099,6 +1106,7 @@ jobs:
               "shifts": "${{ steps.shifts.outcome }}",
               "delivery_reads": "${{ steps.delivery_reads.outcome }}",
               "zone_receipts": "${{ steps.zone_receipts.outcome }}",
+              "zone_receipt_evidence": "${{ steps.zone_receipt_evidence.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }

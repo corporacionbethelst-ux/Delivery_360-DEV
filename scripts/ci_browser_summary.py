@@ -35,6 +35,7 @@ SCENARIOS = (
     ('shifts', 'Turnos y asistencia'),
     ('delivery_reads', 'Lecturas de órdenes y entregas'),
     ('zone_receipts', 'Comprobantes de eliminación de zonas'),
+    ('zone_receipt_evidence', 'Copias operativas y repetición del comprobante'),
     ('benchmark', 'Lecturas acotadas'),
     ('recovery', 'Restauración aislada'),
 )

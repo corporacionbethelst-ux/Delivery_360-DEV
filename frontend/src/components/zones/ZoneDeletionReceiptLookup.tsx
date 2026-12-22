@@ -7,6 +7,7 @@ import { readZoneDeletionReceipt } from "@/lib/zone-deletion-receipt";
 import { zoneService } from "@/services/zone.service";
 import type { ZoneDeletionReceipt } from "@/types/zone";
 import { Button } from "@/components/ui/button";
+import { ZoneReceiptExport } from "@/components/zones/ZoneReceiptExport";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -211,6 +212,8 @@ export function ZoneDeletionReceiptLookup() {
             )}
           </div>
           <DialogFooter className="shrink-0 flex-col gap-2 sm:flex-col sm:space-x-0">
+            {receipt && <ZoneReceiptExport receipt={receipt}
+              expected={{ requestKey: key.trim(), actorId: user!.id }} />}
             <Button
               className="w-full bg-violet-700 hover:bg-violet-800"
               disabled={pending}
