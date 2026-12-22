@@ -838,6 +838,7 @@ jobs:
           python frontend/e2e/zone-deletion-same-key-recovery.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-deletion-same-key-recovery
           python frontend/e2e/zone-receipt-evidence.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-receipt-evidence
           python frontend/e2e/order-creation-lookup.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/order-creation-lookup
+          python frontend/e2e/order-creation-evidence.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/order-creation-evidence
           python frontend/e2e/riders.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/riders
           python frontend/e2e/rider-profile-documents.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/profile-documents
           python frontend/e2e/shifts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/shifts
@@ -921,6 +922,11 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-order-creation-lookup.browser.py --chromium "$chromium" --wait-request-window --pricing-results browser-real/order-pricing/results.json --artifacts-dir browser-real/order-creation-lookup
+      - name: Verify real original creation receipt downloads without business writes
+        id: order_creation_evidence
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-order-creation-evidence.browser.py --chromium "$chromium" --wait-request-window --pricing-results browser-real/order-pricing/results.json --artifacts-dir browser-real/order-creation-evidence
       - name: Verify real order currency snapshots
         id: order_currency
         run: |
@@ -1091,6 +1097,7 @@ jobs:
               "currency": "${{ steps.currency.outcome }}",
               "order_pricing": "${{ steps.order_pricing.outcome }}",
               "order_creation_lookup": "${{ steps.order_creation_lookup.outcome }}",
+              "order_creation_evidence": "${{ steps.order_creation_evidence.outcome }}",
               "order_currency": "${{ steps.order_currency.outcome }}",
               "collections": "${{ steps.collections.outcome }}",
               "refunds": "${{ steps.refunds.outcome }}",

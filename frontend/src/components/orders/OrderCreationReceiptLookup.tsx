@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
+import { OrderCreationReceiptExport } from "@/components/orders/OrderCreationReceiptExport";
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Manual, actor-owned GET only. It never changes a pending creation reminder. */
 export function OrderCreationReceiptLookup() {
@@ -111,8 +113,10 @@ export function OrderCreationReceiptLookup() {
             <p>Revisión de precio original: 1</p>
             <p>Fecha en Caracas: {new Intl.DateTimeFormat("es-VE", { timeZone: "America/Caracas", dateStyle: "short", timeStyle: "medium" }).format(new Date(receipt.created_at))}</p>
           </section>}
+          {receipt && <p className="text-xs leading-relaxed text-slate-600">Copia operativa sin firma digital. Conserva el archivo de forma privada y verifica su clave en línea con tu cuenta original.</p>}
         </div>
         <DialogFooter className="shrink-0 flex-col gap-2 sm:flex-col sm:space-x-0">
+          {receipt && <OrderCreationReceiptExport compact receipt={receipt} expected={{ actorId: user!.id, requestKey: receipt.request_key, orderId: receipt.order_id }} />}
           {receipt && <Button type="button" variant="outline" onClick={visit} className="h-auto min-h-10 w-full whitespace-normal">Ver estado actual de la orden</Button>}
           <Button type="button" disabled={pending} onClick={() => void lookup()} className="w-full bg-blue-700 hover:bg-blue-800"><Search aria-hidden="true" className="mr-2 h-4 w-4" />Consultar creación</Button>
           <Button type="button" variant="outline" onClick={() => changeOpen(false)} className="w-full">Cerrar consulta</Button>
