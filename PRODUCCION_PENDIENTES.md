@@ -1,3 +1,12 @@
+## Entrega 210: claves de creaciones inciertas entre sesiones
+
+Archivo mínimo de clave desde un recordatorio v2 exacto y carga local para la
+cuenta original, con selección, aplicación y consulta explícita separadas.
+Sin HTTP implícito, nuevos recordatorios, reenvíos ni datos del pedido. Sesiones
+y respuestas tardías protegidas, errores centrales y diseño móvil conservado.
+26 casos nuevos, ocho archivos y ensayo real tras cerrar el contexto original.
+Ver ENTREGA_210.md y PRUEBAS_210.md. Avance 22/35 (63%); 13 criterios externos.
+
 ## Entrega 209: copias operativas de creación de órdenes
 
 Descarga explícita desde confirmación y consulta, identidad y sesión vigentes,
