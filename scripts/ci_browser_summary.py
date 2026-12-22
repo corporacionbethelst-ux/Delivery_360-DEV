@@ -14,6 +14,7 @@ SCENARIOS = (
     ('order_pricing', 'Precios y comprobantes de creación'),
     ('order_creation_lookup', 'Consulta del precio original de creación'),
     ('order_creation_evidence', 'Copias operativas del comprobante de creación'),
+    ('order_creation_lookup_files', 'Archivos de clave y consulta desde una sesión nueva'),
     ('order_currency', 'Moneda de órdenes'),
     ('collections', 'Cobros de clientes'),
     ('refunds', 'Devoluciones de clientes'),

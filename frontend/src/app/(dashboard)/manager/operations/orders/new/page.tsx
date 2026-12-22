@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderCreationLookupFileExport } from "@/components/orders/OrderCreationLookupFiles";
 import { OrderCreationReceiptExport } from "@/components/orders/OrderCreationReceiptExport";
 import React, { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
@@ -258,6 +259,7 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
             <Label htmlFor="order-conserved-creation-key">Clave de creación conservada</Label>
             <Input id="order-conserved-creation-key" readOnly value={creation.pending.requestKey} autoComplete="off" spellCheck={false} className="font-mono text-xs" />
             <p className="text-xs leading-relaxed text-slate-600">Conserva esta clave antes de cerrar la pestaña. Permite consultar la creación con tu cuenta original; no confirma que la orden se haya creado ni autoriza un reenvío.</p>
+            {!creation.created && <OrderCreationLookupFileExport owner={owner} requestKey={creation.pending.requestKey} expectedRaw={creation.pending.raw} />}
           </section>
         );
 
