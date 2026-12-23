@@ -85,8 +85,16 @@ export function useOperationalDashboard(mode: DashboardMode, days: number) {
     };
   }, [key, allowed, mode, days, reload]);
 
+  const currentSnapshot = (): DashboardSnapshot => {
+    const live = useAuthStore.getState();
+    const liveKey = `${live.isAuthenticated}:${live.user?.id}:${live.user?.role}:${live.sessionRevision}:${getCredentialGeneration()}:${mode}:${days}`;
+    if (!allowed || key !== liveKey || state.key !== key || state.loading || state.error || !state.data)
+      throw Error("La consulta operativa ya no está disponible para esta sesión.");
+    return state.data;
+  };
   return {
     allowed,
+    currentSnapshot,
     refresh,
     data: allowed && state.key === key ? state.data : null,
     loading: allowed && (state.key !== key || state.loading),
