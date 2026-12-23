@@ -780,7 +780,7 @@ jobs:
 
   frontend-container:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -803,13 +803,12 @@ jobs:
           done
           exit 1
       - name: Install browser test dependencies
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: |
           # Chromium needs Ubuntu packages, not the hosted runner's Microsoft feed.
           # That unrelated feed can return 403 and block apt before browser setup.
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-          pip install playwright==1.56.0
-          python -m playwright install --with-deps chromium
+          python scripts/ci_browser_dependencies.py --output browser-artifacts/browser-setup.json
       - name: Verify production assets, form validation and catalog regressions
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
@@ -882,8 +881,7 @@ jobs:
           # Chromium needs Ubuntu packages, not the hosted runner's Microsoft feed.
           # That unrelated feed can return 403 and block apt before browser setup.
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
-          pip install playwright==1.56.0
-          python -m playwright install --with-deps chromium
+          python scripts/ci_browser_dependencies.py --output browser-artifacts/browser-setup.json
       - name: Build and start the isolated functional laboratory
         run: |
           python scripts/local_test.py init
