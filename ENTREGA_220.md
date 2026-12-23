@@ -21,7 +21,7 @@ inventarios/capturas y respaldos conservados. Ver PRUEBAS_215_220.md y AVANCE_22
 ## Corrección de dependencia detectada por el CI
 
 El primer CI del bloque detectó GHSA-26pv-57r2-4g6r en Axios1.21.0, ya presente
-en main. Se fija Axios1.23.0 y su lock; no cambian otros paquetes ni dependencias
-transitivas. La auditoría de nivelmoderado permanece activa. El commit correctivo
+en main. Se fija Axios 1.23.0 y su lock; se retira proxy-from-env, que Axios ya no requiere.
+Las versiones de los demás paquetes y los metadatos opcionales ajenos se conservan. La auditoría de nivelmoderado permanece activa. El commit correctivo
 se conserva separado dentro de220, sin reescribir los seis commits anteriores.
 La revisión final debe aprobar todos los controles con esa versión instalada.
