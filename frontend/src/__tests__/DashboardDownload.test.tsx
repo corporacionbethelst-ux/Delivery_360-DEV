@@ -27,3 +27,10 @@ it.each(['logout','credentials','role','revision'])('an old callback cannot expo
  await act(async()=>{if(change==='logout')useAuthStore.setState({isAuthenticated:false});if(change==='credentials')storeTokens({...credentials,access_token:'replacement'});if(change==='role')useAuthStore.setState({user:{...profile,role:'REPARTIDOR'}});if(change==='revision')useAuthStore.setState({sessionRevision:2});});
  expect(()=>previous()).toThrow();expect(save).not.toHaveBeenCalled();
 });
+
+it('an old callback cannot download after the period changes',async()=>{
+ const {result,rerender}=renderHook(({days})=>useOperationalDashboard('manager',days),{initialProps:{days:7}});await act(async()=>{});const previous=result.current.currentSnapshot;get.mockReturnValueOnce(deferred<ReturnType<typeof dashboardSnapshot>>().promise);rerender({days:30});expect(()=>previous()).toThrow();
+});
+it('an old callback cannot download after the panel unmounts',async()=>{
+ const {result,unmount}=renderHook(()=>useOperationalDashboard('manager',7));await act(async()=>{});const previous=result.current.currentSnapshot;unmount();expect(()=>previous()).toThrow();
+});

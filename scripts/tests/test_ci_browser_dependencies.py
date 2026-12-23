@@ -31,7 +31,7 @@ class BrowserDependenciesTests(unittest.TestCase):
         values=iter([0,601])
         with self.assertRaises(ValueError):subject.prepare(runner=lambda c,t:self.fail('install'),clock=lambda:next(values))
     def test_remaining_budget_caps_timeout(self):
-        values=iter([0,590,590,590]);timeouts=[]
+        values=iter([0,590,590,590,590]);timeouts=[]
         subject.prepare(runner=lambda c,t:(timeouts.append(t) or (0,'')),clock=lambda:next(values))
         self.assertEqual(timeouts,[10,10,10])
     def test_invalid_exit_code_cannot_be_success(self):

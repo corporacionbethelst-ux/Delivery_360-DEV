@@ -26,20 +26,24 @@ def finite(value):
 def review(data, expected_image, minimum_duration, maximum_p95):
     require(isinstance(expected_image,str) and re.fullmatch(r'sha256:[a-f0-9]{64}',expected_image))
     integer(minimum_duration,30,3600);integer(maximum_p95,1,60000)
-    require(type(data) is dict and data.get('version')==1 and data.get('scope')=='local_fifty_rider_gps_and_owned_reads')
+    require(type(data) is dict and type(data.get('version')) is int and data.get('version')==1 and data.get('scope')=='local_fifty_rider_gps_and_owned_reads')
     require(data.get('api_image_id')==expected_image and data.get('passed') is True)
     require(data.get('production_capacity_verified') is False and data.get('business_slo_verified') is False)
     for key in ['documents_removed','fixtures_removed','original_data_unchanged','original_uploads_unchanged']:
         require(data.get(key) is True)
+    require(type(data['protected_snapshots']['before']) is dict and bool(data['protected_snapshots']['before']))
+    require(sorted(data['protected_snapshots']['before'])==data['protected_tables'])
     require(data['protected_snapshots']['before']==data['protected_snapshots']['after'])
+    require(type(data['uploads']['before']) is dict and data['uploads']['before'].get('documents',{}).get('kind')=='directory')
     require(data['uploads']['before']==data['uploads']['after'])
+    require(data['document_eligibility']==dict(approved_documents=200,physical_files=200,eligible_riders=50))
     workload=data['workload'];duration=integer(workload['duration_seconds'],30,300);interval=integer(workload['interval_seconds'],15,30)
     require(duration % interval==0 and type(workload['riders']) is int and workload['riders']==50)
     require(workload['endpoints']==list(mixed.ENDPOINTS) and workload['gps_writes'] is True and workload['representative_production_data'] is False)
     expected=duration//interval+1;rounds=data['rounds']
     require(type(rounds) is list and len(rounds)==expected and data['completed_rounds']==data['expected_rounds']==expected)
     require(workload['expected_requests']==150*expected and workload['expected_rounds']==expected)
-    require(data['foreign_order_checks']==dict(requests=50,statuses=[403]*50,all_denied=True))
+    require(data['foreign_order_checks']==dict(requests=50,statuses=[403]*50,all_denied=True) and data['foreign_order_checks']['all_denied'] is True)
     require(data['measurement_error'] is None)
     maximums=dict.fromkeys(mixed.ENDPOINTS,0);previous=None
     for index,row in enumerate(rounds):

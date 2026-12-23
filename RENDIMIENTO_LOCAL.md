@@ -165,3 +165,15 @@ coordenadas leídas verificadas. No sustituye los ensayos 400/1300 anteriores.
 Comprueba limpieza y conservación de 28 tablas y del volumen completo. Un archivo
 desconocido impide cascadas y aprobación. Es un ensayo técnico local, sin login,
 WebSocket ni certificación empresarial/productiva. Ver ENTREGA_182.md.
+
+## Revisar objetivos explícitos (216)
+
+Después del ensayo local_rider_mixed.py puede revisarse su informe sin red:
+
+    python scripts/capacity_review.py informe.json --expected-image sha256:IMAGEN_VERIFICADA --minimum-duration-seconds 120 --maximum-p95-ms 2000 --output revision-nueva.json
+
+Obtén la imagen esperada independientemente del informe. Se recalculan p95 por
+ronda/endpoint y cobertura de50cuentas; no se mezclan rondas para ocultar picos.
+La salida es privada y nueva. Un objetivo incumplido conserva el informe de
+revisión y devuelve error. 120s/2000ms son ejemplos del laboratorio; acordar la
+mezcla, duración y SLO reales de R3, workers/login y hardware de R4 sigue pendiente.

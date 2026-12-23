@@ -44,3 +44,12 @@ class CapacityReviewTests(unittest.TestCase):
         original=copy.deepcopy(self.report);self.result();self.assertEqual(self.report,original)
     def test_duplicate_json_keys_rejected(self):
         with self.assertRaises(ValueError):pairs([('a',1),('a',2)])
+
+    def test_ambiguous_schema_or_missing_preservation_evidence_is_rejected(self):
+        for mode in ['version','snapshots','uploads','foreign']:
+            d=copy.deepcopy(self.report)
+            if mode=='version':d['version']=True
+            if mode=='snapshots':d['protected_snapshots']={'before':None,'after':None}
+            if mode=='uploads':d['uploads']={'before':None,'after':None}
+            if mode=='foreign':d['foreign_order_checks']['all_denied']=1
+            with self.assertRaises(ValueError):self.result(d)

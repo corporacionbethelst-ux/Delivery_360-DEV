@@ -1,5 +1,8 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock,patch
+import tempfile,json,io
+from pathlib import Path
+from scripts import recovery
 from scripts.recovery_timing import RehearsalTimer,objective_seconds
 from scripts.recovery import Recovery
 
@@ -29,3 +32,16 @@ class RecoveryTimingTests(unittest.TestCase):
             with self.assertRaises(ValueError):tool.restore('a'*12,api_image='local',max_elapsed_seconds=value)
             tool.run.assert_not_called()
     def test_objective_boundaries(self):self.assertEqual(objective_seconds(1),1);self.assertEqual(objective_seconds(86400),86400)
+
+    def test_cli_preserves_report_before_failing_local_objective(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output=Path(directory)/'report.json'
+            with patch('sys.argv',['recovery','restore','a'*12,'--api-image','local','--max-elapsed-seconds','1','--report',str(output)]),patch.object(recovery,'Recovery') as tool,patch('sys.stdout',new=io.StringIO()):
+                tool.return_value.restore.return_value={'rehearsal_timing':{'objective_met':False}}
+                with self.assertRaises(SystemExit):recovery.main()
+                self.assertIs(json.loads(output.read_text())['rehearsal_timing']['objective_met'],False)
+                self.assertEqual(output.stat().st_mode & 0o777,0o600)
+    def test_invalid_cli_objective_does_not_construct_recovery(self):
+        with patch('sys.argv',['recovery','restore','a'*12,'--api-image','local','--max-elapsed-seconds','0']),patch.object(recovery,'Recovery') as tool,patch('sys.stderr',new=io.StringIO()):
+            with self.assertRaises(SystemExit):recovery.main()
+            tool.assert_not_called()

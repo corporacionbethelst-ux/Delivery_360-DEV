@@ -169,7 +169,7 @@ export default function OperationalDashboard({
       {panelError && dismissedError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">{panelError}<button type="button" className="ml-3 underline" onClick={() => setDismissedError(false)}>Ver aviso</button></div>}
       <Dialog open={!!panelError && !dismissedError} onOpenChange={open => { if (!open) setDismissedError(true); }}>
         <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto rounded-xl sm:max-w-md">
-          <DialogHeader><DialogTitle>{downloadError ? "No se pudo preparar la descarga" : "No se pudo cargar el panel"}</DialogTitle><DialogDescription asChild><p role="alert">{panelError}</p></DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle className="pr-6 leading-6">{downloadError ? "No se pudo preparar la descarga" : "No se pudo cargar el panel"}</DialogTitle><DialogDescription asChild><p role="alert">{panelError}</p></DialogDescription></DialogHeader>
           <DialogFooter className="gap-2"><Button variant="outline" onClick={() => setDismissedError(true)}>Volver</Button><Button onClick={refresh} disabled={loading}>Actualizar</Button></DialogFooter>
         </DialogContent>
       </Dialog>

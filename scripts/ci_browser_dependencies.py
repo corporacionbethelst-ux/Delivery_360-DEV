@@ -26,13 +26,14 @@ def execute(command, timeout):
         return result.returncode, stream.read(65536).decode('utf-8', errors='replace')
 
 
-def prepare(*, runner=execute, clock=time.monotonic, wait=time.sleep):
+def prepare(*, runner=execute, clock=time.monotonic, wait=time.sleep, notify=lambda _: None):
     started = clock(); entries = []
     for name, command in STAGES:
         for attempt in range(1, ATTEMPTS + 1):
             remaining = BUDGET - (clock() - started)
             if remaining <= 0:
                 raise ValueError('Browser dependency budget exhausted')
+            notify('Preparing browser dependency ' + name + ': attempt ' + str(attempt) + '/' + str(ATTEMPTS))
             try:
                 code, message = runner(command, min(180, remaining))
                 if type(code) is not int or code < 0 or not isinstance(message, str):
@@ -48,6 +49,8 @@ def prepare(*, runner=execute, clock=time.monotonic, wait=time.sleep):
                 raise ValueError('Browser dependency budget exhausted')
             wait(attempt)
         entries.append({'stage': name, 'attempts': attempt})
+    if clock() - started > BUDGET:
+        raise ValueError('Browser dependency budget exhausted')
     return {'schema': 1, 'scope': 'ci_browser_dependencies', 'stages': entries,
             'budget_seconds': BUDGET, 'tests_retried': False, 'playwright_version': '1.56.0'}
 
@@ -57,7 +60,7 @@ def main():
     try:
         if os.environ.get('GITHUB_ACTIONS') != 'true' or args.output.exists() or args.output.is_symlink():
             raise ValueError('Hosted CI and new report required')
-        result = prepare(); args.output.parent.mkdir(parents=True, exist_ok=True)
+        result = prepare(notify=print); args.output.parent.mkdir(parents=True, exist_ok=True)
         with args.output.open('x', encoding='utf-8') as stream:
             json.dump(result, stream, indent=2); stream.write('\n')
     except Exception:

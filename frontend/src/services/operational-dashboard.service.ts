@@ -147,6 +147,12 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     new Set(series.map((p) => p.date)).size !== series.length
   )
     return invalid();
+  const localDay = (stamp: string) => {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date(stamp));
+    const part = (kind: string) => parts.find(item => item.type === kind)!.value;
+    return `${part("year")}-${part("month")}-${part("day")}`;
+  };
+  if (series.some(point => point.date < localDay(start) || point.date > localDay(end))) return invalid();
   const sum = (field: "orders_created" | "completed_deliveries") => {
     const value = series.reduce((total, point) => total + point[field], 0);
     return Number.isSafeInteger(value) ? value : invalid();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useAuthStore } from "@/stores/authStore";
 import {
   captureAuthSession,
@@ -43,9 +43,13 @@ export function useOperationalDashboard(mode: DashboardMode, days: number) {
     loading: false,
     error: null,
   });
+  const alive = useRef(false);
+  const liveView = useRef(key); liveView.current = key;
+  const visibleState = useRef(state); visibleState.current = state;
   const refresh = useCallback(() => setReload((value) => value + 1), []);
 
   useEffect(() => {
+    alive.current = true;
     const scope = new RequestScope();
     let active = true;
     setState({ key, data: null, loading: allowed, error: null });
@@ -80,6 +84,7 @@ export function useOperationalDashboard(mode: DashboardMode, days: number) {
       }
     }
     return () => {
+      alive.current = false;
       active = false;
       scope.cancelAll();
     };
@@ -88,7 +93,7 @@ export function useOperationalDashboard(mode: DashboardMode, days: number) {
   const currentSnapshot = (): DashboardSnapshot => {
     const live = useAuthStore.getState();
     const liveKey = `${live.isAuthenticated}:${live.user?.id}:${live.user?.role}:${live.sessionRevision}:${getCredentialGeneration()}:${mode}:${days}`;
-    if (!allowed || key !== liveKey || state.key !== key || state.loading || state.error || !state.data)
+    if (!alive.current || liveView.current !== key || visibleState.current !== state || !allowed || key !== liveKey || state.key !== key || state.loading || state.error || !state.data)
       throw Error("La consulta operativa ya no está disponible para esta sesión.");
     return state.data;
   };

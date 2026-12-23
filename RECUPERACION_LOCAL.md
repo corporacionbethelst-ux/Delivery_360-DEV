@@ -77,3 +77,14 @@ Chromium usa un contexto nuevo sin sesiones del usuario. Se verifica el acceso a
 Las capturas pueden contener información de las órdenes: son privadas por defecto dentro del estado de ejecución. Una ruta explícita de artefactos debe ser nueva y conservarse con el mismo cuidado. CI solo publica capturas de su laboratorio sintético. No se guarda HAR, trace, tokens ni estado de sesión; en un fallo se genera un diagnóstico de fase sanitizado y una captura con los inputs enmascarados.
 
 El reporte HTTP conserva sus 14 comprobaciones y añade identidad de la imagen web y el resultado visual. El navegador añade 31 comprobaciones separadas y cuatro capturas: los 13 controles visuales previos y 18 controles de identidad, permisos de lectura de retiros y acceso a pantalla para los seis roles (entrega 115). Cada rol usa un contexto nuevo sin cookie de rol; se verifica el perfil contra la API restaurada. Esto no completa sus portales ni todos los recorridos de negocio. La entrega 114 comprueba acciones y filtros de órdenes en anchos de 320, 390, 768, 1024 y 1440 px: límites de cada control, recortes por ancestros y elementos que lo cubren. El ancho global de la página por sí solo no detecta todos los recortes. Al terminar se detienen también los contenedores web propios y se liberan las reservas de puertos; se conservan respaldos y volúmenes. Esto amplía la aceptación local sobre una restauración; no acredita todas las funciones/roles, despliegue en staging ni recuperación productiva.
+
+## Tiempo del ensayo y objetivo local (217)
+
+La restauración añade rehearsal_timing con fechas UTC y tiempos monotónicos de
+preflight, restauración/verificación y cierre. No incluye crear el backup ni
+detectar incidentes. --max-elapsed-seconds permite evaluar un objetivo local
+entero de1a86400s. No aborta al llegar a ese valor: completa la verificación y el
+cierre, guarda los informes y luego devuelve error si lo excedió. La igualdad
+cumple sin redondear el valor comparado. Sin opción no hay objetivo implícito.
+El resultado nunca acredita RTO/RPO productivo; deben acordarse y medirse en el
+entorno definitivo. Los respaldos, volúmenes y reportes existentes se conservan.

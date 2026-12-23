@@ -31,3 +31,12 @@ log y repetir los trabajos fallidos del mismo commit. Conservar todos los intent
 y seleccionar el más reciente de cada trabajo al comprobar el CI completo. No
 confundir los trabajos correctos de un intento anterior con la aprobación de un
 trabajo más reciente que haya fallado.
+
+## Preparación de navegador (215)
+
+El trabajo frontend-container utiliza scripts/ci_browser_dependencies.py en
+GitHubActions: Playwright1.56.0, dependencias del sistema y Chromium. Cada comando
+dispone de hasta180s y el conjunto de600s. Solo fallos transitorios reconocidos
+tienen un segundo intento; permisos, certificados, locks o errores desconocidos
+fallan. Los comandos de pruebas no se repiten. El reporte browser-setup.json
+forma parte del artefacto de navegador. No se desactiva verificación TLS.

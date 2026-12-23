@@ -23,3 +23,7 @@ it('retains valid zeros without mutating the source',()=>{
   const d=dashboardSnapshot();const original=JSON.stringify(d);expect(parseDashboardSnapshot(d)).toEqual(d);expect(JSON.stringify(d)).toBe(original);
   d.summary.orders_created=0;d.summary.completed_deliveries=0;d.summary.sla_unknown_count=0;d.series.forEach(p=>{p.orders_created=0;p.completed_deliveries=0;});expect(parseDashboardSnapshot(d).summary.orders_created).toBe(0);
 });
+
+it('rejects dates outside the declared local period',()=>{
+ const d=dashboardSnapshot();d.series[0].date='2026-10-28';expect(()=>parseDashboardSnapshot(d)).toThrow();d.series[0].date='2026-10-29';d.series[1].date='2026-10-31';expect(()=>parseDashboardSnapshot(d)).toThrow();
+});
