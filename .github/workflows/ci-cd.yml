@@ -907,7 +907,10 @@ jobs:
       - name: Verify paced GPS writes and owned reads by fifty eligible riders
         id: rider_mixed
         timeout-minutes: 6
-        run: python scripts/local_rider_mixed.py --duration-seconds 120 --interval-seconds 15 --max-p95-ms 2000 --wait-request-window --output browser-real/performance/mixed-riders.json
+        run: |
+          python scripts/local_rider_mixed.py --duration-seconds 120 --interval-seconds 15 --max-p95-ms 2000 --wait-request-window --output browser-real/performance/mixed-riders.json
+          image=$(python -c "from scripts.recovery import Recovery; from scripts.local_read_benchmark import verify_target; print(verify_target(Recovery()))")
+          python scripts/capacity_review.py browser-real/performance/mixed-riders.json --expected-image "$image" --minimum-duration-seconds 120 --maximum-p95-ms 2000 --output browser-real/performance/mixed-objectives.json
       - name: Verify real uSD/VES exchange rates
         id: currency
         run: |
