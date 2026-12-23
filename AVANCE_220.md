@@ -23,6 +23,6 @@ para cerrar tres de ellos, pero sus resultados declarados no son aprobación.
 - 217: medición de fases de recuperación y evaluación opcional de un objetivo local, conservando reportes antes del error.
 - 218: panel operativo adaptable y coherencia entre totales, series y vistas previas.
 - 219: CSV de actividad diaria ligado a la sesión y período, sin datos privados ni peticiones adicionales.
-- 220: pruebas cruzadas de navegador/API real, revisión de capacidad y recuperación en el laboratorio.
+- 220: pruebas cruzadas de navegador/API real, revisión de capacidad y recuperación en el laboratorio; actualización de Axios por el aviso detectado en CI.
 
 Ninguna de estas mejoras acredita aceptación humana, RPO/RTO productivo, SLO del negocio o servidor definitivo. La aceptación real de los tres criterios locales permitiría25/35 (71%), como proyección condicionada; el avance actual conserva22/35 (63%).
