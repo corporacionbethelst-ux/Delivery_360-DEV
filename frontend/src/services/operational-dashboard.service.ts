@@ -114,7 +114,9 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     (summary.sla_percent !== null && summary.sla_percent > 100) ||
     summary.sla_known_count + summary.sla_unknown_count !==
       summary.completed_deliveries ||
-    summary.valid_duration_count > summary.completed_deliveries
+    summary.valid_duration_count > summary.completed_deliveries ||
+    summary.available_riders > summary.riders_online ||
+    summary.cancelled_orders > summary.orders_created
   )
     return invalid();
   const timezone = text(row.timezone);
@@ -145,6 +147,13 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     new Set(series.map((p) => p.date)).size !== series.length
   )
     return invalid();
+  const sum = (field: "orders_created" | "completed_deliveries") => {
+    const value = series.reduce((total, point) => total + point[field], 0);
+    return Number.isSafeInteger(value) ? value : invalid();
+  };
+  if (series.some((point, index) => index > 0 && point.date <= series[index - 1].date)
+      || sum("orders_created") !== summary.orders_created
+      || sum("completed_deliveries") !== summary.completed_deliveries) return invalid();
   const pending = array(row.pending_orders).map((value) => {
     const item = object(value);
     return {
@@ -167,7 +176,10 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
       recorded_at: timestamp(item.recorded_at),
     };
   });
-  if (pending.length > 20 || riders.length > 50) return invalid();
+  if (pending.length > 20 || riders.length > 50
+      || [...pending, ...riders].some(item => !item.id.trim())
+      || new Set(pending.map(item => item.id)).size !== pending.length
+      || new Set(riders.map(item => item.id)).size !== riders.length) return invalid();
   return {
     summary,
     series,
