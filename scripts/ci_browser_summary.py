@@ -42,6 +42,7 @@ SCENARIOS = (
     ('zone_receipt_evidence', 'Copias operativas y repetición del comprobante'),
     ('local_acceptance', 'Declaraciones de aceptación local'),
     ('acceptance_resume', 'Continuidad y matriz de aceptación local'),
+    ('dashboard_export', 'CSV diarios del panel operativo'),
     ('benchmark', 'Lecturas acotadas'),
     ('recovery', 'Restauración aislada'),
 )

@@ -1,3 +1,14 @@
+## Entregas215 a220: preparación, recuperación y panel operativo
+
+Instalación de navegador acotada; objetivos locales de capacidad sobre informes
+de50repartidores; fases monotónicas y objetivo opcional de recuperación; panel
+adaptable con respuestas coherentes; CSV diario ligado al propietario y período;
+verificación sintética y con API real, más Axios1.23.0 para corregir el aviso de seguridad detectado. Ver ENTREGA_215.md a ENTREGA_220.md,
+PRUEBAS_215_220.md y AVANCE_220.md. Publicación214 cerrada independientemente.
+
+Se conservan los13criterios productivos externos:22/35(63%). Los objetivos
+120s/2000ms son del laboratorio; no constituyen SLO ni aceptación del negocio.
+
 ## Entrega 214: revisión conjunta y resultados por criterio
 
 Tres resúmenes de cinco casos, filtros sin omisiones en exportación y matriz

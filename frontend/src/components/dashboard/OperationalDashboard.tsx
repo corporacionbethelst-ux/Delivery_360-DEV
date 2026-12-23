@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
+  Download,
   AlertCircle,
   CheckCircle,
   Clock,
@@ -14,6 +15,10 @@ import {
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { operationStyles } from "@/components/operations/OperationsUI";
+import { dashboardActivityCSV } from "@/lib/dashboard-export";
+import { downloadCSV } from "@/lib/csv-export";
 import { useOperationalDashboard } from "@/hooks/useOperationalDashboard";
 import type { DashboardMode } from "@/services/operational-dashboard.service";
 
@@ -29,10 +34,24 @@ export default function OperationalDashboard({
   mode: DashboardMode;
 }) {
   const [days, setDays] = useState(7);
-  const { allowed, data, loading, error, refresh } = useOperationalDashboard(
+  const { allowed, data, loading, error, refresh, currentSnapshot } = useOperationalDashboard(
     mode,
     days,
   );
+  const [dismissedError, setDismissedError] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const panelError = error ?? downloadError;
+  useEffect(() => setDismissedError(false), [panelError]);
+  useEffect(() => setDownloadError(null), [data]);
+  const exportActivity = () => {
+    try {
+      const snapshot = currentSnapshot();
+      const rows = dashboardActivityCSV(snapshot);
+      if (currentSnapshot() !== snapshot) throw Error("Consulta cambiada");
+      downloadCSV(rows, `actividad_${mode}`);
+      setDownloadError(null);
+    } catch { setDownloadError("No se pudo preparar el CSV. Actualiza el panel y vuelve a intentarlo."); }
+  };
   if (!allowed)
     return (
       <div role="status" className="p-8">
@@ -108,50 +127,52 @@ export default function OperationalDashboard({
     : 1;
 
   return (
-    <main className="space-y-6 p-6 bg-slate-50 min-h-screen">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <main className={operationStyles.page}>
+      <header className="flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-2xl bg-gradient-to-br from-slate-900 via-blue-950 to-indigo-900 p-6 text-white shadow-sm">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-bold text-white">
             {mode === "manager" ? "Panel General" : "Panel de Operador"}
           </h1>
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-blue-100">
             Actividad operativa y resultados registrados
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           <label className="text-sm">
             Período{" "}
             <select
               aria-label="Período"
               value={days}
               onChange={(event) => setDays(Number(event.target.value))}
-              className="ml-2 rounded border p-2 bg-white"
+              className="ml-2 rounded-lg border border-blue-100 bg-white p-2 text-slate-900"
             >
               <option value={1}>Hoy</option>
               <option value={7}>Últimos 7 días</option>
               <option value={30}>Últimos 30 días</option>
             </select>
           </label>
-          <Button variant="outline" onClick={refresh} disabled={loading}>
+          <Button className="text-slate-900" variant="outline" onClick={refresh} disabled={loading}>
             <RefreshCw className="mr-2 h-4 w-4" />
             Actualizar
+          </Button>
+          <Button className="bg-white text-blue-900 hover:bg-blue-50" onClick={exportActivity} disabled={!data || loading || !!error}>
+            <Download aria-hidden="true" className="mr-2 h-4 w-4" />Descargar actividad CSV
           </Button>
         </div>
       </header>
       {loading && (
-        <div role="status" className="flex items-center gap-3 p-8">
+        <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-xl border border-blue-100 bg-blue-50 p-8 text-blue-900">
           <Loader2 className="h-5 w-5 animate-spin" />
           Consultando métricas...
         </div>
       )}
-      {error && (
-        <div
-          role="alert"
-          className="rounded border border-red-200 bg-red-50 p-5 text-red-800"
-        >
-          {error}
-        </div>
-      )}
+      {panelError && dismissedError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">{panelError}<button type="button" className="ml-3 underline" onClick={() => setDismissedError(false)}>Ver aviso</button></div>}
+      <Dialog open={!!panelError && !dismissedError} onOpenChange={open => { if (!open) setDismissedError(true); }}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto rounded-xl sm:max-w-md">
+          <DialogHeader><DialogTitle className="pr-6 leading-6">{downloadError ? "No se pudo preparar la descarga" : "No se pudo cargar el panel"}</DialogTitle><DialogDescription asChild><p role="alert">{panelError}</p></DialogDescription></DialogHeader>
+          <DialogFooter className="gap-2"><Button variant="outline" onClick={() => setDismissedError(true)}>Volver</Button><Button onClick={refresh} disabled={loading}>Actualizar</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       {data && summary && (
         <>
           <p className="text-sm text-slate-500">
@@ -161,12 +182,13 @@ export default function OperationalDashboard({
             })}{" "}
             · Calendario: {data.timezone}
           </p>
+          <p className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-950">El CSV incluye la actividad diaria del período consultado. Pedidos y entregas son cohortes distintas; no incluye importes, destinos ni ubicaciones.</p>
           <section
             aria-label="Indicadores operativos"
             className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
           >
-            {cards.map(({ label, value, help, icon: Icon }) => (
-              <Card key={label}>
+            {cards.map(({ label, value, help, icon: Icon }, index) => (
+              <Card key={label} className={`min-w-0 rounded-2xl shadow-sm ${["border-blue-200 bg-blue-50/60", "border-indigo-200 bg-indigo-50/60", "border-emerald-200 bg-emerald-50/60"][index % 3]}`}>
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-sm font-medium">{label}</CardTitle>
                   <Icon className="h-4 w-4 text-blue-600" />
@@ -188,7 +210,7 @@ export default function OperationalDashboard({
                 finalización. Son cohortes distintas.
               </p>
             </CardHeader>
-            <CardContent className="overflow-x-auto">
+            <CardContent className="overflow-x-auto" tabIndex={0}>
               <table aria-label="Actividad diaria" className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left">
