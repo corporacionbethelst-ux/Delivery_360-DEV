@@ -186,7 +186,7 @@ function DashboardContent({
               )}
               
               <h2 className="text-lg font-semibold text-gray-800 hidden sm:block capitalize">
-                {pathname.split('/').pop()?.replace(/-/g, ' ') || 'Dashboard'}
+                {pathname === '/manager/admin/acceptance' ? 'Aceptación local' : pathname.split('/').pop()?.replace(/-/g, ' ') || 'Dashboard'}
               </h2>
             </div>
             

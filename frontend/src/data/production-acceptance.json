@@ -1,0 +1,275 @@
+{
+  "schema": 1,
+  "baseline_reference": "AVANCE_211.md",
+  "fronts": [
+    {
+      "id": "operations",
+      "label": "Operación",
+      "verified": 3,
+      "total": 4
+    },
+    {
+      "id": "frontend",
+      "label": "Frontend",
+      "verified": 3,
+      "total": 4
+    },
+    {
+      "id": "finance",
+      "label": "Finanzas USD/VES",
+      "verified": 3,
+      "total": 4
+    },
+    {
+      "id": "security",
+      "label": "Seguridad",
+      "verified": 3,
+      "total": 4
+    },
+    {
+      "id": "publication",
+      "label": "CI y publicación verificable",
+      "verified": 4,
+      "total": 4
+    },
+    {
+      "id": "recovery",
+      "label": "Copias y recuperación",
+      "verified": 2,
+      "total": 3
+    },
+    {
+      "id": "capacity",
+      "label": "Rendimiento y capacidad",
+      "verified": 2,
+      "total": 4
+    },
+    {
+      "id": "infrastructure",
+      "label": "Infraestructura productiva",
+      "verified": 1,
+      "total": 5
+    },
+    {
+      "id": "providers",
+      "label": "Proveedores habilitados",
+      "verified": 1,
+      "total": 3
+    }
+  ],
+  "pending": [
+    {
+      "id": "operations.acceptance",
+      "front": "operations",
+      "title": "Aceptación del ciclo operativo",
+      "owner": "Responsable de operación",
+      "required_evidence": "Ejecutar los cinco recorridos operativos con cuentas y casos reales; revisar incidencias y aprobar la revisión probada."
+    },
+    {
+      "id": "frontend.devices",
+      "front": "frontend",
+      "title": "Aceptación en dispositivos habituales",
+      "owner": "Usuario y responsable funcional",
+      "required_evidence": "Ejecutar los cinco recorridos de interfaz en los equipos y navegadores habituales y revisar capturas sin datos privados."
+    },
+    {
+      "id": "finance.acceptance",
+      "front": "finance",
+      "title": "Aceptación financiera y conciliación",
+      "owner": "Responsable administrativo",
+      "required_evidence": "Ejecutar los cinco recorridos financieros con responsables distintos cuando corresponda y conciliar importes y CSV."
+    },
+    {
+      "id": "security.production-review",
+      "front": "security",
+      "title": "Revisión de configuración productiva",
+      "owner": "Responsable de seguridad",
+      "required_evidence": "Revisar secretos, TLS, permisos y configuración en el entorno definitivo con evidencia saneada."
+    },
+    {
+      "id": "recovery.production-drill",
+      "front": "recovery",
+      "title": "Recuperación en infraestructura definitiva",
+      "owner": "Responsable de infraestructura y negocio",
+      "required_evidence": "Acordar RPO/RTO y medir una restauración real aislada sobre el hardware definitivo, conservando el origen."
+    },
+    {
+      "id": "capacity.business-load",
+      "front": "capacity",
+      "title": "R3: carga sostenida del negocio",
+      "owner": "Responsable de operación e infraestructura",
+      "required_evidence": "Acordar mezcla, duración y SLO; ensayar lecturas, GPS, escrituras, workers y sesiones con 50 repartidores."
+    },
+    {
+      "id": "capacity.target-hardware",
+      "front": "capacity",
+      "title": "R4: capacidad del servidor definitivo",
+      "owner": "Responsable de infraestructura",
+      "required_evidence": "Repetir la carga representativa en el servidor final; medir recursos, alertas y margen de capacidad."
+    },
+    {
+      "id": "infrastructure.server-domain",
+      "front": "infrastructure",
+      "title": "Servidor y dominio",
+      "owner": "Responsable de infraestructura",
+      "required_evidence": "Disponer de servidor y dominio y comprobar resolución y acceso autorizado."
+    },
+    {
+      "id": "infrastructure.tls-secrets",
+      "front": "infrastructure",
+      "title": "TLS y secretos desplegados",
+      "owner": "Responsable de infraestructura",
+      "required_evidence": "Instalar certificados y secretos, verificar expiración y permisos; no copiar sus valores al informe."
+    },
+    {
+      "id": "infrastructure.staging",
+      "front": "infrastructure",
+      "title": "Staging verificable",
+      "owner": "Responsable de infraestructura",
+      "required_evidence": "Desplegar una revisión identificada en staging y ejecutar los recorridos completos."
+    },
+    {
+      "id": "infrastructure.monitoring",
+      "front": "infrastructure",
+      "title": "Monitoreo y alertas operativos",
+      "owner": "Responsable de operación e infraestructura",
+      "required_evidence": "Configurar destinos y umbrales, provocar una alerta controlada y comprobar recepción y recuperación."
+    },
+    {
+      "id": "providers.scope-config",
+      "front": "providers",
+      "title": "Alcance y configuración de proveedores",
+      "owner": "Responsable de negocio e integración",
+      "required_evidence": "Identificar qué canales se habilitarán y configurar únicamente esos proveedores con credenciales autorizadas."
+    },
+    {
+      "id": "providers.homologation",
+      "front": "providers",
+      "title": "Homologación de proveedores habilitados",
+      "owner": "Responsable de integración y negocio",
+      "required_evidence": "Completar pruebas reales, resultados ambiguos y conciliación de los canales habilitados con evidencia."
+    }
+  ],
+  "cases": [
+    {
+      "id": "op.create",
+      "criterion": "operations.acceptance",
+      "title": "Crear una orden USD",
+      "route": "/manager/operations/orders/new",
+      "action": "Crear una orden de prueba con artículos y envío conocidos; confirmar el resumen.",
+      "expected": "Una sola orden; precio USD exacto, identidad y estado coherentes."
+    },
+    {
+      "id": "op.assign",
+      "criterion": "operations.acceptance",
+      "title": "Asignación y seguimiento",
+      "route": "/manager/operations/orders",
+      "action": "Asignar un repartidor activo y un vehículo disponible; consultar detalle y seguimiento.",
+      "expected": "Identidades consistentes; ninguna asignación contradictoria y seguimiento del pedido correcto."
+    },
+    {
+      "id": "op.deliver",
+      "criterion": "operations.acceptance",
+      "title": "Entrega y OTP",
+      "route": "/manager/operations/deliveries",
+      "action": "Con una sesión separada de repartidor, recoger y recorrer la orden; probar OTP incorrecto y después el autorizado. No registrar el OTP aquí.",
+      "expected": "OTP incorrecto no entrega; OTP autorizado confirma una sola entrega y no duplica bonos."
+    },
+    {
+      "id": "op.incident",
+      "criterion": "operations.acceptance",
+      "title": "Incidencias y cancelación",
+      "route": "/manager/operations/orders",
+      "action": "Probar cancelación y una incidencia operativa con las cuentas autorizadas; consultar historial y efectos.",
+      "expected": "Estados e importes coherentes; repetir la acción no duplica efectos ni acredita pagos."
+    },
+    {
+      "id": "op.shift",
+      "criterion": "operations.acceptance",
+      "title": "Turnos y asistencia",
+      "route": "/operator/shifts",
+      "action": "Programar un turno y registrar asistencia con las cuentas habilitadas; revisar conflicto y reintento.",
+      "expected": "Horario, asistencia y conflictos correctos; sin duplicados."
+    },
+    {
+      "id": "ui.desktop",
+      "criterion": "frontend.devices",
+      "title": "Órdenes en escritorio",
+      "route": "/manager/operations/orders",
+      "action": "Abrir listado y detalle; filtrar, navegar y reintentar una lectura fallida en el navegador habitual.",
+      "expected": "Datos correctos, errores comprensibles y recuperación sin escrituras repetidas."
+    },
+    {
+      "id": "ui.mobile",
+      "criterion": "frontend.devices",
+      "title": "Interfaz móvil",
+      "route": "/manager/operations/orders/new",
+      "action": "Probar los dispositivos habituales en vertical y horizontal; revisar formulario, filtros y modales.",
+      "expected": "Sin desbordamiento horizontal; acciones visibles y controles utilizables."
+    },
+    {
+      "id": "ui.feedback",
+      "criterion": "frontend.devices",
+      "title": "Modales y avisos",
+      "route": "/manager/operations/orders",
+      "action": "Provocar un error controlado, cancelar una confirmación y completar una acción permitida.",
+      "expected": "Alertas centrales; cancelación sin efecto; avisos abajo a la derecha sin tapar acciones."
+    },
+    {
+      "id": "ui.sessions",
+      "criterion": "frontend.devices",
+      "title": "Roles y sesiones",
+      "route": "/manager",
+      "action": "Probar Gerente/Superadmin y repartidor en perfiles de navegador separados; cerrar sesión y volver a entrar.",
+      "expected": "Acceso correspondiente al rol y retirada de datos privados al cambiar la sesión."
+    },
+    {
+      "id": "ui.recovery",
+      "criterion": "frontend.devices",
+      "title": "Resultado incierto y recuperación",
+      "route": "/manager/operations/orders/new",
+      "action": "En una prueba controlada de respuesta perdida, conservar la clave y consultar desde la cuenta original; no reenviar automáticamente.",
+      "expected": "Comprobante original diferenciado del estado/precio vigente; ausencia de comprobante no se interpreta como fallo."
+    },
+    {
+      "id": "fin.bcv",
+      "criterion": "finance.acceptance",
+      "title": "Referencia BCV y cotización",
+      "route": "/manager/admin/currency",
+      "action": "Revisar fecha de Caracas y referencia BCV verificada; obtener cotización USD/VES para una orden.",
+      "expected": "Base USD y conversión VES con tasa conservada; la cotización no acredita un cobro."
+    },
+    {
+      "id": "fin.cash",
+      "criterion": "finance.acceptance",
+      "title": "Efectivo USD y VES",
+      "route": "/manager/financial/customer-cashbook",
+      "action": "Registrar abonos de prueba en efectivo USD/VES y verificar con otro responsable cuando se requiera.",
+      "expected": "Monedas e importes exactos; pendientes separados de verificados y sin duplicación."
+    },
+    {
+      "id": "fin.mobile",
+      "criterion": "finance.acceptance",
+      "title": "Transferencia y pago móvil",
+      "route": "/manager/financial/customer-cashbook",
+      "action": "Probar transferencia y pago móvil VES con referencia; revisar duplicado y verificación independiente.",
+      "expected": "Referencia y cuenta correctas; autor no se autoverifica; no se afirma confirmación bancaria automática."
+    },
+    {
+      "id": "fin.refund",
+      "criterion": "finance.acceptance",
+      "title": "Devolución con tasa original",
+      "route": "/manager/financial/customer-cashbook",
+      "action": "Usar una orden cancelada o fallida; recorrer solicitud, aprobación, ejecución y verificación con los responsables habilitados.",
+      "expected": "Misma moneda y tasa del cobro original; etapas independientes y reserva hasta aclarar salidas ambiguas."
+    },
+    {
+      "id": "fin.reconcile",
+      "criterion": "finance.acceptance",
+      "title": "Conciliación y reportes",
+      "route": "/manager/financial/reports",
+      "action": "Conciliar libro de clientes, movimientos canónicos y retiros por separado; descargar CSV del mismo snapshot.",
+      "expected": "Totales y CSV coinciden; USD/VES separados, históricos sin moneda identificados y sin confundir saldos con utilidad."
+    }
+  ]
+}

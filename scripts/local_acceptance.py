@@ -1,0 +1,118 @@
+"""Offline review of operator declarations; never grants production approval."""
+import argparse
+from collections import Counter
+from datetime import datetime
+import json
+from pathlib import Path
+import re
+
+CATALOG = Path(__file__).resolve().parents[1] / 'frontend/src/data/production-acceptance.json'
+STATUSES = ('not_run', 'passed', 'failed', 'blocked')
+MAX_BYTES = 65536
+
+def require(ok):
+    if not ok:
+        raise ValueError('Invalid acceptance metadata; private payload omitted')
+
+def pairs(items):
+    result = {}
+    for key, value in items:
+        require(key not in result)
+        result[key] = value
+    return result
+
+def read_json(path):
+    require(not path.is_symlink() and path.is_file())
+    with path.open('rb') as source:
+        raw = source.read(MAX_BYTES + 1)
+    require(len(raw) <= MAX_BYTES)
+    return json.loads(raw, object_pairs_hook=pairs, parse_constant=lambda _: require(False))
+
+def catalog():
+    data = read_json(CATALOG)
+    require(type(data) is dict and data['schema'] == 1)
+    fronts, pending, cases = data['fronts'], data['pending'], data['cases']
+    require(len(fronts) == 9 and len({f['id'] for f in fronts}) == len(fronts))
+    require(all(type(f['verified']) is int and type(f['total']) is int and 0 <= f['verified'] <= f['total'] for f in fronts))
+    require(sum(f['verified'] for f in fronts) == 22 and sum(f['total'] for f in fronts) == 35)
+    require(len(pending) == 13 and len({p['id'] for p in pending}) == 13)
+    counts = Counter(p['front'] for p in pending)
+    require(set(counts) <= {f['id'] for f in fronts})
+    require(all(counts[f['id']] == f['total'] - f['verified'] for f in fronts))
+    require(all(p['owner'] and p['required_evidence'] for p in pending))
+    require(len(cases) == 15 and len({c['id'] for c in cases}) == 15)
+    require(Counter(c['criterion'] for c in cases) == dict.fromkeys(('operations.acceptance', 'frontend.devices', 'finance.acceptance'), 5))
+    require(all((c['route'] in ('/manager', '/operator/shifts') or c['route'].startswith('/manager/')) and c['action'] and c['expected'] for c in cases))
+    return data
+
+def revision(value):
+    require(isinstance(value, str) and re.fullmatch('[a-f0-9]{40}', value) is not None)
+
+def timestamp(value):
+    require(isinstance(value, str) and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z', value) is not None)
+    datetime.strptime(value, '%Y-%m-%dT%H:%M:%S.%fZ')
+
+def bounded(value, limit, nonempty=True):
+    return isinstance(value, str) and len(value) <= limit and (not nonempty or bool(value.strip())) and re.search(r'[\x00-\x08\x0b-\x1f\x7f]', value) is None
+
+def review(data, expected_revision):
+    guide = catalog()
+    revision(expected_revision)
+    require(type(data) is dict and set(data) == {'schema', 'format', 'catalog_schema', 'evidence_kind', 'acceptance_verified', 'changes_readiness', 'context', 'exported_at', 'results', 'counts', 'ready_for_review', 'baseline'})
+    require(type(data['schema']) is int and data['schema'] == 1 and type(data['catalog_schema']) is int and data['catalog_schema'] == guide['schema'])
+    require(data['format'] == 'delivery360.local-acceptance' and data['evidence_kind'] == 'operator_declaration')
+    require(data['acceptance_verified'] is False and data['changes_readiness'] is False)
+    c = data['context']
+    require(type(c) is dict and set(c) == {'revision', 'device', 'browser', 'operator_id', 'operator_role', 'started_at'})
+    revision(c['revision']); require(c['revision'] == expected_revision)
+    require(bounded(c['device'], 120) and bounded(c['browser'], 120))
+    require(isinstance(c['operator_id'], str) and re.fullmatch(r'[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}', c['operator_id']) is not None)
+    require(c['operator_role'] in ('GERENTE', 'SUPERADMIN'))
+    timestamp(c['started_at']); timestamp(data['exported_at']); require(c['started_at'] <= data['exported_at'])
+    rows = data['results']
+    require(type(rows) is list and len(rows) == len(guide['cases']))
+    require(all(type(r) is dict and set(r) == {'id', 'status', 'note'} and isinstance(r['id'], str) and isinstance(r['status'], str) for r in rows))
+    require({r['id'] for r in rows} == {c['id'] for c in guide['cases']})
+    require(all(r['status'] in STATUSES and bounded(r['note'], 500, r['status'] in ('failed', 'blocked')) for r in rows))
+    counts = {s: sum(r['status'] == s for r in rows) for s in STATUSES}
+    require(type(data['counts']) is dict and set(data['counts']) == set(STATUSES) and all(type(data['counts'][s]) is int and data['counts'][s] == counts[s] for s in STATUSES))
+    require(type(data['ready_for_review']) is bool and data['ready_for_review'] == (counts['passed'] == len(rows)))
+    require(type(data['baseline']) is dict and set(data['baseline']) == {'verified', 'total'} and all(type(data['baseline'][k]) is int for k in ('verified', 'total')) and data['baseline'] == {'verified': 22, 'total': 35})
+    return {
+        'schema': 1, 'declared_revision': c['revision'], 'evidence_kind': 'operator_declaration',
+        'authenticity_verified': False, 'acceptance_verified': False, 'changes_readiness': False,
+        'ready_for_review': counts['passed'] == len(rows), 'counts': counts,
+        'baseline': {'verified': 22, 'total': 35, 'percent': 63},
+        'pending': guide['pending'],
+    }
+
+def write_new(path, text):
+    # Exclusive creation: symlinks and existing files are never followed or replaced.
+    with path.open('x', encoding='utf-8') as target:
+        path.chmod(0o600)
+        target.write(text)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('report', type=Path)
+    parser.add_argument('--expected-revision', required=True)
+    parser.add_argument('--output-dir', required=True, type=Path)
+    args = parser.parse_args()
+    try:
+        result = review(read_json(args.report), args.expected_revision)
+        # New private directory only; repeated review cannot overwrite old evidence.
+        args.output_dir.mkdir(mode=0o700, parents=False, exist_ok=False)
+        write_new(args.output_dir / 'review.json', json.dumps(result, ensure_ascii=False, indent=2) + '\n')
+        lines = ['# Revisión local de estructura', '', 'Declaración del probador; autenticidad y aceptación NO verificadas.',
+                 'No modifica el avance: 22/35 (63%). Requiere revisión del responsable.',
+                 f"Revisión declarada: {result['declared_revision']}", '',
+                 f"Conformes declarados: {result['counts']['passed']}/15. Listo para revisión: {result['ready_for_review']}.", '',
+                 '| Criterio pendiente | Responsable | Evidencia requerida |', '| --- | --- | --- |']
+        lines.extend(f"| {p['title']} | {p['owner']} | {p['required_evidence']} |" for p in result['pending'])
+        write_new(args.output_dir / 'review.md', '\n'.join(lines) + '\n')
+    except (OSError, ValueError, KeyError, TypeError, OverflowError):
+        raise SystemExit('Review rejected; private payload omitted. Use a valid report, expected revision and new output directory.') from None
+    print('Declaration structure reviewed; production acceptance remains unverified (22/35).')
+
+if __name__ == '__main__':
+    main()

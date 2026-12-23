@@ -92,6 +92,12 @@ export const NAVIGATION_CONFIG: NavItem[] = [
     ]
   },
   {
+    label: 'Aceptación local',
+    href: '/manager/admin/acceptance',
+    icon: ClipboardList,
+    roles: ['SUPERADMIN', 'GERENTE'],
+  },
+  {
     label: 'USD / Bolívares',
     href: '/manager/admin/currency',
     icon: ArrowLeftRight,
