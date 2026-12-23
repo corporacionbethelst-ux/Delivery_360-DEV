@@ -1,3 +1,17 @@
+## Entrega 214: revisión conjunta y resultados por criterio
+
+Tres resúmenes de cinco casos, filtros sin omisiones en exportación y matriz
+offline de 1 a 20 informes. Duplicados rechazados; fallos y bloqueos conservados
+frente a conformes. Casos sin ejecutar en otro informe mantienen cobertura parcial.
+36 escenarios y 584 comprobaciones previstos; ver ENTREGA_214.md y PRUEBAS_214.md.
+Avance productivo22/35 (63%); aceptación humana pendiente.
+
+## Entrega 213: continuidad de la aceptación local
+
+Revisión local de archivos v1, coincidencia de cinco datos de identidad, aplicación
+expresa y conservación de resultados. Lecturas acotadas, sesiones y respuestas
+tardías protegidas. Ver ENTREGA_213.md y PRUEBAS_213.md. Avance 22/35 (63%).
+
 ## Entrega 212: aceptación local y pendientes trazables
 
 Centro para Gerente/Superadmin con 15 recorridos de operación, frontend y finanzas,
@@ -80,23 +94,23 @@ Descarga mínima de solicitud incierta e importación por su cuenta original tra
 cerrar la pestaña. Consulta posterior explícita; sin replay, sobrescrituras ni
 consultas automáticas. Contratos y descargas móviles verificables. Ver
 ENTREGA_204.md. Continúan pendientes coordinación entre pestañas/dispositivos y
-respaldo automático. Avance22/35(63%);13criterios productivos sin cerrar.
+respaldo automático. Avance 22/35 (63%);13criterios productivos sin cerrar.
 
 ## Entrega203: recuperación en la misma pestaña
 
 Reserva verificada antes del POST y recuperación explícita tras recargar,
 conservando cuenta/zona/revisión/clave; sin escrituras automáticas. Pruebas y
 límites en ENTREGA_203.md. Aún pendiente coordinación entre pestañas/dispositivos
-y persistencia tras cerrar la pestaña. Avance22/35(63%); no reemplaza aceptación
+y persistencia tras cerrar la pestaña. Avance 22/35 (63%); no reemplaza aceptación
 humana, infraestructura definitiva ni acuerdos SLO/RPO/RTO.
 
 ## Entrega202: interfaz de comprobantes y prueba de recuperación poblada
 
-Adopta el protocolo de eliminación con clave visible y lectura explícita del comprobante; añade consulta independiente por cuenta y conserva el bloqueo ante404. Amplía pruebas móviles y recupera un comprobante real desde la copia sin repetir escrituras. No declara un diario persistente ni barreras entre recargas/pestañas. Ver ENTREGA_202.md y AVANCE_202.md. Integración condicionada a CI completo y publicación201 verificada. Avance22/35(63%),13criterios pendientes.
+Adopta el protocolo de eliminación con clave visible y lectura explícita del comprobante; añade consulta independiente por cuenta y conserva el bloqueo ante404. Amplía pruebas móviles y recupera un comprobante real desde la copia sin repetir escrituras. No declara un diario persistente ni barreras entre recargas/pestañas. Ver ENTREGA_202.md y AVANCE_202.md. Integración condicionada a CI completo y publicación201 verificada. Avance 22/35 (63%),13criterios pendientes.
 
 ## Entrega 201: comprobantes persistentes de eliminación de zonas
 
-API transaccional con clave por actor, repetición explícita segura, consulta privada de solo lectura, permisos finales y comprobantes inmutables. SDK tipado optativo y protección de la tabla en copias/snapshots. La interfaz aún no adopta el protocolo ni recupera solicitudes entre recargas. Conserva rutas anteriores y pruebas completas. Ver ENTREGA_201.md y AVANCE_201.md. La integración exige cerrar publicación200 y CI201. Global22/35(63%),13criterios pendientes.
+API transaccional con clave por actor, repetición explícita segura, consulta privada de solo lectura, permisos finales y comprobantes inmutables. SDK tipado optativo y protección de la tabla en copias/snapshots. La interfaz aún no adopta el protocolo ni recupera solicitudes entre recargas. Conserva rutas anteriores y pruebas completas. Ver ENTREGA_201.md y AVANCE_201.md. La integración exige cerrar publicación200 y CI201. Global22/35 (63%),13criterios pendientes.
 
 ## Entrega 200: permisos después de esperas y recuperación verificable
 
@@ -117,7 +131,7 @@ Errores centrales privados; código de hasta20 caracteres sin recortes y diseño
 colorido conservado.84 contratos nuevos y20 escenarios móviles con22 capturas;
 casos anteriores y comandos de CI conservados. Backend/API/dependencias, finanzas
 y OTP intactos. Siguen CAS de metadatos e idempotencia persistente, aceptación,
-infraestructura, proveedores y SLO/RPO/RTO. Global22/35(63%), rendimiento2/4.
+infraestructura, proveedores y SLO/RPO/RTO. Global22/35 (63%), rendimiento2/4.
 Ver ENTREGA_198.md, ZONAS_OPERACIONES_VERIFICABLES.md y AVANCE_198.md.
 
 ## Entrega 197 — alta de zonas, catálogo y permisos de consulta
@@ -424,7 +438,7 @@ Ver ENTREGA_175.md y REDIS_LIMITES_HTTP.md. Sin despliegue ni activación autom�
 Añade un ensayo de 50 identidades HTTP distintas de repartidor con pedidos propios
 no vacíos, rechazo de pedidos ajenos, medición por endpoint y limpieza de sus datos.
 Requiere cero errores, p95 técnico de laboratorio de hasta2.000ms, eliminación de
-las150filas de prueba y conservación de28tablas originales. Mantiene los ensayos
+las150filas de prueba y conservación de28 tablas originales. Mantiene los ensayos
 anteriores. El cierre del segundo control de rendimiento depende del CI aprobado;
 OBJETIVOS_CAPACIDAD.md define los cuatro controles y conserva carga sostenida e
 infraestructura final pendientes. No mide logins ni certifica producción.

@@ -858,6 +858,7 @@ jobs:
           python frontend/e2e/role-catalog.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/role-catalog
           python frontend/e2e/platform-settings.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/platform-settings
           python frontend/e2e/local-acceptance.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/local-acceptance
+          python frontend/e2e/acceptance-resume.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/acceptance-resume
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('browser-artifacts/**') != '' }}
         with:
@@ -869,7 +870,7 @@ jobs:
 
   local-functional-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 64
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1078,6 +1079,14 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-acceptance-native.browser.py --chromium "$chromium" --wait-request-window --revision "$SOURCE_REVISION" --artifacts-dir browser-real/local-acceptance
+      - name: Verify real acceptance resume and consolidated matrix without business writes
+        id: acceptance_resume
+        timeout-minutes: 5
+        env:
+          SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-acceptance-resume.browser.py --chromium "$chromium" --wait-request-window --revision "$SOURCE_REVISION" --fixture-dir browser-real/local-acceptance --artifacts-dir browser-real/acceptance-resume
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1146,6 +1155,7 @@ jobs:
               "zone_receipts": "${{ steps.zone_receipts.outcome }}",
               "zone_receipt_evidence": "${{ steps.zone_receipt_evidence.outcome }}",
               "local_acceptance": "${{ steps.local_acceptance.outcome }}",
+              "acceptance_resume": "${{ steps.acceptance_resume.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }
