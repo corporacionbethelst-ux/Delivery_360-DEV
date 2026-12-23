@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, date as CalendarDate, timezone
 from uuid import UUID
 from zoneinfo import ZoneInfo
 from sqlalchemy import select, func, case
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.reporting_period import (
     ReportingWindow,
@@ -59,49 +60,15 @@ class DashboardService:
     async def _snapshot(
         self, window: ReportingWindow, *, operator: bool = False
     ) -> DashboardSnapshot:
+        # Every aggregate and preview belongs to one PostgreSQL statement snapshot.
+        # Do not commit/rollback the caller's transaction or change its isolation.
         start, end = window.start, window.end
-        orders = (
-            await self.db.execute(
-                select(
-                    func.count(Order.id).label("total"),
-                    func.sum(
-                        case((Order.status == OrderStatus.ENTREGADO, 1), else_=0)
-                    ).label("legacy_delivered"),
-                    func.sum(
-                        case((Order.status == OrderStatus.CANCELADO, 1), else_=0)
-                    ).label("cancelled"),
-                ).where(Order.created_at >= start, Order.created_at < end)
-            )
-        ).one()
         valid_duration = (Delivery.started_at.is_not(None)) & (
             Delivery.completed_at >= Delivery.started_at
         )
         duration = (
             func.extract("epoch", Delivery.completed_at - Delivery.started_at) / 60
         )
-        deliveries = (
-            await self.db.execute(
-                select(
-                    func.count(Delivery.id).label("total"),
-                    func.sum(
-                        case((Delivery.sla_compliant.is_(True), 1), else_=0)
-                    ).label("on_time"),
-                    func.sum(
-                        case((Delivery.sla_compliant.is_not(None), 1), else_=0)
-                    ).label("known"),
-                    func.sum(case((valid_duration, 1), else_=0)).label(
-                        "valid_durations"
-                    ),
-                    func.avg(case((valid_duration, duration), else_=None)).label(
-                        "average"
-                    ),
-                ).where(
-                    Delivery.status == DeliveryStatus.COMPLETADA,
-                    Delivery.completed_at >= start,
-                    Delivery.completed_at < end,
-                )
-            )
-        ).one()
         online = (
             (Rider.is_online.is_(True))
             & (Rider.status.in_((RiderStatus.ACTIVO, RiderStatus.OCUPADO)))
@@ -116,91 +83,184 @@ class DashboardService:
                 .scalar_subquery()
             )
 
-        globals_ = (
-            await self.db.execute(
-                select(
-                    count_query(Order, Order.status == OrderStatus.PENDIENTE).label(
-                        "pending"
-                    ),
-                    count_query(Order, Order.status.in_(ACTIVE_ORDERS)).label(
-                        "in_progress"
-                    ),
-                    count_query(Delivery, Delivery.status.in_(ACTIVE_DELIVERIES)).label(
-                        "active_deliveries"
-                    ),
-                    select(func.count(Rider.id))
-                    .join(User, User.id == Rider.user_id)
-                    .where(online)
-                    .scalar_subquery()
-                    .label("online"),
-                    select(func.count(Rider.id))
-                    .join(User, User.id == Rider.user_id)
-                    .where(online, Rider.status == RiderStatus.ACTIVO)
-                    .scalar_subquery()
-                    .label("available"),
-                    count_query(
-                        Shift,
-                        Shift.status == ShiftStatus.EN_CURSO,
-                        Shift.check_in_at.is_not(None),
-                        Shift.check_out_at.is_(None),
-                    ).label("shifts"),
-                    count_query(
-                        Alert, Alert.status.in_(("OPEN", "ACKNOWLEDGED"))
-                    ).label("alerts"),
-                    count_query(User, User.is_active.is_(True)).label("users"),
-                )
-            )
-        ).one()
-        complete = int(deliveries.total)
-        known = int(deliveries.known or 0)
-        summary = DashboardSummary(
-            orders_created=orders.total,
-            cancelled_orders=orders.cancelled or 0,
-            completed_deliveries=complete,
-            pending_orders=globals_.pending,
-            in_progress_orders=globals_.in_progress,
-            active_deliveries=globals_.active_deliveries,
-            riders_online=globals_.online,
-            available_riders=globals_.available,
-            active_shifts=globals_.shifts,
-            open_alerts=globals_.alerts,
-            active_users=globals_.users,
-            avg_delivery_minutes=(
-                float(deliveries.average) if deliveries.average is not None else None
+        orders_query = select(
+            func.count(Order.id).label("total"),
+            func.sum(case((Order.status == OrderStatus.ENTREGADO, 1), else_=0)).label(
+                "legacy_delivered"
             ),
-            valid_duration_count=int(deliveries.valid_durations or 0),
+            func.sum(case((Order.status == OrderStatus.CANCELADO, 1), else_=0)).label(
+                "cancelled"
+            ),
+        ).where(Order.created_at >= start, Order.created_at < end)
+        deliveries_query = select(
+            func.count(Delivery.id).label("total"),
+            func.sum(case((Delivery.sla_compliant.is_(True), 1), else_=0)).label(
+                "on_time"
+            ),
+            func.sum(case((Delivery.sla_compliant.is_not(None), 1), else_=0)).label(
+                "known"
+            ),
+            func.sum(case((valid_duration, 1), else_=0)).label("valid_durations"),
+            func.avg(case((valid_duration, duration), else_=None)).label("average"),
+        ).where(
+            Delivery.status == DeliveryStatus.COMPLETADA,
+            Delivery.completed_at >= start,
+            Delivery.completed_at < end,
+        )
+        globals_query = select(
+            count_query(Order, Order.status == OrderStatus.PENDIENTE).label("pending"),
+            count_query(Order, Order.status.in_(ACTIVE_ORDERS)).label("in_progress"),
+            count_query(Delivery, Delivery.status.in_(ACTIVE_DELIVERIES)).label(
+                "active_deliveries"
+            ),
+            select(func.count(Rider.id))
+            .join(User, User.id == Rider.user_id)
+            .where(online)
+            .scalar_subquery()
+            .label("online"),
+            select(func.count(Rider.id))
+            .join(User, User.id == Rider.user_id)
+            .where(online, Rider.status == RiderStatus.ACTIVO)
+            .scalar_subquery()
+            .label("available"),
+            count_query(
+                Shift,
+                Shift.status == ShiftStatus.EN_CURSO,
+                Shift.check_in_at.is_not(None),
+                Shift.check_out_at.is_(None),
+            ).label("shifts"),
+            count_query(Alert, Alert.status.in_(("OPEN", "ACKNOWLEDGED"))).label(
+                "alerts"
+            ),
+            count_query(User, User.is_active.is_(True)).label("users"),
+        )
+        grouped_orders_query = (
+            select(
+                local_date(Order.created_at, window.zone).label("day"),
+                func.count(Order.id).label("total"),
+            )
+            .where(Order.created_at >= start, Order.created_at < end)
+            .group_by("day")
+        )
+        grouped_deliveries_query = (
+            select(
+                local_date(Delivery.completed_at, window.zone).label("day"),
+                func.count(Delivery.id).label("total"),
+            )
+            .where(
+                Delivery.status == DeliveryStatus.COMPLETADA,
+                Delivery.completed_at >= start,
+                Delivery.completed_at < end,
+            )
+            .group_by("day")
+        )
+
+        def record(statement):
+            rows = statement.subquery()
+            return select(func.row_to_json(rows.table_valued())).scalar_subquery()
+
+        def records(statement, *ordering):
+            rows = statement.subquery()
+            value = func.row_to_json(rows.table_valued())
+            if ordering:
+                value = aggregate_order_by(
+                    value,
+                    *[
+                        rows.c[name].desc() if descending else rows.c[name].asc()
+                        for name, descending in ordering
+                    ],
+                )
+            return select(func.json_agg(value)).scalar_subquery()
+
+        columns = [
+            record(orders_query).label("orders"),
+            record(deliveries_query).label("deliveries"),
+            record(globals_query).label("globals"),
+            records(grouped_orders_query).label("grouped_orders"),
+            records(grouped_deliveries_query).label("grouped_deliveries"),
+        ]
+        if operator:
+            queue_query = (
+                select(
+                    Order.id,
+                    Order.external_id.label("number"),
+                    Order.status,
+                    Order.delivery_address.label("address"),
+                    Order.priority,
+                    Order.created_at,
+                )
+                .where(Order.status.in_((OrderStatus.PENDIENTE, OrderStatus.ASIGNADO)))
+                .order_by(Order.created_at, Order.id)
+                .limit(21)
+            )
+            positions_query = (
+                select(
+                    Rider.id,
+                    Rider.last_lat.label("lat"),
+                    Rider.last_lng.label("lng"),
+                    Rider.last_location_at.label("recorded_at"),
+                )
+                .join(User, User.id == Rider.user_id)
+                .where(
+                    online,
+                    Rider.last_lat >= -90,
+                    Rider.last_lat <= 90,
+                    Rider.last_lng >= -180,
+                    Rider.last_lng <= 180,
+                    Rider.last_location_at >= end - timedelta(minutes=5),
+                    Rider.last_location_at <= end,
+                )
+                .order_by(Rider.last_location_at.desc(), Rider.id)
+                .limit(51)
+            )
+            columns.extend(
+                [
+                    records(queue_query, ("created_at", False), ("id", False)).label(
+                        "queue"
+                    ),
+                    records(
+                        positions_query, ("recorded_at", True), ("id", False)
+                    ).label("positions"),
+                ]
+            )
+        row = (await self.db.execute(select(*columns))).one()
+        orders, deliveries, globals_ = row.orders, row.deliveries, row.globals
+        complete = int(deliveries["total"])
+        known = int(deliveries["known"] or 0)
+        summary = DashboardSummary(
+            orders_created=orders["total"],
+            cancelled_orders=orders["cancelled"] or 0,
+            completed_deliveries=complete,
+            pending_orders=globals_["pending"],
+            in_progress_orders=globals_["in_progress"],
+            active_deliveries=globals_["active_deliveries"],
+            riders_online=globals_["online"],
+            available_riders=globals_["available"],
+            active_shifts=globals_["shifts"],
+            open_alerts=globals_["alerts"],
+            active_users=globals_["users"],
+            avg_delivery_minutes=(
+                float(deliveries["average"])
+                if deliveries["average"] is not None
+                else None
+            ),
+            valid_duration_count=int(deliveries["valid_durations"] or 0),
             sla_percent=(
-                round(int(deliveries.on_time or 0) / known * 100, 2) if known else None
+                round(int(deliveries["on_time"] or 0) / known * 100, 2)
+                if known
+                else None
             ),
             sla_known_count=known,
             sla_unknown_count=complete - known,
         )
-        grouped_orders = (
-            await self.db.execute(
-                select(
-                    local_date(Order.created_at, window.zone).label("day"),
-                    func.count(Order.id),
-                )
-                .where(Order.created_at >= start, Order.created_at < end)
-                .group_by("day")
-            )
-        ).all()
-        grouped_deliveries = (
-            await self.db.execute(
-                select(
-                    local_date(Delivery.completed_at, window.zone).label("day"),
-                    func.count(Delivery.id),
-                )
-                .where(
-                    Delivery.status == DeliveryStatus.COMPLETADA,
-                    Delivery.completed_at >= start,
-                    Delivery.completed_at < end,
-                )
-                .group_by("day")
-            )
-        ).all()
-        by_orders = {row[0]: row[1] for row in grouped_orders}
-        by_deliveries = {row[0]: row[1] for row in grouped_deliveries}
+        by_orders = {
+            CalendarDate.fromisoformat(item["day"]): item["total"]
+            for item in row.grouped_orders or []
+        }
+        by_deliveries = {
+            CalendarDate.fromisoformat(item["day"]): item["total"]
+            for item in row.grouped_deliveries or []
+        }
         snapshot = DashboardSnapshot(
             summary=summary,
             series=[
@@ -217,11 +277,11 @@ class DashboardService:
             generated_at=aware_utc(end),
             orders_today=summary.orders_created if len(window.dates) == 1 else None,
             delivered_today=(
-                int(orders.legacy_delivered or 0) if len(window.dates) == 1 else None
+                int(orders["legacy_delivered"] or 0) if len(window.dates) == 1 else None
             ),
             sla_compliance_pct=summary.sla_percent if len(window.dates) == 1 else None,
             sla_breached=(
-                (known - int(deliveries.on_time or 0))
+                (known - int(deliveries["on_time"] or 0))
                 if len(window.dates) == 1
                 else None
             ),
@@ -229,60 +289,21 @@ class DashboardService:
             avg_delivery_time_min=summary.avg_delivery_minutes,
         )
         if operator:
-            queue = (
-                await self.db.execute(
-                    select(
-                        Order.id,
-                        Order.external_id,
-                        Order.status,
-                        Order.delivery_address,
-                        Order.priority,
-                    )
-                    .where(
-                        Order.status.in_((OrderStatus.PENDIENTE, OrderStatus.ASIGNADO))
-                    )
-                    .order_by(Order.created_at, Order.id)
-                    .limit(21)
-                )
-            ).all()
+            queue, positions = row.queue or [], row.positions or []
             snapshot.pending_orders = [
-                PendingOrderPreview(
-                    id=r.id,
-                    number=r.external_id,
-                    status=r.status.value if r.status else None,
-                    address=r.delivery_address,
-                    priority=r.priority.value if r.priority else None,
-                )
-                for r in queue[:20]
+                PendingOrderPreview(**item) for item in queue[:20]
             ]
             snapshot.queue_truncated = len(queue) > 20
-            positions = (
-                await self.db.execute(
-                    select(
-                        Rider.id, Rider.last_lat, Rider.last_lng, Rider.last_location_at
-                    )
-                    .join(User, User.id == Rider.user_id)
-                    .where(
-                        online,
-                        Rider.last_lat >= -90,
-                        Rider.last_lat <= 90,
-                        Rider.last_lng >= -180,
-                        Rider.last_lng <= 180,
-                        Rider.last_location_at >= end - timedelta(minutes=5),
-                        Rider.last_location_at <= end,
-                    )
-                    .order_by(Rider.last_location_at.desc(), Rider.id)
-                    .limit(51)
-                )
-            ).all()
             snapshot.riders_online = [
                 RiderPositionPreview(
-                    id=r.id,
-                    lat=r.last_lat,
-                    lng=r.last_lng,
-                    recorded_at=aware_utc(r.last_location_at),
+                    **{
+                        **item,
+                        "recorded_at": aware_utc(
+                            datetime.fromisoformat(item["recorded_at"])
+                        ),
+                    }
                 )
-                for r in positions[:50]
+                for item in positions[:50]
             ]
             snapshot.positions_truncated = len(positions) > 50
         return snapshot
