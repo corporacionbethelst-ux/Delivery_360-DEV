@@ -1112,6 +1112,10 @@ jobs:
           with sync_playwright() as pw:
               chromium = pw.chromium.executable_path
           result = tool.restore(backup_id, api_image="delivery360-local-test-api:" + tool.source["instance"], web_image="delivery360-local-test-web:" + tool.source["instance"], chromium=chromium, browser_artifacts=Path("browser-real/recovery-ui"))
+          timing = result["rehearsal_timing"]
+          assert timing["elapsed_seconds"] > 0 and timing["objective_met"] is None
+          assert set(timing["phases_seconds"]) == {"preflight", "restore_and_verification", "shutdown"}
+          assert not timing["production_rto_verified"] and not timing["production_rpo_verified"]
           browser = json.loads((tool.root / "runs" / result["run_id"] / "browser-result.json").read_text())
           local_test.write_private(Path("browser-real/recovery-ui/results.json"), json.dumps(browser, indent=2))
           report = Path("browser-real/recovery/results.json")

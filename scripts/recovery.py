@@ -19,8 +19,10 @@ import time
 
 if __package__:
     from . import local_test
+    from .recovery_timing import RehearsalTimer, objective_seconds
 else:
     import local_test
+    from recovery_timing import RehearsalTimer, objective_seconds
 
 LABEL = "delivery360.recovery"
 LIMIT = 256 * 1024 * 1024
@@ -417,7 +419,8 @@ class Recovery:
         python=None,
         web_image=None,
         chromium=None,
-        browser_artifacts=None
+        browser_artifacts=None,
+        max_elapsed_seconds=None
     ):
         if web_image and (not api_image or python):
             raise ValueError("Frontend restaurado requiere el modo de imágenes")
@@ -425,6 +428,7 @@ class Recovery:
             raise ValueError("Las opciones de navegador requieren --web-image")
         if browser_artifacts and Path(browser_artifacts).exists():
             raise ValueError("No se sobrescriben artefactos de navegador existentes")
+        timer = RehearsalTimer(max_elapsed_seconds)
         path = self.root / "backups" / identifier(backup_id)
         if path.is_symlink():
             raise ValueError("Directorio de respaldo no permitido")
@@ -469,6 +473,7 @@ class Recovery:
         report = None
         guards = None
         browser_report = None
+        timer.mark("preflight")
         try:
             if web_image:
                 if __package__:
@@ -834,6 +839,7 @@ class Recovery:
                 "no_seed_or_migration": True,
                 "production_readiness": False,
             }
+            timer.mark("restore_and_verification")
         except Exception as error:
             private(
                 run_dir / "failure.private", type(error).__name__ + ": " + str(error)
@@ -854,6 +860,7 @@ class Recovery:
                     guards.close()
             self.state["status"] = "verified_stopped" if report else "failed_stopped"
             state_file.write_text(json.dumps(self.state, indent=2))
+        report["rehearsal_timing"] = timer.finish()
         report["containers_stopped"] = True
         report["volumes_retained"] = True
         private(run_dir / "result.json", json.dumps(report, indent=2))
@@ -1101,6 +1108,7 @@ def main():
     mode.add_argument("--api-image")
     mode.add_argument("--python", type=Path)
     restore.add_argument("--report", type=Path)
+    restore.add_argument("--max-elapsed-seconds", type=lambda value: objective_seconds(int(value)))
     restore.add_argument("--web-image")
     restore.add_argument("--chromium", type=Path)
     restore.add_argument("--browser-artifacts", type=Path)
@@ -1123,11 +1131,14 @@ def main():
             web_image=args.web_image,
             chromium=args.chromium,
             browser_artifacts=args.browser_artifacts,
+            max_elapsed_seconds=args.max_elapsed_seconds,
         )
         if args.report:
             args.report.parent.mkdir(parents=True, exist_ok=True)
             private(args.report, json.dumps(result, indent=2))
         print(json.dumps(result))
+        if result["rehearsal_timing"]["objective_met"] is False:
+            raise SystemExit("Local recovery objective exceeded; reports preserved. Production RTO/RPO remain unverified.")
 
 
 if __name__ == "__main__":
