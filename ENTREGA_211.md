@@ -24,7 +24,9 @@ La existencia efectiva del archivo fuera del navegador depende del usuario.
 
 Cada operación de almacenamiento tiene un límite de cuatro segundos. Cuenta,
 rol, credenciales, contexto, cierre y desmontaje retiran resultados tardíos y
-revalidan los límites antes de escribir. Una transacción ya comprometida puede
+revalidan los límites antes de escribir. Las acciones de copia de la consulta se
+mantienen en el pie fijo, con presentación compacta, para que permanezcan dentro
+de la pantalla incluso al desplazar el comprobante en 320 px. Una transacción ya comprometida puede
 conservar la clave de su cuenta original aunque se retire su confirmación visual;
 no se afirma que pueda deshacerse un commit. Los errores son acotados en modal
 central y los avisos informativos permanecen abajo a la derecha.

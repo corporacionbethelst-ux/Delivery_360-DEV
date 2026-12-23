@@ -12,7 +12,7 @@ import { toast } from "@/lib/feedback";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
-type Props = { owner: string; disabled?: boolean; scope?: string } & (
+type Props = { owner: string; disabled?: boolean; scope?: string; compact?: boolean } & (
   { mode: "save"; requestKey: string; expectedRaw: string | null } |
   { mode: "load"; onKey: (key: string) => boolean } |
   { mode: "remove"; receipt: OrderCreationReceipt }
@@ -105,7 +105,7 @@ export function OrderCreationLocalCopy(props: Props) {
   });
   if (!permitted) return null;
   return <>
-    <Button type="button" variant="outline" disabled={props.disabled} onClick={() => changeOpen(true)} className="h-auto min-h-10 w-full whitespace-normal border-violet-200 bg-white text-violet-900 hover:bg-violet-50">
+    <Button type="button" variant="outline" disabled={props.disabled} onClick={() => changeOpen(true)} className={`${props.compact ? "px-3 text-xs " : ""}h-auto min-h-10 w-full whitespace-normal border-violet-200 bg-white text-violet-900 hover:bg-violet-50`}>
       <HardDrive aria-hidden="true" className="mr-2 h-4 w-4 shrink-0" />
       {props.mode === "save" ? "Conservar clave en este navegador" : props.mode === "load" ? "Recuperar clave de este navegador" : "Revisar copia local de clave"}
     </Button>

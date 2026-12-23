@@ -100,10 +100,6 @@ export function OrderCreationReceiptLookup() {
           <Input id="order-creation-receipt-key" value={key} disabled={pending}
             onChange={e => { setKey(e.target.value); setReceipt(null); setError(null); }}
             autoComplete="off" autoCapitalize="none" spellCheck={false} className="font-mono text-xs" />
-          {!receipt && <OrderCreationLocalCopy mode="load" owner={user!.id} scope={JSON.stringify([identity, key])} disabled={pending} onKey={value => {
-            if (!authorizedNow() || lock.current) return false;
-            sequence.current++; setKey(value); setReceipt(null); setError(null); return true;
-          }} />}
           {pending && <p role="status" className="flex items-center gap-2 text-sm text-blue-900"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />Consultando creación…</p>}
           {error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">{error}</p>}
           {receipt && <section role="status" aria-label="Creación original verificada" className="space-y-3 rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-cyan-50 p-4 text-sm text-emerald-950">
@@ -119,7 +115,6 @@ export function OrderCreationReceiptLookup() {
             <p>Revisión de precio original: 1</p>
             <p>Fecha en Caracas: {new Intl.DateTimeFormat("es-VE", { timeZone: "America/Caracas", dateStyle: "short", timeStyle: "medium" }).format(new Date(receipt.created_at))}</p>
           </section>}
-          {receipt && <OrderCreationLocalCopy mode="remove" owner={user!.id} receipt={receipt} />}
           {receipt && <p className="text-xs leading-relaxed text-slate-600">Copia operativa sin firma digital. Conserva el archivo de forma privada y verifica su clave en línea con tu cuenta original.</p>}
         </div>
         <DialogFooter className="shrink-0 flex-col gap-2 sm:flex-col sm:space-x-0">
@@ -129,6 +124,11 @@ export function OrderCreationReceiptLookup() {
           }} />}
           {receipt && <OrderCreationReceiptExport compact receipt={receipt} expected={{ actorId: user!.id, requestKey: receipt.request_key, orderId: receipt.order_id }} />}
           {receipt && <Button type="button" variant="outline" onClick={visit} className="h-auto min-h-10 w-full whitespace-normal">Ver estado actual de la orden</Button>}
+          {!receipt && <OrderCreationLocalCopy compact mode="load" owner={user!.id} scope={JSON.stringify([identity, key])} disabled={pending} onKey={value => {
+            if (!authorizedNow() || lock.current) return false;
+            sequence.current++; setKey(value); setReceipt(null); setError(null); return true;
+          }} />}
+          {receipt && <OrderCreationLocalCopy compact mode="remove" owner={user!.id} receipt={receipt} />}
           <Button type="button" disabled={pending} onClick={() => void lookup()} className="w-full bg-blue-700 hover:bg-blue-800"><Search aria-hidden="true" className="mr-2 h-4 w-4" />Consultar creación</Button>
           <Button type="button" variant="outline" onClick={() => changeOpen(false)} className="w-full">Cerrar consulta</Button>
         </DialogFooter>
