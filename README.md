@@ -23,3 +23,5 @@ se generan para un laboratorio independiente y se conservan al detenerlo.
 
 El laboratorio local permite pruebas funcionales; no acredita preparación para
 producción, proveedores externos, pagos reales ni pruebas de carga.
+
+.
