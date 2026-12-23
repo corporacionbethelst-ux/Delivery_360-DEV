@@ -1,3 +1,9 @@
+## Entrega 213: continuidad de la aceptación local
+
+Revisión local de archivos v1, coincidencia de cinco datos de identidad, aplicación
+expresa y conservación de resultados. Lecturas acotadas, sesiones y respuestas
+tardías protegidas. Ver ENTREGA_213.md y PRUEBAS_213.md. Avance22/35(63%).
+
 ## Entrega 212: aceptación local y pendientes trazables
 
 Centro para Gerente/Superadmin con 15 recorridos de operación, frontend y finanzas,

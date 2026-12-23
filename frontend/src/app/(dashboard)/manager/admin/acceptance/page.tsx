@@ -11,6 +11,8 @@ import { capturePrivateTask } from '@/lib/private-task';
 import { getCredentialGeneration, getStoredTokens } from '@/lib/auth-session';
 import { baseline, catalog, initialResults, makeReport, validateContext, type CaseStatus, type RoundContext } from '@/lib/local-acceptance';
 
+import { readAcceptanceFile, type AcceptanceReport, type ResumeIdentity } from '@/lib/acceptance-file';
+
 const labels = { not_run: 'Sin ejecutar', passed: 'Conforme declarado', failed: 'Falló', blocked: 'Bloqueado' };
 export default function AcceptancePage() {
   return <ManagerPageBoundary scope="local-acceptance"><AcceptanceCenter /></ManagerPageBoundary>;
@@ -20,6 +22,10 @@ function AcceptanceCenter() {
   const [revision, setRevision] = useState(''), [device, setDevice] = useState(''), [browser, setBrowser] = useState('');
   const [context, setContext] = useState<RoundContext | null>(null), [results, setResults] = useState(initialResults);
   const [error, setError] = useState(''), [confirmReset, setConfirmReset] = useState(false);
+  const [importing, setImporting] = useState(false), [preview, setPreview] = useState<AcceptanceReport | null>(null);
+  const sequence = useRef(0), alive = useRef(true);
+  const identityKey = JSON.stringify([revision.trim(), device.trim(), browser.trim(), user?.id, user?.role]);
+  const identityNow = useRef(identityKey); identityNow.current = identityKey;
   const mountedGeneration = useRef(getCredentialGeneration()).current;
   useEffect(() => {
     const observe = () => { getStoredTokens(); };
@@ -28,7 +34,8 @@ function AcceptanceCenter() {
     };
     window.addEventListener('storage', storage);
     window.addEventListener('focus', observe);
-    return () => { window.removeEventListener('storage', storage); window.removeEventListener('focus', observe); };
+    alive.current = true;
+    return () => { alive.current = false; sequence.current++; window.removeEventListener('storage', storage); window.removeEventListener('focus', observe); };
   }, []);
   const assertOwner = () => {
     const task = capturePrivateTask(), live = useAuthStore.getState();
@@ -36,6 +43,27 @@ function AcceptanceCenter() {
         || !['GERENTE', 'SUPERADMIN'].includes(user.role)) throw new Error('La sesión cambió. Vuelve a iniciar una ronda.');
     task.assertCurrent();
     return task;
+  };
+  const importFile = async (file: File) => {
+    const ticket = ++sequence.current, key = identityKey;
+    const guard = () => { assertOwner(); if (!alive.current || ticket !== sequence.current || identityNow.current !== key) throw Error('Ronda cambiada'); };
+    try {
+      guard();
+      const identity: ResumeIdentity = { revision: revision.trim(), device: device.trim(), browser: browser.trim(), operator_id: user!.id, operator_role: user!.role as ResumeIdentity['operator_role'] };
+      validateContext({ ...identity, started_at: new Date().toISOString() });
+      setImporting(true); setPreview(null);
+      const report = await readAcceptanceFile(file, identity, guard); guard(); setPreview(report);
+    } catch {
+      if (alive.current && ticket === sequence.current) setError('No se pudo revisar el archivo. Revisa los cinco datos de identidad, su formato y el límite de 64 KiB. El contenido privado se omite.');
+    } finally { if (alive.current && ticket === sequence.current) setImporting(false); }
+  };
+  const resume = () => {
+    try {
+      assertOwner();
+      if (!preview || JSON.stringify([preview.context.revision, preview.context.device, preview.context.browser, preview.context.operator_id, preview.context.operator_role]) !== identityNow.current) throw Error('Identidad cambiada');
+      setContext({ ...preview.context }); setResults(preview.results.map(r => ({ ...r }))); setPreview(null);
+      toast.info('Ronda retomada. Conserva el archivo original y descarga los cambios antes de salir.');
+    } catch { setPreview(null); setError('La sesión o los datos de la ronda cambiaron. Revisa de nuevo el archivo.'); }
   };
   const start = () => {
     try {
@@ -79,16 +107,21 @@ function AcceptanceCenter() {
       <SectionHeading icon={ShieldCheck} title="Identificar la prueba" description="La revisión es una declaración: copia el SHA completo de Git de la versión que estás probando. No se verifica automáticamente contra el servidor." />
       <p className="text-sm text-slate-600">El borrador vive en esta pestaña. Descárgalo antes de salir; cambiar de cuenta o credenciales lo retira. Para probar otros roles usa perfiles de navegador separados. No escribas contraseñas, tokens, OTP ni datos de clientes o bancos.</p>
       <div className="grid gap-4 lg:grid-cols-3">
-        <label className="min-w-0 text-sm font-medium">Revisión Git (40 caracteres)<input className={`${styles.field} mt-1 font-mono`} value={revision} onChange={e => setRevision(e.target.value)} maxLength={40} disabled={!!context} autoComplete="off" /></label>
-        <label className="min-w-0 text-sm font-medium">Dispositivo<input className={`${styles.field} mt-1`} value={device} onChange={e => setDevice(e.target.value)} maxLength={120} disabled={!!context} autoComplete="off" placeholder="Equipo y sistema operativo" /></label>
-        <label className="min-w-0 text-sm font-medium">Navegador<input className={`${styles.field} mt-1`} value={browser} onChange={e => setBrowser(e.target.value)} maxLength={120} disabled={!!context} autoComplete="off" placeholder="Nombre y versión" /></label>
+        <label className="min-w-0 text-sm font-medium">Revisión Git (40 caracteres)<input className={`${styles.field} mt-1 font-mono`} value={revision} onChange={e => setRevision(e.target.value)} maxLength={40} disabled={!!context || importing || !!preview} autoComplete="off" /></label>
+        <label className="min-w-0 text-sm font-medium">Dispositivo<input className={`${styles.field} mt-1`} value={device} onChange={e => setDevice(e.target.value)} maxLength={120} disabled={!!context || importing || !!preview} autoComplete="off" placeholder="Equipo y sistema operativo" /></label>
+        <label className="min-w-0 text-sm font-medium">Navegador<input className={`${styles.field} mt-1`} value={browser} onChange={e => setBrowser(e.target.value)} maxLength={120} disabled={!!context || importing || !!preview} autoComplete="off" placeholder="Nombre y versión" /></label>
       </div>
       <div className="flex flex-wrap gap-3">
-        {!context ? <button type="button" className={styles.primaryButton} onClick={start}>Iniciar ronda</button> : <>
+        {!context ? <button type="button" className={styles.primaryButton} disabled={importing || !!preview} onClick={start}>Iniciar ronda</button> : <>
           <button type="button" className={styles.primaryButton} onClick={download}><Download className="h-4 w-4" aria-hidden="true" />Descargar informe JSON</button>
           <button type="button" className={styles.button} onClick={() => setConfirmReset(true)}>Preparar otra ronda</button>
         </>}
       </div>
+      {!context && <div className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm">
+        <label className="block font-semibold text-violet-950">Informe de aceptación a revisar<input type="file" accept=".json,application/json" disabled={importing || !!preview} className="mt-2 block w-full min-w-0 text-sm" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void importFile(file); }} /></label>
+        <p className="mt-2 text-slate-700">Para retomar, indica primero la misma revisión, dispositivo y navegador del informe. Deben coincidir también tu cuenta y rol. Se revisa el archivo antes de aplicar resultados; no se envía al servidor.</p>
+        {importing && <p role="status" className="mt-2">Revisando archivo local…</p>}
+      </div>}
       <p className="text-sm text-slate-600">Puedes descargar resultados parciales. Un fallo o bloqueo requiere una observación. Ninguna selección modifica órdenes, pagos ni el porcentaje verificado.</p>
     </section>
     {catalog.pending.filter(p => catalog.cases.some(c => c.criterion === p.id)).map((criterion, groupIndex) => <section key={criterion.id} className={`${styles.panel} overflow-hidden`} aria-label={criterion.title}>
@@ -110,6 +143,9 @@ function AcceptanceCenter() {
       <SectionHeading icon={ClipboardList} title="Qué falta cerrar" description="13 criterios pendientes. Un informe declarado debe revisarse con el responsable y contrastarse con la revisión probada; completar casillas no cierra criterios." />
       <div className="grid gap-3 lg:grid-cols-2">{catalog.pending.map(p => <article key={p.id} className="min-w-0 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold">{p.title}</h3><p className="mt-1 text-xs font-semibold text-blue-800">{p.owner}</p><p className="mt-2 text-sm text-slate-600">{p.required_evidence}</p></article>)}</div>
     </section>
+    <Dialog open={!!preview} onOpenChange={open => { if (!open) setPreview(null); }}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>Revisar ronda guardada</DialogTitle><DialogDescription>Coinciden cuenta, rol, revisión, dispositivo y navegador declarados. Esto no autentica el archivo ni acredita aceptación. Conserva el original; aplicar mantiene el inicio y las observaciones de esa ronda.</DialogDescription></DialogHeader>
+      {preview && <div className="min-w-0 space-y-2 text-sm"><p className="break-all font-mono">{preview.context.revision}</p><p>Inicio UTC: {preview.context.started_at}</p><p>Conformes: {preview.counts.passed} · Fallos: {preview.counts.failed} · Bloqueados: {preview.counts.blocked} · Sin ejecutar: {preview.counts.not_run}</p></div>}
+      <DialogFooter><button className={styles.button} onClick={() => setPreview(null)}>Conservar formulario</button><button className={styles.primaryButton} onClick={resume}>Retomar ronda revisada</button></DialogFooter></DialogContent></Dialog>
     <Dialog open={!!error} onOpenChange={open => { if (!open) setError(''); }}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>Revisa la ronda</DialogTitle><DialogDescription>{error}</DialogDescription></DialogHeader><DialogFooter><button className={styles.primaryButton} onClick={() => setError('')}>Entendido</button></DialogFooter></DialogContent></Dialog>
     <Dialog open={confirmReset} onOpenChange={setConfirmReset}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>¿Preparar otra ronda?</DialogTitle><DialogDescription>Los resultados de esta pestaña se retirarán. Descarga primero el informe si necesitas conservarlos.</DialogDescription></DialogHeader><DialogFooter><button className={styles.button} onClick={() => setConfirmReset(false)}>Conservar ronda</button><button className={styles.primaryButton} onClick={() => { setContext(null); setResults(initialResults()); setRevision(''); setDevice(''); setBrowser(''); setConfirmReset(false); }}>Retirar borrador y continuar</button></DialogFooter></DialogContent></Dialog>
   </div>;

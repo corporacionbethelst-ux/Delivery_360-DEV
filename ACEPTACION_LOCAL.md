@@ -74,3 +74,15 @@ Los informes son privados y deben guardarse fuera de Git y de artefactos públic
 También se ignoran los nombres de descarga `delivery360-aceptacion-*.json` y la
 carpeta local `.delivery360-acceptance/` para reducir inclusiones accidentales.
 Renombrar un archivo fuera de esas reglas no lo protege: consérvalo en una ruta privada.
+
+## Retomar una ronda guardada (213)
+
+Con la misma cuenta y rol, introduce de nuevo la revisión, dispositivo y navegador
+originales. Selecciona «Informe de aceptación a revisar». El archivo se lee
+localmente, con máximo de 64 KiB y cinco segundos; revisa el resumen del modal y
+pulsa «Retomar ronda revisada». Cancelar conserva el formulario sin aplicar datos.
+El inicio, resultados y notas originales se mantienen. Conserva el archivo fuente
+y descarga una copia nueva al terminar. Para otra revisión, equipo o navegador,
+inicia otra ronda: no retitules pruebas anteriores. El borrador continúa siendo
+temporal y se retira al cambiar la sesión. El archivo no acredita autenticidad
+ni aceptación, aunque su estructura sea válida.
