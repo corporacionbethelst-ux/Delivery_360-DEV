@@ -86,3 +86,28 @@ y descarga una copia nueva al terminar. Para otra revisión, equipo o navegador,
 inicia otra ronda: no retitules pruebas anteriores. El borrador continúa siendo
 temporal y se retira al cambiar la sesión. El archivo no acredita autenticidad
 ni aceptación, aunque su estructura sea válida.
+
+## Revisar varios informes y dispositivos (214)
+
+```bash
+python scripts/acceptance_matrix.py /ruta/privada/gerente.json /ruta/privada/admin.json \
+  --expected-revision SHA_COMPLETO_DE_LA_VERSION_PROBADA \
+  --output-dir /ruta/privada/matriz-nueva
+```
+
+Admite de 1 a 20 informes y exige una revisión común obtenida independientemente.
+Los índices de origen siguen el orden de los argumentos. No incluyas dos
+exportaciones de la misma ronda original: escoge explícitamente la instantánea
+que corresponda revisar, conservando las otras fuera de la matriz. Una ronda
+retomada mantiene el mismo inicio e identidad y no se cuenta como otra prueba.
+
+`matrix.json` conserva procedencia declarada, estados por caso y criterio; omite
+las observaciones privadas. `matrix.md` destaca fallos, bloqueos, cobertura
+parcial y contradicciones. Un conforme de otro informe no tapa una incidencia.
+Varias rondas de la misma cuenta no equivalen a varias personas. Los archivos y
+el directorio de salida solicitan permisos privados y deben ser nuevos.
+
+La matriz no autentica cuentas ni equipos, no aprueba criterios y mantiene
+22/35 (63%). Los responsables deben contrastarla con originales, evidencia y
+versión probada. En la pantalla, «Fallos y bloqueos» y «Sin ejecutar» solo
+filtran la vista: la descarga conserva los quince casos y sus notas.

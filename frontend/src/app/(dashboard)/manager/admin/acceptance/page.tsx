@@ -13,6 +13,8 @@ import { baseline, catalog, initialResults, makeReport, validateContext, type Ca
 
 import { readAcceptanceFile, type AcceptanceReport, type ResumeIdentity } from '@/lib/acceptance-file';
 
+import { acceptanceCriteria, visibleAcceptanceCases, type AcceptanceFilter } from '@/lib/acceptance-triage';
+
 const labels = { not_run: 'Sin ejecutar', passed: 'Conforme declarado', failed: 'Falló', blocked: 'Bloqueado' };
 export default function AcceptancePage() {
   return <ManagerPageBoundary scope="local-acceptance"><AcceptanceCenter /></ManagerPageBoundary>;
@@ -26,8 +28,13 @@ function AcceptanceCenter() {
   const sequence = useRef(0), alive = useRef(true);
   const identityKey = JSON.stringify([revision.trim(), device.trim(), browser.trim(), user?.id, user?.role]);
   const identityNow = useRef(identityKey); identityNow.current = identityKey;
+  const [filter, setFilter] = useState<AcceptanceFilter>('all');
+  const visible = visibleAcceptanceCases(results, filter).map(r => r.id);
+  const criteria = acceptanceCriteria(results);
   const mountedGeneration = useRef(getCredentialGeneration()).current;
   useEffect(() => {
+    // Cleanup invalidates the latest read through this stable counter object.
+    const pendingReads = sequence;
     const observe = () => { getStoredTokens(); };
     const storage = (event: StorageEvent) => {
       if (event.key === null || event.key === 'access_token' || event.key === 'refresh_token') observe();
@@ -35,7 +42,7 @@ function AcceptanceCenter() {
     window.addEventListener('storage', storage);
     window.addEventListener('focus', observe);
     alive.current = true;
-    return () => { alive.current = false; sequence.current++; window.removeEventListener('storage', storage); window.removeEventListener('focus', observe); };
+    return () => { alive.current = false; pendingReads.current++; window.removeEventListener('storage', storage); window.removeEventListener('focus', observe); };
   }, []);
   const assertOwner = () => {
     const task = capturePrivateTask(), live = useAuthStore.getState();
@@ -61,7 +68,7 @@ function AcceptanceCenter() {
     try {
       assertOwner();
       if (!preview || JSON.stringify([preview.context.revision, preview.context.device, preview.context.browser, preview.context.operator_id, preview.context.operator_role]) !== identityNow.current) throw Error('Identidad cambiada');
-      setContext({ ...preview.context }); setResults(preview.results.map(r => ({ ...r }))); setPreview(null);
+      setFilter('all'); setContext({ ...preview.context }); setResults(preview.results.map(r => ({ ...r }))); setPreview(null);
       toast.info('Ronda retomada. Conserva el archivo original y descarga los cambios antes de salir.');
     } catch { setPreview(null); setError('La sesión o los datos de la ronda cambiaron. Revisa de nuevo el archivo.'); }
   };
@@ -70,7 +77,7 @@ function AcceptanceCenter() {
       assertOwner();
       const next: RoundContext = { revision: revision.trim(), device: device.trim(), browser: browser.trim(),
         operator_id: user!.id, operator_role: user!.role as RoundContext['operator_role'], started_at: new Date().toISOString() };
-      validateContext(next); setContext(next); toast.info('Ronda local iniciada. Descarga los resultados antes de cerrar sesión.');
+      validateContext(next); setFilter('all'); setContext(next); toast.info('Ronda local iniciada. Descarga los resultados antes de cerrar sesión.');
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo iniciar la ronda.'); }
   };
   const download = () => {
@@ -124,9 +131,19 @@ function AcceptanceCenter() {
       </div>}
       <p className="text-sm text-slate-600">Puedes descargar resultados parciales. Un fallo o bloqueo requiere una observación. Ninguna selección modifica órdenes, pagos ni el porcentaje verificado.</p>
     </section>
-    {catalog.pending.filter(p => catalog.cases.some(c => c.criterion === p.id)).map((criterion, groupIndex) => <section key={criterion.id} className={`${styles.panel} overflow-hidden`} aria-label={criterion.title}>
+    <section className={`${styles.panel} space-y-4 p-5`} aria-label="Resultados por criterio">
+      <SectionHeading icon={ListChecks} title="Resultados por criterio" description="Estos contadores describen la ronda. Cada criterio conserva su revisión responsable pendiente." />
+      <div className="grid gap-3 lg:grid-cols-3">{criteria.map((c, i) => <article key={c.id} aria-label={`Resumen: ${c.title}`} className={`min-w-0 rounded-xl border p-4 ${['border-blue-200 bg-blue-50', 'border-violet-200 bg-violet-50', 'border-emerald-200 bg-emerald-50'][i]}`}>
+        <h3 className="font-semibold">{c.title}</h3><p className="mt-2 text-lg font-bold">{c.counts.passed}/{c.total} conformes declarados</p>
+        <p className="mt-2 text-sm">Fallos: {c.counts.failed} · Bloqueados: {c.counts.blocked} · Sin ejecutar: {c.counts.not_run}</p>
+        <p className="mt-2 text-sm">Observaciones por completar: {c.missing_notes}</p><p className="mt-2 text-xs font-semibold">{c.owner} · aceptación pendiente</p>
+      </article>)}</div>
+      <div className="flex flex-wrap gap-2" aria-label="Filtrar recorridos">{([['all', 'Todos los casos'], ['issues', 'Fallos y bloqueos'], ['not_run', 'Sin ejecutar']] as const).map(([value, text]) => <button key={value} type="button" className={filter === value ? styles.primaryButton : styles.button} aria-pressed={filter === value} onClick={() => setFilter(value)}>{text}</button>)}</div>
+      {!visible.length && <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm">No hay casos en este filtro. Los resultados y el informe completo se conservan.</p>}
+    </section>
+    {catalog.pending.filter(p => catalog.cases.some(c => c.criterion === p.id && visible.includes(c.id))).map((criterion, groupIndex) => <section key={criterion.id} className={`${styles.panel} overflow-hidden`} aria-label={criterion.title}>
       <div className={`border-b p-5 ${['bg-blue-50', 'bg-violet-50', 'bg-emerald-50'][groupIndex]}`}><SectionHeading icon={ListChecks} title={criterion.title} description={criterion.owner} /><p className="mt-3 text-sm text-slate-700">{criterion.required_evidence}</p></div>
-      <div className="divide-y divide-slate-200">{catalog.cases.filter(c => c.criterion === criterion.id).map(c => {
+      <div className="divide-y divide-slate-200">{catalog.cases.filter(c => c.criterion === criterion.id && visible.includes(c.id)).map(c => {
         const result = results.find(r => r.id === c.id)!;
         return <article key={c.id} className="space-y-3 p-5" data-case={c.id}>
           <h3 className="font-semibold">{c.title}</h3><p className="text-sm text-slate-700">{c.action}</p>
@@ -147,6 +164,6 @@ function AcceptanceCenter() {
       {preview && <div className="min-w-0 space-y-2 text-sm"><p className="break-all font-mono">{preview.context.revision}</p><p>Inicio UTC: {preview.context.started_at}</p><p>Conformes: {preview.counts.passed} · Fallos: {preview.counts.failed} · Bloqueados: {preview.counts.blocked} · Sin ejecutar: {preview.counts.not_run}</p></div>}
       <DialogFooter><button className={styles.button} onClick={() => setPreview(null)}>Conservar formulario</button><button className={styles.primaryButton} onClick={resume}>Retomar ronda revisada</button></DialogFooter></DialogContent></Dialog>
     <Dialog open={!!error} onOpenChange={open => { if (!open) setError(''); }}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>Revisa la ronda</DialogTitle><DialogDescription>{error}</DialogDescription></DialogHeader><DialogFooter><button className={styles.primaryButton} onClick={() => setError('')}>Entendido</button></DialogFooter></DialogContent></Dialog>
-    <Dialog open={confirmReset} onOpenChange={setConfirmReset}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>¿Preparar otra ronda?</DialogTitle><DialogDescription>Los resultados de esta pestaña se retirarán. Descarga primero el informe si necesitas conservarlos.</DialogDescription></DialogHeader><DialogFooter><button className={styles.button} onClick={() => setConfirmReset(false)}>Conservar ronda</button><button className={styles.primaryButton} onClick={() => { setContext(null); setResults(initialResults()); setRevision(''); setDevice(''); setBrowser(''); setConfirmReset(false); }}>Retirar borrador y continuar</button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={confirmReset} onOpenChange={setConfirmReset}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>¿Preparar otra ronda?</DialogTitle><DialogDescription>Los resultados de esta pestaña se retirarán. Descarga primero el informe si necesitas conservarlos.</DialogDescription></DialogHeader><DialogFooter><button className={styles.button} onClick={() => setConfirmReset(false)}>Conservar ronda</button><button className={styles.primaryButton} onClick={() => { setFilter('all'); setContext(null); setResults(initialResults()); setRevision(''); setDevice(''); setBrowser(''); setConfirmReset(false); }}>Retirar borrador y continuar</button></DialogFooter></DialogContent></Dialog>
   </div>;
 }

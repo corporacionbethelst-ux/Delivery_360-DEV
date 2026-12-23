@@ -58,3 +58,19 @@ it('refuses a reviewed report when the click first observes changed credentials'
   render(<Page />); identify(); await select(); localStorage.setItem('access_token', 'unobserved213'); click('Retomar ronda revisada');
   expect(screen.queryByRole('button', { name: 'Descargar informe JSON' })).not.toBeInTheDocument();
 });
+it('filters incidents without omitting hidden cases from the downloaded report', async () => {
+  let blob: Blob | undefined; URL.createObjectURL = jest.fn(value => { blob = value as Blob; return 'blob:filtered'; });
+  render(<Page />); identify(); await select(); click('Retomar ronda revisada'); click('Fallos y bloqueos');
+  expect(screen.getAllByRole('combobox')).toHaveLength(1);
+  expect(screen.getByRole('article', { name: 'Resumen: Aceptación del ciclo operativo' })).toHaveTextContent('Fallos: 1');
+  click('Descargar informe JSON');
+  const text = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsText(blob!); });
+  const data = JSON.parse(text); expect(data.results).toHaveLength(15); expect(data.counts.not_run).toBe(14); expect(data.counts.failed).toBe(1); expect(data.changes_readiness).toBe(false);
+  click('Todos los casos'); expect(screen.getAllByRole('combobox')).toHaveLength(15);
+});
+it('resets filters and highlights incomplete observations without accepting a criterion', () => {
+  render(<Page />); identify(); click('Iniciar ronda'); fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'failed' } });
+  expect(screen.getByRole('article', { name: 'Resumen: Aceptación del ciclo operativo' })).toHaveTextContent('Observaciones por completar: 1');
+  click('Fallos y bloqueos'); click('Preparar otra ronda'); click('Retirar borrador y continuar');
+  expect(screen.getByRole('button', { name: 'Todos los casos' })).toHaveAttribute('aria-pressed', 'true'); expect(screen.getAllByRole('combobox')).toHaveLength(15);
+});

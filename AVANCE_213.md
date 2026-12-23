@@ -16,19 +16,10 @@ para cerrar tres de ellos, pero sus resultados declarados no son aprobación.
 | Infraestructura productiva | 1/5 | 20% | 80% | Servidor/dominio, TLS/secretos, staging y monitoreo operativo |
 | Proveedores habilitados | 1/3 | 33% | 67% | Alcance/configuración y homologación real con evidencia |
 
-## Qué cambia en esta entrega
+## Mejoras de esta entrega
 
-- Centro de aceptación local con 15 recorridos de operación, frontend y finanzas.
-- Informes parciales y fallos revisables por revisión/equipo/navegador/cuenta.
-- Catálogo único de los 13 pendientes con responsables y evidencia requerida.
-- Revisión offline estricta y pruebas cruzadas, sin aprobación automática.
-- Guía para convertir las pruebas del usuario en cierres verificables.
+- Retomar una ronda guardada conservando identidad, inicio y observaciones.
+- Lectura estricta, revisión previa y límites de tamaño/tiempo.
+- Protección frente a cambios de sesión y respuestas tardías.
 
-Si los tres criterios locales se aceptan con sus responsables y evidencia, la
-proyección sería **25/35 (71%)**. No se aplica ese porcentaje por crear el centro,
-completar casillas o aprobar pruebas automáticas. Cada criterio cerrado añade
-aproximadamente 2,86 puntos. La infraestructura y proveedores requieren su entorno
-y acceso reales; los 50 repartidores simultáneos no constituyen por sí solos un
-SLA del negocio ni una prueba de capacidad del hardware productivo.
-
-La 213 permite retomar archivos validados sin perder resultados ni cambiar su identidad. No cierra criterios humanos por sí sola.
+La aceptación real de los tres criterios locales permitiría pasar a **25/35 (71%)**, como proyección condicionada. El avance actual conserva **22/35 (63%)**; el código y las casillas no cierran criterios de negocio.
