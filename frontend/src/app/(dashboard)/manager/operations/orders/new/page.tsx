@@ -1,5 +1,6 @@
 "use client";
 
+import { OrderCreationLocalCopy } from "@/components/orders/OrderCreationLocalCopy";
 import { OrderCreationLookupFileExport } from "@/components/orders/OrderCreationLookupFiles";
 import { OrderCreationReceiptExport } from "@/components/orders/OrderCreationReceiptExport";
 import React, { useState, useMemo, useEffect } from "react";
@@ -260,6 +261,7 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
             <Input id="order-conserved-creation-key" readOnly value={creation.pending.requestKey} autoComplete="off" spellCheck={false} className="font-mono text-xs" />
             <p className="text-xs leading-relaxed text-slate-600">Conserva esta clave antes de cerrar la pestaña. Permite consultar la creación con tu cuenta original; no confirma que la orden se haya creado ni autoriza un reenvío.</p>
             {!creation.created && <OrderCreationLookupFileExport owner={owner} requestKey={creation.pending.requestKey} expectedRaw={creation.pending.raw} />}
+            {!creation.created && <OrderCreationLocalCopy mode="save" owner={owner} requestKey={creation.pending.requestKey} expectedRaw={creation.pending.raw} />}
           </section>
         );
 
@@ -398,6 +400,7 @@ function NewOrderForm({ onReset }: { onReset: () => void }) {
               </Button>
             </div>
             <OrderCreationReceiptExport receipt={creation.created} expected={{ actorId: owner, requestKey: creation.created.request_key, orderId: creation.created.order_id }} />
+            <OrderCreationLocalCopy mode="remove" owner={owner} receipt={creation.created} />
             {conservedIdentity}
           </section>
         )}

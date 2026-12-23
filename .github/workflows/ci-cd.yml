@@ -840,6 +840,7 @@ jobs:
           python frontend/e2e/order-creation-lookup.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/order-creation-lookup
           python frontend/e2e/order-creation-evidence.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/order-creation-evidence
           python frontend/e2e/order-creation-lookup-files.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/order-creation-lookup-files
+          python frontend/e2e/order-creation-local-copy.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/order-creation-local-copy
           python frontend/e2e/riders.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/riders
           python frontend/e2e/rider-profile-documents.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/profile-documents
           python frontend/e2e/shifts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/shifts
@@ -933,6 +934,11 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-order-creation-lookup-files.browser.py --chromium "$chromium" --wait-request-window --pricing-results browser-real/order-pricing/results.json --artifacts-dir browser-real/order-creation-lookup-files
+      - name: Verify real creation lookup copies across tabs and accounts without replay
+        id: order_creation_local_copy
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-order-creation-local-copy.browser.py --chromium "$chromium" --wait-request-window --pricing-results browser-real/order-pricing/results.json --artifacts-dir browser-real/order-creation-local-copy
       - name: Verify real order currency snapshots
         id: order_currency
         run: |
@@ -1105,6 +1111,7 @@ jobs:
               "order_creation_lookup": "${{ steps.order_creation_lookup.outcome }}",
               "order_creation_evidence": "${{ steps.order_creation_evidence.outcome }}",
               "order_creation_lookup_files": "${{ steps.order_creation_lookup_files.outcome }}",
+              "order_creation_local_copy": "${{ steps.order_creation_local_copy.outcome }}",
               "order_currency": "${{ steps.order_currency.outcome }}",
               "collections": "${{ steps.collections.outcome }}",
               "refunds": "${{ steps.refunds.outcome }}",

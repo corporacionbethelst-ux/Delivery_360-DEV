@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
+import { OrderCreationLocalCopy } from "@/components/orders/OrderCreationLocalCopy";
 import { OrderCreationLookupFileInput } from "@/components/orders/OrderCreationLookupFiles";
 import { OrderCreationReceiptExport } from "@/components/orders/OrderCreationReceiptExport";
 
@@ -123,6 +124,11 @@ export function OrderCreationReceiptLookup() {
           }} />}
           {receipt && <OrderCreationReceiptExport compact receipt={receipt} expected={{ actorId: user!.id, requestKey: receipt.request_key, orderId: receipt.order_id }} />}
           {receipt && <Button type="button" variant="outline" onClick={visit} className="h-auto min-h-10 w-full whitespace-normal">Ver estado actual de la orden</Button>}
+          {!receipt && <OrderCreationLocalCopy compact mode="load" owner={user!.id} scope={JSON.stringify([identity, key])} disabled={pending} onKey={value => {
+            if (!authorizedNow() || lock.current) return false;
+            sequence.current++; setKey(value); setReceipt(null); setError(null); return true;
+          }} />}
+          {receipt && <OrderCreationLocalCopy compact mode="remove" owner={user!.id} receipt={receipt} />}
           <Button type="button" disabled={pending} onClick={() => void lookup()} className="w-full bg-blue-700 hover:bg-blue-800"><Search aria-hidden="true" className="mr-2 h-4 w-4" />Consultar creación</Button>
           <Button type="button" variant="outline" onClick={() => changeOpen(false)} className="w-full">Cerrar consulta</Button>
         </DialogFooter>

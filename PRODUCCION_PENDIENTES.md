@@ -1,3 +1,14 @@
+## Entrega 211: claves locales entre pestañas y retirada revisada
+
+Copia explícita en IndexedDB, separada por cuenta y sin sobrescrituras; lectura,
+aplicación y GET separados. Retirada por comprobante completo o archivo preparado
+y revisión expresa, sin cancelar una orden, sustituir recordatorios ni reenviar.
+Protege sesiones y acciones tardías; modales centrales y diseño móvil conservados.
+Amplía a 34 escenarios funcionales y 532 comprobaciones de navegador preservando
+los anteriores. Publicación de main210 verificada: 17 trabajos, manifiestos,
+digests, cachés e inventarios AMD64/ARM64. Ver ENTREGA_211.md y PRUEBAS_211.md.
+Avance productivo: 22/35 (63%); 13 criterios externos pendientes.
+
 ## Entrega 210: claves de creaciones inciertas entre sesiones
 
 Archivo mínimo de clave desde un recordatorio v2 exacto y carga local para la
