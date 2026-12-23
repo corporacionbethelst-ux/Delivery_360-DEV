@@ -5,3 +5,7 @@ __pycache__/
 venv/
 .delivery360-testing/
 /backend/uploads/documents/
+
+# Private local acceptance evidence
+delivery360-aceptacion-*.json
+.delivery360-acceptance/

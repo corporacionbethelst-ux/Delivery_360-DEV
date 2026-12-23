@@ -1,3 +1,13 @@
+## Entrega 212: aceptación local y pendientes trazables
+
+Centro para Gerente/Superadmin con 15 recorridos de operación, frontend y finanzas,
+contexto bloqueado, informes parciales y fallos con observación. Catálogo único
+de los 13 pendientes, responsables y evidencia; revisión offline privada que no
+certifica aceptación ni eleva el porcentaje. Sesiones protegidas y modales centrales.
+26 comprobaciones nuevas; 35 escenarios funcionales conservando los anteriores.
+Publicación de main211 verificada: 17 trabajos, digests, cachés e inventarios.
+Ver ENTREGA_212.md, PRUEBAS_212.md y ACEPTACION_LOCAL.md. Avance: 22/35 (63%).
+
 ## Entrega 211: claves locales entre pestañas y retirada revisada
 
 Copia explícita en IndexedDB, separada por cuenta y sin sobrescrituras; lectura,

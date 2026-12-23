@@ -40,6 +40,7 @@ SCENARIOS = (
     ('delivery_reads', 'Lecturas de órdenes y entregas'),
     ('zone_receipts', 'Comprobantes de eliminación de zonas'),
     ('zone_receipt_evidence', 'Copias operativas y repetición del comprobante'),
+    ('local_acceptance', 'Declaraciones de aceptación local'),
     ('benchmark', 'Lecturas acotadas'),
     ('recovery', 'Restauración aislada'),
 )
