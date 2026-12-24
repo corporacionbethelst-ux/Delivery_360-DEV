@@ -1,0 +1,410 @@
+{
+  "paths": {
+    "/api/v1/vehicles/changes/{request_key}": {
+      "get": {
+        "description": "Read only this actor's immutable original; never read or alter current inventory.",
+        "operationId": "get_vehicle_change_receipt_api_v1_vehicles_changes__request_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_key",
+            "required": true,
+            "schema": {
+              "title": "Request Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleChangeReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Vehicle Change Receipt",
+        "tags": [
+          "Vehicles",
+          "Vehicles"
+        ]
+      }
+    },
+    "/api/v1/vehicles/{vehicle_id}/changes": {
+      "post": {
+        "description": "Apply an original administrative intent once, preserving the legacy PATCH.",
+        "operationId": "change_vehicle_administrative_api_v1_vehicles__vehicle_id__changes_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vehicle_id",
+            "required": true,
+            "schema": {
+              "title": "Vehicle Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VehicleChangePayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleChangeReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Change Vehicle Administrative",
+        "tags": [
+          "Vehicles",
+          "Vehicles"
+        ]
+      }
+    }
+  },
+  "schemas": {
+    "VehicleAdministrativePatch": {
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "anyOf": [
+            {
+              "maxLength": 50,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Color"
+        },
+        "insurance_expiry": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Insurance Expiry"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Notes"
+        },
+        "year": {
+          "anyOf": [
+            {
+              "maximum": 2100.0,
+              "minimum": 1900.0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Year"
+        }
+      },
+      "title": "VehicleAdministrativePatch",
+      "type": "object"
+    },
+    "VehicleAdministrativeState": {
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "maxLength": 50,
+          "minLength": 1,
+          "title": "Color",
+          "type": "string"
+        },
+        "insurance_expiry": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Insurance Expiry"
+        },
+        "model": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Notes"
+        },
+        "year": {
+          "maximum": 2100.0,
+          "minimum": 1900.0,
+          "title": "Year",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "model",
+        "color",
+        "year",
+        "insurance_expiry",
+        "notes"
+      ],
+      "title": "VehicleAdministrativeState",
+      "type": "object"
+    },
+    "VehicleChangeOriginal": {
+      "additionalProperties": false,
+      "properties": {
+        "after": {
+          "$ref": "#/components/schemas/VehicleAdministrativeState"
+        },
+        "before": {
+          "$ref": "#/components/schemas/VehicleAdministrativeState"
+        },
+        "changes": {
+          "$ref": "#/components/schemas/VehicleAdministrativePatch"
+        },
+        "expected_revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Expected Revision",
+          "type": "string"
+        },
+        "result_revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Result Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expected_revision",
+        "result_revision",
+        "changes",
+        "before",
+        "after"
+      ],
+      "title": "VehicleChangeOriginal",
+      "type": "object"
+    },
+    "VehicleChangePayload": {
+      "additionalProperties": false,
+      "properties": {
+        "changes": {
+          "$ref": "#/components/schemas/VehicleAdministrativePatch"
+        },
+        "expected_revision": {
+          "pattern": "^[a-f0-9]{64}$",
+          "title": "Expected Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "expected_revision",
+        "changes"
+      ],
+      "title": "VehicleChangePayload",
+      "type": "object"
+    },
+    "VehicleChangeReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "actor_id": {
+          "format": "uuid",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "current_state_verified": {
+          "const": false,
+          "enum": [
+            false
+          ],
+          "title": "Current State Verified",
+          "type": "boolean"
+        },
+        "original": {
+          "$ref": "#/components/schemas/VehicleChangeOriginal"
+        },
+        "request_key": {
+          "format": "uuid",
+          "title": "Request Key",
+          "type": "string"
+        },
+        "vehicle_id": {
+          "format": "uuid",
+          "title": "Vehicle Id",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "enum": [
+            1
+          ],
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "actor_id",
+        "request_key",
+        "vehicle_id",
+        "created_at",
+        "original",
+        "current_state_verified"
+      ],
+      "title": "VehicleChangeReceipt",
+      "type": "object"
+    }
+  },
+  "routes": [
+    {
+      "dependency_contract": "3d8b2665aa4a3f4c4a11fb94728b4f48b4b329500b9cef5ad1582097323b0219",
+      "include_in_schema": true,
+      "methods": [
+        "POST"
+      ],
+      "name": "change_vehicle_administrative",
+      "path": "/api/v1/vehicles/{vehicle_id}/changes",
+      "route_class": "APIRoute",
+      "status_code": 201,
+      "tags": [
+        "Vehicles",
+        "Vehicles"
+      ]
+    },
+    {
+      "dependency_contract": "693cefe35737a100c84405a1618b162425a3d36ee42116f4d5470348bbb301f6",
+      "include_in_schema": true,
+      "methods": [
+        "GET"
+      ],
+      "name": "get_vehicle_change_receipt",
+      "path": "/api/v1/vehicles/changes/{request_key}",
+      "route_class": "APIRoute",
+      "status_code": null,
+      "tags": [
+        "Vehicles",
+        "Vehicles"
+      ]
+    }
+  ],
+  "dependencies": {
+    "3d8b2665aa4a3f4c4a11fb94728b4f48b4b329500b9cef5ad1582097323b0219": {
+      "call": "app.api.v1.vehicles.change_vehicle_administrative",
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81"
+      ],
+      "name": null,
+      "security_scopes": [],
+      "use_cache": true
+    },
+    "693cefe35737a100c84405a1618b162425a3d36ee42116f4d5470348bbb301f6": {
+      "call": "app.api.v1.vehicles.get_vehicle_change_receipt",
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81"
+      ],
+      "name": null,
+      "security_scopes": [],
+      "use_cache": true
+    }
+  }
+}

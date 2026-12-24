@@ -5,13 +5,14 @@ from datetime import timezone
 from uuid import UUID
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.vehicle_change import canonical, digest, snapshot_digest
 from app.core.vehicle_revision import (
     ensure_vehicle_edit_revision,
     vehicle_edit_revision,
 )
+from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.models.vehicle import Vehicle, utc_now_naive
 from app.models.vehicle_change import VehicleChange
@@ -144,13 +145,16 @@ async def change(
         setattr(vehicle, field, value)
     vehicle.updated_at = utc_now_naive()
     await db.flush()
-    await record_inventory_change(
+    event_id = await record_inventory_change(
         db,
         user,
         vehicle_id=vehicle.id,
         before=audit_before,
         after=inventory_snapshot(vehicle),
     )
+    if event_id is not None:
+        await db.execute(update(AuditLog).where(AuditLog.id == event_id).values(request_method="POST", request_path=f"/api/v1/vehicles/{vehicle_id}/changes", status_code=201))
+        await db.flush()
     # Final shared actor lock binds permissions to commit, after all waits.
     await authorize(db, actor, version)
     original = VehicleChangeOriginal(
