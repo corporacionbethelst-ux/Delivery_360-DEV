@@ -29,3 +29,14 @@ class CapacityCompareTests(unittest.TestCase):
         with self.assertRaises(ValueError):compare(self.report,self.report,'bad','bad',30,1000,10)
     def test_reports_remain_unchanged(self):
         before=copy.deepcopy(self.report);self.result();self.assertEqual(self.report,before)
+
+    def test_round_regression_cannot_hide_behind_an_unchanged_worst_round(self):
+        old=copy.deepcopy(self.report)
+        for index,row in enumerate(old['rounds']):
+            for sample in row['samples']:sample['milliseconds']=200 if index==0 else 10
+        new=copy.deepcopy(old)
+        for sample in new['rounds'][1]['samples']:sample['milliseconds']=20
+        r=compare(old,new,'sha256:'+'a'*64,'sha256:'+'a'*64,30,60000,10)
+        self.assertTrue(all(row['within_local_regression_limit'] for row in r['endpoints']))
+        self.assertFalse(r['local_objectives_met']);self.assertEqual(len(r['rounds']),3)
+        self.assertTrue(all(not row['within_local_regression_limit'] for row in r['rounds'][1]['endpoints']))
