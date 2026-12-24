@@ -1,12 +1,12 @@
 import { readVehicleLookupFile, serializeVehicleLookupFile } from "@/lib/vehicle-local-key";
-import { readVehicleCreationReceipt } from "@/lib/vehicle-creation-receipt";
+import { readVehicleCreationReceipt, vehicleCreationUUID } from "@/lib/vehicle-creation-receipt";
 
 const database = "delivery360-vehicle-lookup-v1", storeName = "keys";
 type Guard = () => void;
 const incompatible = () => new Error("Copia de clave no disponible");
 function account(owner: string) {
   serializeVehicleLookupFile(owner, owner);
-  return owner;
+  return vehicleCreationUUID(owner);
 }
 function decode(raw: unknown, owner: string): string {
   if (typeof raw !== "string") throw incompatible();
