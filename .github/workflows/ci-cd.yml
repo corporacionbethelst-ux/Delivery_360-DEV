@@ -881,6 +881,7 @@ jobs:
           python frontend/e2e/acceptance-resume.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/acceptance-resume
           python frontend/e2e/dashboard-export.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/dashboard-export
           python frontend/e2e/dashboard-report.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/dashboard-report
+          python frontend/e2e/evidence-review.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/evidence-review
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('browser-artifacts/**') != '' }}
         with:
@@ -892,7 +893,7 @@ jobs:
 
   local-functional-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 70
+    timeout-minutes: 72
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1123,6 +1124,14 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-dashboard-report.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/dashboard-report
+      - name: Verify local evidence matrices and comparisons with real manager sessions
+        id: evidence_review
+        timeout-minutes: 5
+        env:
+          SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-evidence-review.browser.py --chromium "$chromium" --wait-request-window --revision "$SOURCE_REVISION" --dashboard-dir browser-real/dashboard-report --artifacts-dir browser-real/evidence-review
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1206,6 +1215,7 @@ jobs:
               "acceptance_resume": "${{ steps.acceptance_resume.outcome }}",
               "dashboard_export": "${{ steps.dashboard_export.outcome }}",
               "dashboard_report": "${{ steps.dashboard_report.outcome }}",
+              "evidence_review": "${{ steps.evidence_review.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }

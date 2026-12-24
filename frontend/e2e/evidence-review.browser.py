@@ -1,0 +1,79 @@
+"""Local-file review UI against a production build; declarations never approve acceptance."""
+import argparse,copy,csv,importlib.util,io,json
+from pathlib import Path
+from urllib.parse import urlparse
+from playwright.sync_api import sync_playwright,expect
+
+OWNER='11111111-1111-4111-8111-111111111111'
+OTHER='22222222-2222-4222-8222-222222222222'
+ROOT=Path(__file__).resolve().parents[2]
+CATALOG=json.loads((ROOT/'frontend/src/data/production-acceptance.json').read_text())
+
+def declaration(revision,actor,state):
+    return dict(schema=1,format='delivery360.local-acceptance',catalog_schema=1,evidence_kind='operator_declaration',acceptance_verified=False,changes_readiness=False,
+        context=dict(revision=revision,device='Equipo de revisión',browser='Navegador de revisión',operator_id=actor,operator_role='GERENTE',started_at='2026-12-23T00:00:00.000Z'),exported_at='2026-12-23T00:01:00.000Z',
+        results=[dict(id=c['id'],status=state,note='PRIVATE-OBSERVATION' if state=='failed' else '') for c in CATALOG['cases']],counts={s:15 if s==state else 0 for s in ('passed','failed','blocked','not_run')},ready_for_review=state=='passed',baseline=dict(verified=22,total=35))
+
+def upload(value):return dict(name='local.json',mimeType='application/json',buffer=json.dumps(value).encode())
+def save(page,button,directory,name):
+    with page.expect_download() as event:page.get_by_role('button',name=button,exact=True).click()
+    d=event.value;assert d.failure() is None;target=directory/name;d.save_as(target);return target
+
+def bounded(page):
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    dialog=page.get_by_role('dialog')
+    if dialog.count():
+        for control in dialog.locator('button').all():
+            control.scroll_into_view_if_needed();assert control.evaluate('e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}')
+
+def exercise(page,directory,revision,operational,role,width):
+    prefix=f'{role}-{width}';checks=[];downloads=[];screens=[]
+    page.get_by_label('Revisión Git de los informes',exact=True).fill(revision)
+    field=page.get_by_label('Seleccionar informes de aceptación',exact=True)
+    field.set_input_files([upload(declaration(revision,OWNER,'passed')),upload(declaration(revision,OTHER,'failed'))])
+    preview=page.get_by_role('dialog',name='Revisar selección de aceptación',exact=True);expect(preview).to_contain_text('15 contradicciones');bounded(page)
+    preview.get_by_role('button',name='Mostrar matriz revisada',exact=True).click();matrix=page.get_by_test_id('acceptance-matrix');expect(matrix).to_contain_text('Declaraciones contradictorias');checks.append('reviewed complete selection and retained all15conflicts')
+    page.get_by_role('button',name='Cobertura incompleta',exact=True).click();expect(matrix).to_contain_text('0 de 15 casos visibles')
+    path=save(page,'Descargar matriz JSON',directory,f'matrix-{prefix}.json');value=json.loads(path.read_text());assert len(value['cases'])==15 and all(c['state']=='failed' and c['conflicting_declarations'] for c in value['cases']);assert value['acceptance_verified'] is value['authenticity_verified'] is value['changes_readiness'] is False
+    assert all(secret not in path.read_text() for secret in (OWNER,OTHER,'PRIVATE-OBSERVATION','Equipo de revisión'));downloads.append(path.name)
+    path=save(page,'Descargar matriz CSV',directory,f'matrix-{prefix}.csv');assert len(list(csv.DictReader(io.StringIO(path.read_text(encoding='utf-8-sig')))))==15;downloads.append(path.name);checks.append('filtered view still exports all15cases without private metadata')
+    page.get_by_role('button',name='Todos los casos',exact=True).click();matrix.locator('summary',has_text='Declaraciones por informe').first.click();expect(matrix).to_contain_text('Informe 2: Falló');matrix.locator('summary',has_text='Procedencia declarada').click();expect(matrix).to_contain_text('Equipo de revisión');bounded(page);name=f'matrix-{prefix}.png';matrix.locator('div').first.scroll_into_view_if_needed();page.screenshot(path=str(directory/name),animations='disabled');screens.append(name);checks.append('origin indices trace conflicts without notes or account identifiers')
+    page.get_by_role('button',name='Retirar selección de aceptación',exact=True).click();page.get_by_role('button',name='Retirar datos de aceptación',exact=True).click();expect(matrix).to_have_count(0)
+    page.get_by_label('Revisión Git de los informes',exact=True).fill(revision);bad=declaration('b'*40,OTHER,'failed');field.set_input_files([upload(declaration(revision,OWNER,'passed')),upload(bad)])
+    error=page.get_by_role('dialog',name='No se pudo revisar la aceptación',exact=True);expect(error).to_be_visible();expect(page.get_by_test_id('acceptance-matrix')).to_have_count(0);bounded(page);name=f'error-{prefix}.png';page.screenshot(path=str(directory/name),animations='disabled');screens.append(name);error.get_by_role('button',name='Entendido',exact=True).click();checks.append('mixed revision rejects whole batch with central private error')
+    page.get_by_label('Resumen base JSON',exact=True).set_input_files(upload(operational));expect(page.get_by_label('Resumen posterior JSON',exact=True)).to_be_enabled();page.get_by_label('Resumen posterior JSON',exact=True).set_input_files(upload(operational));compare=page.get_by_role('button',name='Comparar resúmenes revisados',exact=True);expect(compare).to_be_enabled();compare.click();result=page.get_by_test_id('operational-comparison');expect(result).to_be_visible()
+    path=save(page,'Descargar comparación JSON',directory,f'comparison-{prefix}.json');value=json.loads(path.read_text());assert value['period']==dict(start=operational['period']['start'],end_exclusive=operational['period']['end_exclusive'],timezone=operational['period']['timezone']);assert value['same_interval'] is True
+    assert len(value['cohorts'])==len(value['current_state'])==7 and len(value['daily_activity'])==len(operational['daily_activity']);assert all(r['difference'] in (0,None) for r in value['cohorts']+value['current_state']);assert value['acceptance_verified'] is value['authenticity_verified'] is value['changes_readiness'] is False;downloads.append(path.name)
+    path=save(page,'Descargar comparación CSV',directory,f'comparison-{prefix}.csv');rows=list(csv.DictReader(io.StringIO(path.read_text(encoding='utf-8-sig'))));assert len(rows)==14+2*len(operational['daily_activity']) and {r['alcance'] for r in rows}=={'period_cohort','current_state','daily_activity'};downloads.append(path.name);bounded(page);result.locator('div').first.scroll_into_view_if_needed();name=f'comparison-{prefix}.png';page.screenshot(path=str(directory/name),animations='disabled');screens.append(name);checks.append('real-format comparison retains both contexts and complete separated scopes')
+    # Shift start within its existing local calendar day: individually valid, incompatible context.
+    from datetime import datetime,timedelta,timezone
+    mismatch=copy.deepcopy(operational);start=datetime.fromisoformat(mismatch['period']['start'].replace('Z','+00:00'));end=datetime.fromisoformat(mismatch['period']['end_exclusive'].replace('Z','+00:00'))
+    if end-start>timedelta(hours=1):mismatch['period']['start']=(start+timedelta(minutes=1)).isoformat()
+    else:mismatch['period']['timezone']='Etc/UTC' if mismatch['period']['timezone']=='UTC' else mismatch['period']['timezone']
+    page.get_by_label('Resumen posterior JSON',exact=True).set_input_files(upload(mismatch));expect(result).to_have_count(0);expect(compare).to_be_enabled();compare.click();error=page.get_by_role('dialog',name='Revisa los resúmenes operativos',exact=True);expect(error).to_be_visible();error.get_by_role('button',name='Entendido',exact=True).click();checks.append('replacement removes old comparison and rejects different context')
+    page.get_by_label('Resumen posterior JSON',exact=True).set_input_files(upload(operational));expect(compare).to_be_enabled();compare.click();expect(result).to_be_visible();page.get_by_role('button',name='Retirar resúmenes operativos',exact=True).click();page.get_by_role('button',name='Retirar datos operativos',exact=True).click();expect(result).to_have_count(0);expect(compare).to_be_disabled();checks.append('explicit recovery and confirmed clear retain original files')
+    field.set_input_files(upload(declaration(revision,OWNER,'passed')));page.get_by_role('button',name='Mostrar matriz revisada',exact=True).click();expect(page.get_by_test_id('acceptance-matrix')).to_be_visible();page.evaluate("localStorage.removeItem('refresh_token');localStorage.removeItem('access_token');window.dispatchEvent(new StorageEvent('storage',{key:'access_token',newValue:null}));")
+    expect(page.get_by_test_id('acceptance-matrix')).to_have_count(0);expect(page.get_by_test_id('operational-comparison')).to_have_count(0);checks.append('credential withdrawal removes local private review')
+    return dict(checks=[f'{prefix}:{x}' for x in checks],downloads=downloads,screenshots=screens)
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--base-url',default='http://127.0.0.1:3072');p.add_argument('--chromium',default='/usr/bin/chromium');p.add_argument('--artifacts-dir',type=Path,required=True);a=p.parse_args();base=a.base_url.rstrip('/');assert urlparse(base).hostname in ('localhost','127.0.0.1');a.artifacts_dir.mkdir(parents=True,exist_ok=True)
+    spec=importlib.util.spec_from_file_location('report_ui',Path(__file__).with_name('dashboard-report.browser.py'));ui=importlib.util.module_from_spec(spec);spec.loader.exec_module(ui);operational=ui.expected(ui.fixture())
+    checks,errors,writes,downloads,screens=[],[],[],[],[]
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=a.chromium,args=['--no-sandbox','--disable-dev-shm-usage'])
+        for role in ('SUPERADMIN','GERENTE'):
+            for width in (320,390,1280):
+                context=browser.new_context(viewport=dict(width=width,height=844),locale='es-VE',reduced_motion='reduce',accept_downloads=True,service_workers='block');context.set_default_timeout(20000);context.add_cookies([dict(name='auth-token',value='synthetic240',url=base)]);context.add_init_script("localStorage.setItem('app_version','1.2.1');localStorage.setItem('access_token','synthetic240');localStorage.setItem('refresh_token','refresh240');");context.route_web_socket('**/*',lambda _:None)
+                def route(r):
+                    q=r.request;u=urlparse(q.url);path=u.path.rstrip('/');headers={'access-control-allow-origin':base,'access-control-allow-headers':'authorization,content-type','access-control-allow-methods':'GET,OPTIONS'}
+                    if q.method=='OPTIONS':r.fulfill(status=204,headers=headers)
+                    elif q.method!='GET':writes.append(dict(method=q.method,path=path));r.abort()
+                    elif path.endswith(('/auth/me','/users/me')):r.fulfill(json=dict(id=OWNER,role=role,is_active=True,email='review@example.test',first_name='Prueba',last_name='Revisión'),headers=headers)
+                    elif path.startswith('/api/v1/') or u.netloc!=urlparse(base).netloc:r.fulfill(json=dict(items=[],unread_count=0),headers=headers)
+                    else:r.continue_()
+                context.route('**/*',route);page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(base+'/manager/admin/review',wait_until='domcontentloaded');expect(page.get_by_role('heading',name='Revisión de evidencias locales',exact=True)).to_be_visible();out=exercise(page,a.artifacts_dir,'a'*40,operational,role,width);checks+=out['checks'];downloads+=out['downloads'];screens+=out['screenshots'];context.close()
+        browser.close()
+    assert len(checks)==48 and len(downloads)==24 and len(screens)==18 and not errors and not writes
+    (a.artifacts_dir/'results.json').write_text(json.dumps(dict(checks=checks,downloads=downloads,screenshots=screens,page_errors=errors,business_writes=writes,synthetic_api=True),indent=2)+'\n');print('PASS48 local evidence review checks;24complete downloads;18captures')
+if __name__=='__main__':main()

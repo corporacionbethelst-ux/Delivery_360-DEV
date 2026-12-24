@@ -1,0 +1,15 @@
+import { readAcceptanceBatch, readLocalEvidence } from '@/lib/local-evidence-file';
+import { initialResults, makeReport } from '@/lib/local-acceptance';
+import { TextDecoder, TextEncoder } from 'util';
+Object.assign(globalThis, { TextDecoder, TextEncoder });
+const sha='a'.repeat(40);
+const report=()=>makeReport({revision:sha,device:'PC',browser:'Chrome',operator_id:'11111111-1111-4111-8111-111111111111',operator_role:'GERENTE',started_at:'2026-12-23T00:00:00.000Z'},initialResults(),'2026-12-23T00:01:00.000Z');
+const file=(raw:string)=>{const bytes=new TextEncoder().encode(raw);return {size:bytes.length,arrayBuffer:jest.fn(async()=>bytes.buffer)} as unknown as File;};
+test('batch is fully validated and strips notes before returning',async()=>{const m=await readAcceptanceBatch([file(JSON.stringify(report()))],sha,()=>{});expect(m.report_count).toBe(1);expect(m.cases).toHaveLength(15);});
+test('one invalid file rejects the complete batch',async()=>{await expect(readAcceptanceBatch([file(JSON.stringify(report())),file('{"a":1,"a":2}')],sha,()=>{})).rejects.toThrow();});
+test('all sizes are checked before any reads',async()=>{const good=file('{}');await expect(readAcceptanceBatch([good,{size:65537} as File],sha,()=>{})).rejects.toThrow();expect(good.arrayBuffer).not.toHaveBeenCalled();});
+test('changed session rejects an already started file read',async()=>{let active=true;const f=file('abc');const original=f.arrayBuffer;f.arrayBuffer=async()=>{const result=await original();active=false;return result;};await expect(readLocalEvidence(f,()=>{if(!active)throw Error('changed');})).rejects.toThrow();});
+test('mismatched byte length is rejected',async()=>{await expect(readLocalEvidence({size:3,arrayBuffer:async()=>new ArrayBuffer(2)} as File,()=>{})).rejects.toThrow();});
+test('invalid UTF8 is rejected',async()=>{await expect(readLocalEvidence({size:1,arrayBuffer:async()=>new Uint8Array([255]).buffer} as File,()=>{})).rejects.toThrow();});
+test('a stalled read has a bounded timeout',async()=>{jest.useFakeTimers();try{const promise=readLocalEvidence({size:1,arrayBuffer:()=>new Promise(()=>{})} as File,()=>{});const assertion=expect(promise).rejects.toThrow();jest.advanceTimersByTime(5000);await assertion;}finally{jest.useRealTimers();}});
+test('revision is checked before reading',async()=>{const f=file('{}');await expect(readAcceptanceBatch([f],'short',()=>{})).rejects.toThrow();expect(f.arrayBuffer).not.toHaveBeenCalled();});
