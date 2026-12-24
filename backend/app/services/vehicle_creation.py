@@ -34,7 +34,10 @@ async def authorize(db: AsyncSession, actor: UUID, version: int):
 
 def view(receipt: VehicleCreation) -> dict:
     try:
-        original = canonical(receipt.original_snapshot)
+        snapshot = receipt.original_snapshot
+        if not isinstance(snapshot, dict):
+            raise ValueError("Invalid snapshot")
+        original = canonical(snapshot)
         if (
             original != receipt.original_snapshot
             or digest(original) != receipt.payload_sha256

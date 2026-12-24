@@ -221,8 +221,7 @@ function VehicleCreator() {
   if (success) {
     return (
       <div className="p-6 max-w-2xl mx-auto flex items-center justify-center min-h-[60vh]">
-        <Link href="/manager/fleet/vehicles/registration" className={operationStyles.link}>Usar registro con comprobante recuperable</Link>
-      <Card className="bg-green-50 border-green-200 shadow-lg w-full">
+        <Card className="bg-green-50 border-green-200 shadow-lg w-full">
           <CardContent className="py-12 flex flex-col items-center text-center">
             <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-4">
               <CheckCircle className="w-10 h-10 text-green-600" />
@@ -295,7 +294,8 @@ function VehicleCreator() {
           </CardDescription>
         </CardHeader>
 
-        <form onSubmit={handleSubmit}>
+        <Link href="/manager/fleet/vehicles/registration" className={operationStyles.link}>Usar registro con comprobante recuperable</Link>
+      <form onSubmit={handleSubmit}>
           <CardContent className="p-6 space-y-6">
             {/* Sección 1: Identificación Básica */}
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">

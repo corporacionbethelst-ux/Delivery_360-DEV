@@ -175,6 +175,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Verify vehicle creation receipts with real PostgreSQL before the full suite
+        env:
+          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
+          DEBUG: "true"
+        run: |
+          cd backend
+          pytest tests/test_vehicle_creation_contract.py tests/test_vehicle_creation_postgresql.py -q --junitxml=vehicle-creation-tests.xml
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && hashFiles('backend/vehicle-creation-tests.xml') != '' }}
+        with:
+          name: vehicle-creation-tests
+          path: backend/vehicle-creation-tests.xml
+          if-no-files-found: error
       - name: Run tests
         if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' && steps.zone-metadata-preflight.outcome == 'success' }}
         run: |

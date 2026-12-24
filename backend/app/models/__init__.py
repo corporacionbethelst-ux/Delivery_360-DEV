@@ -1,4 +1,5 @@
 from app.models.vehicle_creation import VehicleCreation
+
 # backend/app/models/__init__.py
 
 # Importaciones directas de modelos existentes
