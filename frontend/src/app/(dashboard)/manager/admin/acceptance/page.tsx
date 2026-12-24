@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { ClipboardList, Download, ExternalLink, ListChecks, ShieldCheck } from 'lucide-react';
 import { toast } from '@/lib/feedback';
 import { ManagerPageBoundary } from '@/components/layout/ManagerPageBoundary';
@@ -105,7 +106,7 @@ function AcceptanceCenter() {
   return <div className={styles.page}>
     <OperationsHeader icon={ClipboardList} eyebrow="Preparación para producción" title="Aceptación local"
       description="Recorridos de operación, interfaz y finanzas para registrar lo que comprueban los responsables en sus equipos habituales." />
-    <a className={styles.link} href="/manager/admin/review">Revisar informes de varios responsables</a>
+    <Link className={styles.link} href="/manager/admin/review">Revisar informes de varios responsables</Link>
     <section aria-label="Avance verificado" className="grid gap-4 sm:grid-cols-3">
       <div className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-cyan-50 p-5"><p className="text-sm text-blue-800">Preparación productiva verificada</p><p className="mt-2 text-3xl font-bold text-blue-950">{Math.round(baseline.verified / baseline.total * 100)}%</p><p className="text-sm text-slate-700">{baseline.verified} de {baseline.total} criterios</p></div>
       <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5"><p className="text-sm text-amber-900">Criterios pendientes</p><p className="mt-2 text-3xl font-bold">{catalog.pending.length}</p><p className="text-sm text-slate-700">Cada uno necesita evidencia y revisión.</p></div>

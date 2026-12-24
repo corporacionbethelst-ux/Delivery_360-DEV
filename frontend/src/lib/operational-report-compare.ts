@@ -4,8 +4,8 @@ const stamp=(value:string)=>BigInt(Date.parse(value))*BigInt(1000000)+BigInt((/\
 export function compareOperationalReports(beforeInput:OperationalReport,afterInput:OperationalReport) {
   const before=validateOperationalReport(beforeInput),after=validateOperationalReport(afterInput);
   if(before.period.timezone!==after.period.timezone||stamp(before.period.start)!==stamp(after.period.start)
-    ||stamp(before.period.end_exclusive)!==stamp(after.period.end_exclusive)||stamp(after.period.generated_at)<stamp(before.period.generated_at))
-    throw Error('Se necesita el mismo intervalo y calendario; la segunda consulta no puede ser anterior.');
+    ||stamp(after.period.end_exclusive)<stamp(before.period.end_exclusive)||stamp(after.period.generated_at)<stamp(before.period.generated_at))
+    throw Error('Se necesita el mismo inicio y calendario, con fin y consulta posteriores no anteriores.');
   const difference=(a:number|null,b:number|null)=>a===null||b===null?null:b-a;
   const cohorts=(Object.keys(before.period_cohorts) as Array<keyof OperationalReport['period_cohorts']>).map(key=>({
     metric:key,before:before.period_cohorts[key],after:after.period_cohorts[key],difference:difference(before.period_cohorts[key],after.period_cohorts[key]),
@@ -16,13 +16,15 @@ export function compareOperationalReports(beforeInput:OperationalReport,afterInp
   }));
   const dates=[...new Set([...before.daily_activity,...after.daily_activity].map(p=>p.date))].sort();
   const daily=dates.map(date=>{const a=before.daily_activity.find(p=>p.date===date),b=after.daily_activity.find(p=>p.date===date);return {
-    date,orders_created_before:a?.orders_created??0,orders_created_after:b?.orders_created??0,
-    orders_created_difference:(b?.orders_created??0)-(a?.orders_created??0),
-    completed_deliveries_before:a?.completed_deliveries??0,completed_deliveries_after:b?.completed_deliveries??0,
-    completed_deliveries_difference:(b?.completed_deliveries??0)-(a?.completed_deliveries??0),
+    date,orders_created_before:a?.orders_created??null,orders_created_after:b?.orders_created??null,
+    orders_created_difference:a&&b?b.orders_created-a.orders_created:null,
+    completed_deliveries_before:a?.completed_deliveries??null,completed_deliveries_after:b?.completed_deliveries??null,
+    completed_deliveries_difference:a&&b?b.completed_deliveries-a.completed_deliveries:null,
   };});
   return {schema:'delivery360.operational-comparison',version:1,
     period:{start:before.period.start,end_exclusive:before.period.end_exclusive,timezone:before.period.timezone},
+    period_after:{start:after.period.start,end_exclusive:after.period.end_exclusive,timezone:after.period.timezone},
+    same_interval:stamp(before.period.end_exclusive)===stamp(after.period.end_exclusive),
     generated_before:before.period.generated_at,generated_after:after.period.generated_at,
     cohorts,current_state:current,daily_activity:daily,authenticity_verified:false,acceptance_verified:false,changes_readiness:false,
     financials_included:false,identities_included:false,

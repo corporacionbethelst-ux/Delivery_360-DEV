@@ -1,3 +1,11 @@
+## Entregas 231 a 240: revisión conjunta en la aplicación
+
+Archivos privados desde su creación, matriz visual de rondas con incidencias y
+procedencia, resúmenes completos sin notas/identidades y comparación de cortes
+operativos con sus intervalos explícitos. Lecturas/descargas ligadas a sesión,
+modales centrales y navegador sintético/real. Ver REVISION_LOCAL_240.md,
+ENTREGA_231.md a ENTREGA_240.md y AVANCE_240.md. Avance22/35(63%),13pendientes.
+
 ## Entregas 222 a 230: evidencia local, recuperación y panel
 
 Lectura segura de evidencias, revisión y comparación de capacidad/restauraciones,

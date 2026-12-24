@@ -19,6 +19,7 @@ export function acceptanceSummaryCSV(matrix: AcceptanceMatrix) {
 
 export function operationalComparisonCSV(comparison:OperationalComparison) {
   const context={inicio:comparison.period.start,fin_exclusivo:comparison.period.end_exclusive,zona_horaria:comparison.period.timezone,
+    fin_exclusivo_posterior:comparison.period_after.end_exclusive,mismo_intervalo:comparison.same_interval,
     consulta_base:comparison.generated_before,consulta_posterior:comparison.generated_after,autenticidad_verificada:false,aceptacion_verificada:false,cambia_avance:false};
   const metrics=[...comparison.cohorts.map(r=>({...r,scope:'period_cohort'})),...comparison.current_state.map(r=>({...r,scope:'current_state'}))];
   const rows=metrics.map(r=>({...context,alcance:r.scope,fecha:'',metrica:r.metric,base:r.before,posterior:r.after,diferencia:r.difference,unidad:r.unit}));
