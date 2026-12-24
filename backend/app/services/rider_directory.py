@@ -23,9 +23,12 @@ def normalized(status=None, online=None, account_active=None, search=""):
 
 def directory_statement(filters, limit, position=None):
     sort_at = func.coalesce(Rider.created_at, datetime(1, 1, 1)).label("sort_at")
-    company = and_(
-        Rider.vehicle_ownership_type == "EMPRESA",
-        Rider.assigned_vehicle_id.is_not(None),
+    company = func.coalesce(
+        and_(
+            Rider.vehicle_ownership_type == "EMPRESA",
+            Rider.assigned_vehicle_id.is_not(None),
+        ),
+        False,
     ).label("company_linked")
     q = select(
         Rider.id,
@@ -37,7 +40,7 @@ def directory_statement(filters, limit, position=None):
         company,
         Rider.created_at.is_(None).label("undated"),
         sort_at,
-    ).join(User, User.id == Rider.user_id)
+    ).outerjoin(User, User.id == Rider.user_id)
     if filters["status"] is not None:
         q = q.where(Rider.status == filters["status"])
     if filters["online"] is not None:
