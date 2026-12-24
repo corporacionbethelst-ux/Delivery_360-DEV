@@ -1,4 +1,5 @@
 import { dashboardReport } from '@/lib/dashboard-report';
+import { parseDashboardSnapshot } from '@/services/operational-dashboard.service';
 import { ACCEPTANCE_FILE_LIMIT } from '@/lib/acceptance-file';
 import { readLocalEvidence } from '@/lib/local-evidence-file';
 
@@ -32,10 +33,10 @@ export function validateOperationalReport(data:unknown) {
     ||!exact(data.current_state,['pending_orders','in_progress_orders','active_deliveries','riders_online','available_riders','active_shifts','open_alerts'])
     ||!Array.isArray(data.daily_activity)||!data.daily_activity.every(p=>exact(p,['date','orders_created','completed_deliveries'])))return invalid();
   // Reuse the live contract for count, chronology, calendar and cohort invariants.
-  return dashboardReport({summary:{...data.period_cohorts,...data.current_state,cancelled_orders:0,active_users:0},
+  return dashboardReport(parseDashboardSnapshot({summary:{...data.period_cohorts,...data.current_state,cancelled_orders:0,active_users:0},
     series:data.daily_activity,period_start:data.period.start,period_end:data.period.end_exclusive,
     timezone:data.period.timezone,generated_at:data.period.generated_at,pending_orders:[],riders_online:[],
-    queue_truncated:false,positions_truncated:false,source:data.source,financials_available:false} as Parameters<typeof dashboardReport>[0]);
+    queue_truncated:false,positions_truncated:false,source:data.source,financials_available:false}));
 }
 export const readOperationalReport=(raw:string)=>validateOperationalReport(parseOperationalJson(raw));
 export type OperationalReport=ReturnType<typeof validateOperationalReport>;

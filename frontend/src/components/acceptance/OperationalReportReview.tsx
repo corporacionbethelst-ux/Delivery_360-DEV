@@ -6,6 +6,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useLocalReviewTask } from '@/hooks/useLocalReviewTask';
 import { readOperationalFile, type OperationalReport } from '@/lib/operational-report-file';
 import { compareOperationalReports, operationalMetricLabels, type OperationalComparison } from '@/lib/operational-report-compare';
+import { downloadLocalEvidence, operationalComparisonCSV } from '@/lib/local-evidence-export';
+import { toast } from '@/lib/feedback';
 
 const number=(v:number|null)=>v===null?'Sin dato':v.toLocaleString('es-VE',{maximumFractionDigits:3});
 export function OperationalReportReview(){
@@ -23,6 +25,10 @@ export function OperationalReportReview(){
   };
   const compare=()=>{try{begin()();if(!reports.before||!reports.after||busy)throw Error('Faltan archivos');const value=compareOperationalReports(reports.before,reports.after);currentComparison.current=value;setComparison(value);}catch{currentComparison.current=null;setComparison(null);setError('No se pudieron comparar los resúmenes. Revisa la sesión, el mismo inicio/fin y zona horaria; la segunda consulta debe ser igual o posterior a la primera.');}};
   const clear=()=>{sequence.current++;currentComparison.current=null;setReports({before:null,after:null});setComparison(null);setBusy(false);setClearOpen(false);};
+  const download=(format:'json'|'csv')=>{try{const owner=begin();const guard=()=>{owner();if(!comparison||currentComparison.current!==comparison)throw Error('Comparación cambiada');};guard();
+    const content=format==='json'?JSON.stringify(comparison,null,2)+'\n':operationalComparisonCSV(comparison!);
+    downloadLocalEvidence(content,format==='json'?'application/json':'text/csv;charset=utf-8',`delivery360-comparacion-operativa.${format}`,guard);toast.info('Comparación completa preparada para descargar.');
+  }catch{setError('No se pudo preparar la comparación. Revisa la sesión y compara nuevamente los archivos.');}};
   return <section className={`${styles.panel} space-y-5 p-5`} aria-label="Comparar resúmenes operativos">
     <SectionHeading icon={ArrowLeftRight} title="Comparar resúmenes operativos guardados" description="Selecciona dos JSON descargados del panel para observar diferencias del mismo intervalo y calendario." />
     <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">El fin del período debe ser exactamente el mismo; las consultas de «Hoy» tomadas a horas distintas suelen tener fines distintos y se rechazan. Esta revisión local no consulta el servidor ni autentica archivos.</p>
@@ -30,6 +36,7 @@ export function OperationalReportReview(){
     {busy&&<p role="status">Revisando resumen local…</p>}
     <div className="flex flex-wrap gap-3"><button type="button" className={styles.primaryButton} disabled={busy||!reports.before||!reports.after} onClick={compare}>Comparar resúmenes revisados</button><button type="button" className={styles.button} onClick={()=>setClearOpen(true)}>Retirar resúmenes operativos</button></div>
     {comparison&&<div className="space-y-5" data-testid="operational-comparison">
+      <div className="flex flex-wrap gap-3"><button type="button" className={styles.primaryButton} onClick={()=>download('json')}>Descargar comparación JSON</button><button type="button" className={styles.button} onClick={()=>download('csv')}>Descargar comparación CSV</button></div>
       <div className="rounded-xl bg-slate-50 p-4 text-sm break-words"><p><strong>Intervalo:</strong> {comparison.period.start} → {comparison.period.end_exclusive} (fin exclusivo)</p><p>Calendario: {comparison.period.timezone}</p><p>Consulta base: {comparison.generated_before}</p><p>Consulta posterior: {comparison.generated_after}</p></div>
       <p className="text-sm text-slate-600">Diferencia = posterior − base. Un descenso puede reflejar correcciones; no prueba nuevas operaciones ni su causa. Las métricas desconocidas conservan «Sin dato». El SLA cambia en puntos porcentuales, sin calificarlo como mejora.</p>
       {([{title:'Actividad del período',rows:comparison.cohorts},{title:'Estado observado en cada consulta',rows:comparison.current_state}]).map(group=><section key={group.title} aria-label={group.title} className="space-y-3"><h3 className="font-semibold text-blue-950">{group.title}</h3><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{group.rows.map(row=><article key={row.metric} className="min-w-0 rounded-xl border border-indigo-200 bg-indigo-50 p-4"><h4 className="text-sm font-semibold">{operationalMetricLabels[row.metric]}</h4><dl className="mt-3 space-y-1 text-sm"><div className="flex flex-wrap justify-between gap-2"><dt>Base</dt><dd>{number(row.before)}</dd></div><div className="flex flex-wrap justify-between gap-2"><dt>Posterior</dt><dd>{number(row.after)}</dd></div><div className="flex flex-wrap justify-between gap-2 font-semibold"><dt>Diferencia</dt><dd>{number(row.difference)}{row.unit==='percentage_points'?' pp':row.unit==='minutes'?' min':''}</dd></div></dl></article>)}</div></section>)}

@@ -1,5 +1,6 @@
 import type { AcceptanceMatrix } from '@/lib/acceptance-matrix';
 import { serializeCSV } from '@/lib/csv-export';
+import type { OperationalComparison } from '@/lib/operational-report-compare';
 
 export function acceptanceSummary(matrix: AcceptanceMatrix) {
   return {schema:'delivery360.acceptance-summary',version:1,declared_revision:matrix.revision,
@@ -14,6 +15,16 @@ export function acceptanceSummaryCSV(matrix: AcceptanceMatrix) {
   return serializeCSV(matrix.cases.map(c=>({revision_declarada:matrix.revision,informes:matrix.report_count,caso:c.id,criterio:c.criterion,
     estado_declarado:c.state,conformes:c.counts.passed,fallos:c.counts.failed,bloqueos:c.counts.blocked,sin_ejecutar:c.counts.not_run,
     contradiccion:c.conflicting_declarations,aceptacion_verificada:false,cambia_avance:false})));
+}
+
+export function operationalComparisonCSV(comparison:OperationalComparison) {
+  const context={inicio:comparison.period.start,fin_exclusivo:comparison.period.end_exclusive,zona_horaria:comparison.period.timezone,
+    consulta_base:comparison.generated_before,consulta_posterior:comparison.generated_after,autenticidad_verificada:false,aceptacion_verificada:false,cambia_avance:false};
+  const metrics=[...comparison.cohorts.map(r=>({...r,scope:'period_cohort'})),...comparison.current_state.map(r=>({...r,scope:'current_state'}))];
+  const rows=metrics.map(r=>({...context,alcance:r.scope,fecha:'',metrica:r.metric,base:r.before,posterior:r.after,diferencia:r.difference,unidad:r.unit}));
+  for(const day of comparison.daily_activity)for(const metric of ['orders_created','completed_deliveries'] as const)rows.push({...context,alcance:'daily_activity',fecha:day.date,metrica:metric,
+    base:day[`${metric}_before`],posterior:day[`${metric}_after`],diferencia:day[`${metric}_difference`],unidad:'count'});
+  return serializeCSV(rows);
 }
 
 /** Guard both Blob creation and the actual click; release resources even if the second guard fails. */
