@@ -48,6 +48,10 @@ from app.services.vehicle_inventory_audit import (
 )
 from app.api.v1.auth import get_current_user, require_role
 
+from app.schemas.vehicle_creation import VehicleCreationPayload, VehicleCreationReceipt
+from app.core.vehicle_creation import parse_key as parse_vehicle_creation_key
+from app.services import vehicle_creation
+
 logger = logging.getLogger(__name__)
 
 # ==============================================================================
@@ -404,6 +408,55 @@ async def get_vehicle(
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Vary"] = "Authorization"
     return _build_vehicle_response(vehicle)
+
+
+@router.post("/creation", status_code=201, response_model=VehicleCreationReceipt)
+async def create_vehicle_receipted(
+    body: VehicleCreationPayload,
+    response: Response,
+    idempotency_key: Annotated[str, Header(alias="Idempotency-Key")],
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+):
+    key = parse_vehicle_creation_key(idempotency_key)
+
+    async def insert():
+        await claim_vehicle_plate(db, body.plate)
+        vehicle = Vehicle(
+            id=uuid.uuid4(), plate=body.plate, type=body.type, model=body.model,
+            color=body.color, year=body.year, status=VehicleStatus.ACTIVO.value,
+            insurance_expiry=body.insurance_expiry, notes=body.notes,
+            created_at=utc_now_naive(),
+        )
+        db.add(vehicle)
+        await db.flush()
+        await record_inventory_change(db, current_user, vehicle_id=vehicle.id,
+            before=None, after=inventory_snapshot(vehicle))
+        return vehicle.id
+
+    try:
+        async with vehicle_plate_integrity(db):
+            result = await vehicle_creation.create(db, current_user.id,
+                current_user.token_version, key, body.model_dump(mode="json"), insert)
+            await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+    response.headers.update(vehicle_creation.PRIVATE)
+    return result
+
+
+@router.get("/creation/{request_key}", response_model=VehicleCreationReceipt)
+async def get_vehicle_creation_receipt(
+    request_key: str,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+):
+    result = await vehicle_creation.read(db, current_user.id,
+        current_user.token_version, parse_vehicle_creation_key(request_key))
+    response.headers.update(vehicle_creation.PRIVATE)
+    return result
 
 
 @router.post("", status_code=201, response_model=VehicleResponse)
