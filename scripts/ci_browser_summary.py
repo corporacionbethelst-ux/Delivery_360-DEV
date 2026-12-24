@@ -48,6 +48,7 @@ SCENARIOS = (
     ('vehicle_registration', 'Registro y recuperación de vehículos'),
     ('vehicle_copy', 'Claves de vehículo entre sesiones sin escrituras de negocio'),
     ('vehicle_change', 'Cambios administrativos y comprobantes originales recuperables'),
+    ('vehicle_inventory', 'Inventario completo, páginas y resúmenes privados'),
     ('benchmark', 'Lecturas acotadas'),
     ('recovery', 'Restauración aislada'),
 )

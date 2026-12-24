@@ -145,7 +145,7 @@ export function VehicleInventorySnapshot() {
     }
   };
   return (
-    <main className={styles.page}>
+    <main className={`${styles.page} pb-40 sm:pb-40`}>
       <OperationsHeader
         icon={ClipboardList}
         eyebrow="Flota · Inventario completo"
