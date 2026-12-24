@@ -2,7 +2,7 @@ import { UserRole } from '@/types/user';
 import {
   LayoutDashboard, Package, Users, MapPin, DollarSign, Settings,
   Bike, ClipboardList, AlertTriangle, Truck, Shield, Wallet, PieChart,
-  History, CreditCard, Globe, Activity, Clock, ArrowLeftRight
+  History, CreditCard, Globe, Activity, Clock, ArrowLeftRight, ListChecks
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
@@ -95,6 +95,12 @@ export const NAVIGATION_CONFIG: NavItem[] = [
     label: 'Aceptación local',
     href: '/manager/admin/acceptance',
     icon: ClipboardList,
+    roles: ['SUPERADMIN', 'GERENTE'],
+  },
+  {
+    label: 'Revisión de evidencias',
+    href: '/manager/admin/review',
+    icon: ListChecks,
     roles: ['SUPERADMIN', 'GERENTE'],
   },
   {
