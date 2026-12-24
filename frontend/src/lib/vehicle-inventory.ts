@@ -130,6 +130,13 @@ export function readInventory(
     !Number.isFinite(Date.parse(generated))
   )
     return fail();
+  day(generated.slice(0, 10));
+  if (
+    +generated.slice(11, 13) > 23 ||
+    +generated.slice(14, 16) > 59 ||
+    +generated.slice(17, 19) > 59
+  )
+    return fail();
   const f = exact(r.filters, [
     "type",
     "status",
@@ -207,8 +214,20 @@ export function readInventory(
       return fail();
     return item;
   });
+  if (
+    items.filter((v) => v.available).length > counts.available ||
+    items.filter((v) => v.status === "ACTIVO").length > counts.active ||
+    items.filter((v) => v.status === "MANTENIMIENTO").length >
+      counts.maintenance ||
+    items.filter((v) => v.status === "BAJA").length > counts.inactive
+  )
+    return fail();
   const next_cursor = inventoryCursor(r.next_cursor);
-  if (next_cursor !== null && items.length !== limit) return fail();
+  if (
+    next_cursor !== null &&
+    (items.length !== limit || counts.total <= items.length)
+  )
+    return fail();
   return {
     version: 1,
     snapshot_scope: "single_statement_per_page",
@@ -248,13 +267,17 @@ export function inventoryCSV(page: InventoryPage) {
     [
       "consultado_utc,alcance," +
         keys.join(",") +
-        ",filas_pagina,hay_mas_paginas,incluye_identidades",
+        ",filas_pagina,hay_mas_paginas,tipo,estado,solo_disponibles,busqueda_aplicada,incluye_identidades",
       [
         s.generated_at,
         "seleccion_filtrada_en_una_sentencia",
         ...keys.map((k) => s.counts[k]),
         s.returned_rows,
         s.page_has_more,
+        s.filters.type ?? "TODOS",
+        s.filters.status ?? "TODOS",
+        s.filters.available_only,
+        s.filters.search_applied,
         false,
       ].join(","),
     ].join("\r\n") +

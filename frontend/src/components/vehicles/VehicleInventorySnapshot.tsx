@@ -16,7 +16,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useLocalReviewTask } from "@/hooks/useLocalReviewTask";
-import { downloadLocalEvidence } from "@/lib/local-evidence-download";
+import { downloadLocalEvidence } from "@/lib/local-evidence-export";
 import { toast } from "@/lib/feedback";
 import {
   inventoryTypes,
