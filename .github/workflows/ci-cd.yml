@@ -865,6 +865,7 @@ jobs:
           python frontend/e2e/vehicle-edit.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-edit
           python frontend/e2e/vehicle-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-create
           python frontend/e2e/vehicle-registration.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-registration
+          python frontend/e2e/vehicle-local-copy.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-local-copy
           python frontend/e2e/zone-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-create
           python frontend/e2e/zone-mutation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-mutation
           python frontend/e2e/zone-deletion-receipts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-deletion-receipts
@@ -909,7 +910,7 @@ jobs:
 
   local-functional-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 78
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1154,6 +1155,12 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-vehicle-registration.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/vehicle-registration
+      - name: Verify vehicle key copies across real browser restarts without business writes
+        id: vehicle_copy
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-vehicle-copy.browser.py --chromium "$chromium" --wait-request-window --registration-dir browser-real/vehicle-registration --artifacts-dir browser-real/vehicle-local-copy
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1239,6 +1246,7 @@ jobs:
               "dashboard_report": "${{ steps.dashboard_report.outcome }}",
               "evidence_review": "${{ steps.evidence_review.outcome }}",
               "vehicle_registration": "${{ steps.vehicle_registration.outcome }}",
+              "vehicle_copy": "${{ steps.vehicle_copy.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }

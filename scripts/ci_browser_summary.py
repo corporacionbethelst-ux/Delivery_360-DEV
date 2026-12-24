@@ -46,6 +46,7 @@ SCENARIOS = (
     ('dashboard_report', 'Resumen agregado del panel operativo'),
     ('evidence_review', 'Matrices y comparación de evidencias locales'),
     ('vehicle_registration', 'Registro y recuperación de vehículos'),
+    ('vehicle_copy', 'Claves de vehículo entre sesiones sin escrituras de negocio'),
     ('benchmark', 'Lecturas acotadas'),
     ('recovery', 'Restauración aislada'),
 )
