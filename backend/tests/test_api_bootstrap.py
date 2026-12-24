@@ -84,6 +84,13 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    directory_delta = json.loads(
+        (Path(__file__).parent / "fixtures/rider_directory_delta.json").read_text()
+    )
+    for path, expected in directory_delta["paths"].items():
+        assert schema["paths"].pop(path) == expected
+    for name, expected in directory_delta["schemas"].items():
+        assert schema["components"]["schemas"].pop(name) == expected
     inventory_delta = json.loads(
         (Path(__file__).parent / "fixtures/vehicle_inventory_delta.json").read_text()
     )
@@ -374,6 +381,16 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    directory_delta = json.loads(
+        (Path(__file__).parent / "fixtures/rider_directory_delta.json").read_text()
+    )
+    added_directory = [
+        r for r in current["routes"] if r["path"] in directory_delta["paths"]
+    ]
+    assert added_directory == directory_delta["routes"]
+    for key, expected in directory_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    current["routes"] = [r for r in current["routes"] if r not in added_directory]
     inventory_delta = json.loads(
         (Path(__file__).parent / "fixtures/vehicle_inventory_delta.json").read_text()
     )
@@ -1205,5 +1222,18 @@ def test_inventory_is_an_exact_additive_management_read():
     assert set(delta["paths"]) == {"/api/v1/vehicles/inventory"}
     assert set(delta["paths"]["/api/v1/vehicles/inventory"]) == {"get"}
     assert len(delta["schemas"]) == 4
+    assert before_currency_schema(app)
+    assert surface_before_currency(app)
+
+
+def test_rider_directory_only_adds_a_minimal_management_read():
+    from app.main import app
+
+    delta = json.loads(
+        (Path(__file__).parent / "fixtures/rider_directory_delta.json").read_text()
+    )
+    assert set(delta["paths"]) == {"/api/v1/riders/directory"}
+    assert len(delta["schemas"]) == 4
+    assert set(delta["paths"]["/api/v1/riders/directory"]) == {"get"}
     assert before_currency_schema(app)
     assert surface_before_currency(app)

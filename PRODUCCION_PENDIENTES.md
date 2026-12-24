@@ -1,3 +1,11 @@
+## Entregas 281 a 290: directorio paginado de repartidores
+
+Lecturas acotadas y totales completos por snapshot, estados antiguos NULL visibles,
+filtros canónicos y resúmenes sin identidades/contactos/saldos/GPS. No certifica
+conexión viva, órdenes activas o elegibilidad. El catálogo anterior se conserva.
+Sin migraciones/dependencias nuevas. Ver DIRECTORIO_REPARTIDORES_290.md y AVANCE_290.md.
+Preparación 22/35 (63%): continúan los 13 criterios externos.
+
 ## Entregas 271 a 280: inventario completo y resúmenes privados
 
 Vista explícita de toda la selección con totales y filas coherentes por sentencia,

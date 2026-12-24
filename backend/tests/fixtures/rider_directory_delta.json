@@ -1,0 +1,441 @@
+{
+  "paths": {
+    "/api/v1/riders/directory": {
+      "get": {
+        "description": "Minimal private profile directory, with full totals and a bounded page.",
+        "operationId": "rider_directory_snapshot_api_v1_riders_directory_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/RiderStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "online",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Online"
+            }
+          },
+          {
+            "in": "query",
+            "name": "account_active",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Active"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDirectoryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Rider Directory Snapshot",
+        "tags": [
+          "Riders"
+        ]
+      }
+    }
+  },
+  "schemas": {
+    "RiderDirectoryCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "accounts_active": {
+          "minimum": 0.0,
+          "title": "Accounts Active",
+          "type": "integer"
+        },
+        "accounts_unknown": {
+          "minimum": 0.0,
+          "title": "Accounts Unknown",
+          "type": "integer"
+        },
+        "active": {
+          "minimum": 0.0,
+          "title": "Active",
+          "type": "integer"
+        },
+        "busy": {
+          "minimum": 0.0,
+          "title": "Busy",
+          "type": "integer"
+        },
+        "company_linked": {
+          "minimum": 0.0,
+          "title": "Company Linked",
+          "type": "integer"
+        },
+        "inactive": {
+          "minimum": 0.0,
+          "title": "Inactive",
+          "type": "integer"
+        },
+        "online": {
+          "minimum": 0.0,
+          "title": "Online",
+          "type": "integer"
+        },
+        "online_unknown": {
+          "minimum": 0.0,
+          "title": "Online Unknown",
+          "type": "integer"
+        },
+        "order_linked": {
+          "minimum": 0.0,
+          "title": "Order Linked",
+          "type": "integer"
+        },
+        "pending": {
+          "minimum": 0.0,
+          "title": "Pending",
+          "type": "integer"
+        },
+        "status_unknown": {
+          "minimum": 0.0,
+          "title": "Status Unknown",
+          "type": "integer"
+        },
+        "suspended": {
+          "minimum": 0.0,
+          "title": "Suspended",
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        },
+        "undated": {
+          "minimum": 0.0,
+          "title": "Undated",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "active",
+        "pending",
+        "inactive",
+        "busy",
+        "suspended",
+        "status_unknown",
+        "online",
+        "online_unknown",
+        "accounts_active",
+        "accounts_unknown",
+        "order_linked",
+        "company_linked",
+        "undated"
+      ],
+      "title": "RiderDirectoryCounts",
+      "type": "object"
+    },
+    "RiderDirectoryFilters": {
+      "additionalProperties": false,
+      "properties": {
+        "account_active": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Account Active"
+        },
+        "online": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Online"
+        },
+        "search_applied": {
+          "title": "Search Applied",
+          "type": "boolean"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/RiderStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "status",
+        "online",
+        "account_active",
+        "search_applied"
+      ],
+      "title": "RiderDirectoryFilters",
+      "type": "object"
+    },
+    "RiderDirectoryPage": {
+      "additionalProperties": false,
+      "properties": {
+        "counts": {
+          "$ref": "#/components/schemas/RiderDirectoryCounts"
+        },
+        "filters": {
+          "$ref": "#/components/schemas/RiderDirectoryFilters"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/RiderDirectoryRow"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "limit": {
+          "maximum": 100.0,
+          "minimum": 1.0,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Cursor"
+        },
+        "snapshot_scope": {
+          "const": "single_statement_per_page",
+          "default": "single_statement_per_page",
+          "enum": [
+            "single_statement_per_page"
+          ],
+          "title": "Snapshot Scope",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "enum": [
+            1
+          ],
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "generated_at",
+        "filters",
+        "counts",
+        "limit",
+        "items",
+        "next_cursor"
+      ],
+      "title": "RiderDirectoryPage",
+      "type": "object"
+    },
+    "RiderDirectoryRow": {
+      "additionalProperties": false,
+      "properties": {
+        "account_active": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Account Active"
+        },
+        "company_linked": {
+          "title": "Company Linked",
+          "type": "boolean"
+        },
+        "full_name": {
+          "title": "Full Name",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "is_online": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Online"
+        },
+        "order_linked": {
+          "title": "Order Linked",
+          "type": "boolean"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/RiderStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "undated": {
+          "title": "Undated",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "full_name",
+        "status",
+        "is_online",
+        "account_active",
+        "order_linked",
+        "company_linked",
+        "undated"
+      ],
+      "title": "RiderDirectoryRow",
+      "type": "object"
+    }
+  },
+  "routes": [
+    {
+      "dependency_contract": "b637123744857e88a135537f333ed4993333473e1ab45a173e4752b471698075",
+      "include_in_schema": true,
+      "methods": [
+        "GET"
+      ],
+      "name": "rider_directory_snapshot",
+      "path": "/api/v1/riders/directory",
+      "route_class": "APIRoute",
+      "status_code": null,
+      "tags": [
+        "Riders"
+      ]
+    }
+  ],
+  "dependencies": {
+    "b637123744857e88a135537f333ed4993333473e1ab45a173e4752b471698075": {
+      "call": "app.api.v1.riders.rider_directory_snapshot",
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81"
+      ],
+      "name": null,
+      "security_scopes": [],
+      "use_cache": true
+    }
+  }
+}

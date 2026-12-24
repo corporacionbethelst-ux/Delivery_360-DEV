@@ -110,6 +110,7 @@ function Catalog() {
         description="Administra perfiles, documentos y estados operativos."
         actions={
           <>
+            {canCreate&&<Link className={operationStyles.button} href="/manager/fleet/riders/directory">Directorio paginado y totales</Link>}
             <button
               className={operationStyles.button}
               disabled={loading}

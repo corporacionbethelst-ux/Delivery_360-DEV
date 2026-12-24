@@ -1,6 +1,7 @@
 from fastapi import (
     APIRouter,
     Request,
+    Response,
     Depends,
     HTTPException,
     Query,
@@ -20,6 +21,8 @@ import uuid
 import logging
 import os
 import inspect
+from app.services.rider_directory import directory as read_rider_directory
+from app.schemas.rider_directory import RiderDirectoryPage
 from app.core.password_work import run_password_work as run_in_threadpool
 
 from app.services.admin_authorization import AdminAuthorization
@@ -1079,6 +1082,33 @@ async def get_riders_audit_summary(
 # ENDPOINTS GENÉRICOS POR ID ({rider_id})
 # Deben ir al final para no interceptar rutas específicas como /me
 # ------------------------------------------------------------------------------
+
+
+@router.get("/directory", response_model=RiderDirectoryPage)
+async def rider_directory_snapshot(
+    response: Response,
+    status: Optional[RiderStatus] = Query(None),
+    online: Optional[bool] = Query(None),
+    account_active: Optional[bool] = Query(None),
+    search: str = Query("", max_length=100),
+    limit: int = Query(50, ge=1, le=100),
+    cursor: Optional[str] = Query(None, max_length=2048),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+):
+    """Minimal private profile directory, with full totals and a bounded page."""
+    response.headers.update(
+        {"Cache-Control": "private, no-store", "Vary": "Authorization"}
+    )
+    return await read_rider_directory(
+        db,
+        status=status,
+        online=online,
+        account_active=account_active,
+        search=search,
+        limit=limit,
+        cursor=cursor,
+    )
 
 
 @router.get("/{rider_id}")
