@@ -14,5 +14,6 @@ class VehicleChange(Base):
     request_key: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), primary_key=True)
     vehicle_id: Mapped[UUID] = mapped_column(PGUUID(as_uuid=True), nullable=False)
     payload_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    original_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     original_snapshot: Mapped[JsonValue] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now_naive, nullable=False)

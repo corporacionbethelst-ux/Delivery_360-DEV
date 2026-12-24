@@ -11,3 +11,6 @@ def canonical(payload: dict) -> dict:
 def digest(vehicle: UUID,payload: dict) -> str:
     content=dict(version=1,vehicle_id=str(vehicle),**canonical(payload))
     return hashlib.sha256(json.dumps(content,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()).hexdigest()
+
+def snapshot_digest(value: dict) -> str:
+    return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()).hexdigest()

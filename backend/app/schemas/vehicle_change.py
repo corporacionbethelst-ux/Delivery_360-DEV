@@ -2,7 +2,7 @@
 from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator, model_serializer
 
 class VehicleAdministrativePatch(BaseModel):
     model_config = ConfigDict(extra='forbid')
@@ -21,6 +21,10 @@ class VehicleAdministrativePatch(BaseModel):
         if not self.model_fields_set or any(getattr(self,k) is None for k in self.model_fields_set & {'model','color','year'}):
             raise ValueError('Seleccione campos administrativos válidos')
         return self
+
+    @model_serializer
+    def sparse(self):
+        return {name:getattr(self,name) for name in self.model_fields_set}
 
 class VehicleAdministrativeState(BaseModel):
     model_config = ConfigDict(extra='forbid')

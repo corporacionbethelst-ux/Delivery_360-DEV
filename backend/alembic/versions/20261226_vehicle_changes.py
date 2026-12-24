@@ -14,10 +14,12 @@ def upgrade():
         sa.Column('request_key', postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column('vehicle_id', postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column('payload_sha256', sa.String(64), nullable=False),
+        sa.Column('original_sha256', sa.String(64), nullable=False),
         sa.Column('original_snapshot', sa.JSON(), nullable=False),
         sa.Column('created_at', sa.DateTime(), nullable=False),
         sa.PrimaryKeyConstraint('actor_id','request_key'),
-        sa.CheckConstraint("payload_sha256 ~ '^[0-9a-f]{64}$'",name='ck_vehicle_change_digest'))
+        sa.CheckConstraint("payload_sha256 ~ '^[0-9a-f]{64}$'",name='ck_vehicle_change_digest'),
+        sa.CheckConstraint("original_sha256 ~ '^[0-9a-f]{64}$'",name='ck_vehicle_change_original_digest'))
     op.execute("CREATE FUNCTION vehicle_change_immutable() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'Vehicle change receipts are immutable'; END $$")
     op.execute('CREATE TRIGGER vehicle_change_no_mutation BEFORE UPDATE OR DELETE ON vehicle_change_receipts FOR EACH ROW EXECUTE FUNCTION vehicle_change_immutable()')
     op.execute('CREATE TRIGGER vehicle_change_no_truncate BEFORE TRUNCATE ON vehicle_change_receipts FOR EACH STATEMENT EXECUTE FUNCTION vehicle_change_immutable()')
