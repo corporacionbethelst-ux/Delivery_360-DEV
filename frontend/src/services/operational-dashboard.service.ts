@@ -155,8 +155,11 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
   const firstDay = localDay(start);
   // The end is exclusive. At local midnight its calendar day is not covered,
   // except for the valid empty current-day window where start equals end.
+  // Preserve the day for sub-millisecond timestamps immediately after midnight.
+  const subMilliseconds = /\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/.exec(end)?.[1].slice(3);
+  const previousInstant = Date.parse(end) - (subMilliseconds && /[1-9]/.test(subMilliseconds) ? 0 : 1);
   const lastDay = localDay(Date.parse(end) > Date.parse(start)
-    ? new Date(Date.parse(end) - 1).toISOString() : end);
+    ? new Date(previousInstant).toISOString() : end);
   const expected: string[] = [];
   const cursor = new Date(`${firstDay}T00:00:00Z`);
   while (cursor.toISOString().slice(0, 10) <= lastDay && expected.length <= 31) {

@@ -32,3 +32,7 @@ it('rejects generation before the period ends',()=>{
 it('bounds a malicious multi-year period without traversing its days',()=>{
  const d=dashboardSnapshot();d.period_end=d.generated_at='9999-12-30T12:00:00Z';expect(()=>parseDashboardSnapshot(d)).toThrow();
 });
+
+it('preserves the current day immediately after midnight at microsecond precision',()=>{
+ const d=empty('2026-10-29T00:00:00Z','2026-10-30T00:00:00.000001Z','UTC',['2026-10-29','2026-10-30']);expect(parseDashboardSnapshot(d)).toEqual(d);
+});
