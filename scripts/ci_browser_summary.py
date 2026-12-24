@@ -47,6 +47,7 @@ SCENARIOS = (
     ('evidence_review', 'Matrices y comparación de evidencias locales'),
     ('vehicle_registration', 'Registro y recuperación de vehículos'),
     ('vehicle_copy', 'Claves de vehículo entre sesiones sin escrituras de negocio'),
+    ('vehicle_change', 'Cambios administrativos y comprobantes originales recuperables'),
     ('benchmark', 'Lecturas acotadas'),
     ('recovery', 'Restauración aislada'),
 )

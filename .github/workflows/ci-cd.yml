@@ -81,6 +81,21 @@ jobs:
           name: vehicle-creation-tests
           path: backend/vehicle-creation-tests.xml
           if-no-files-found: error
+      - name: Verify atomic administrative changes with real PostgreSQL
+        env:
+          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
+          DEBUG: "true"
+        run: |
+          cd backend
+          pytest tests/test_vehicle_change_contract.py tests/test_vehicle_change_postgresql.py -q --junitxml=vehicle-change-tests.xml
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ !cancelled() && hashFiles('backend/vehicle-change-tests.xml') != '' }}
+        with:
+          name: vehicle-change-tests
+          path: backend/vehicle-change-tests.xml
+          if-no-files-found: error
       - name: Run linting
         run: |
           cd backend
@@ -866,6 +881,7 @@ jobs:
           python frontend/e2e/vehicle-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-create
           python frontend/e2e/vehicle-registration.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-registration
           python frontend/e2e/vehicle-local-copy.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-local-copy
+          python frontend/e2e/vehicle-change.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-change
           python frontend/e2e/zone-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-create
           python frontend/e2e/zone-mutation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-mutation
           python frontend/e2e/zone-deletion-receipts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-deletion-receipts
@@ -910,7 +926,7 @@ jobs:
 
   local-functional-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 78
+    timeout-minutes: 82
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1161,6 +1177,12 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-vehicle-copy.browser.py --chromium "$chromium" --wait-request-window --registration-dir browser-real/vehicle-registration --artifacts-dir browser-real/vehicle-local-copy
+      - name: Verify lost administrative change responses and retained original history
+        id: vehicle_change
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-vehicle-change.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/vehicle-change
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1247,6 +1269,7 @@ jobs:
               "evidence_review": "${{ steps.evidence_review.outcome }}",
               "vehicle_registration": "${{ steps.vehicle_registration.outcome }}",
               "vehicle_copy": "${{ steps.vehicle_copy.outcome }}",
+              "vehicle_change": "${{ steps.vehicle_change.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }
