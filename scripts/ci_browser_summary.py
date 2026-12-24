@@ -45,6 +45,7 @@ SCENARIOS = (
     ('dashboard_export', 'CSV diarios del panel operativo'),
     ('dashboard_report', 'Resumen agregado del panel operativo'),
     ('evidence_review', 'Matrices y comparación de evidencias locales'),
+    ('vehicle_registration', 'Registro y recuperación de vehículos'),
     ('benchmark', 'Lecturas acotadas'),
     ('recovery', 'Restauración aislada'),
 )

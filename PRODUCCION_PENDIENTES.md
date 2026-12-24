@@ -1,3 +1,11 @@
+## Entregas 241 a 250: registros verificables de vehículos
+
+Protocolo optativo con creación/auditoría/comprobante atómicos por actor y clave,
+consulta privada y original inmutable, archivos de recuperación y reintento expreso.
+Conserva clientes/rutas anteriores y protege comprobantes en restauración. Requiere
+upgrade aditivo antes de habilitar. Ver REGISTRO_VEHICULOS_250.md y AVANCE_250.md.
+Preparación productiva: 22/35 (63%):13 criterios externos pendientes.
+
 ## Entregas 231 a 240: revisión conjunta en la aplicación
 
 Archivos privados desde su creación, matriz visual de rondas con incidencias y
@@ -30,7 +38,7 @@ adaptable con respuestas coherentes; CSV diario ligado al propietario y período
 verificación sintética y con API real, más Axios1.23.0 para corregir el aviso de seguridad detectado. Ver ENTREGA_215.md a ENTREGA_220.md,
 PRUEBAS_215_220.md y AVANCE_220.md. Publicación214 cerrada independientemente.
 
-Se conservan los13criterios productivos externos:22/35(63%). Los objetivos
+Se conservan los13 criterios productivos externos:22/35(63%). Los objetivos
 120s/2000ms son del laboratorio; no constituyen SLO ni aceptación del negocio.
 
 ## Entrega 214: revisión conjunta y resultados por criterio
@@ -129,7 +137,7 @@ Descarga mínima de solicitud incierta e importación por su cuenta original tra
 cerrar la pestaña. Consulta posterior explícita; sin replay, sobrescrituras ni
 consultas automáticas. Contratos y descargas móviles verificables. Ver
 ENTREGA_204.md. Continúan pendientes coordinación entre pestañas/dispositivos y
-respaldo automático. Avance 22/35 (63%);13criterios productivos sin cerrar.
+respaldo automático. Avance 22/35 (63%);13 criterios productivos sin cerrar.
 
 ## Entrega203: recuperación en la misma pestaña
 
@@ -141,11 +149,11 @@ humana, infraestructura definitiva ni acuerdos SLO/RPO/RTO.
 
 ## Entrega202: interfaz de comprobantes y prueba de recuperación poblada
 
-Adopta el protocolo de eliminación con clave visible y lectura explícita del comprobante; añade consulta independiente por cuenta y conserva el bloqueo ante404. Amplía pruebas móviles y recupera un comprobante real desde la copia sin repetir escrituras. No declara un diario persistente ni barreras entre recargas/pestañas. Ver ENTREGA_202.md y AVANCE_202.md. Integración condicionada a CI completo y publicación201 verificada. Avance 22/35 (63%),13criterios pendientes.
+Adopta el protocolo de eliminación con clave visible y lectura explícita del comprobante; añade consulta independiente por cuenta y conserva el bloqueo ante404. Amplía pruebas móviles y recupera un comprobante real desde la copia sin repetir escrituras. No declara un diario persistente ni barreras entre recargas/pestañas. Ver ENTREGA_202.md y AVANCE_202.md. Integración condicionada a CI completo y publicación201 verificada. Avance 22/35 (63%),13 criterios pendientes.
 
 ## Entrega 201: comprobantes persistentes de eliminación de zonas
 
-API transaccional con clave por actor, repetición explícita segura, consulta privada de solo lectura, permisos finales y comprobantes inmutables. SDK tipado optativo y protección de la tabla en copias/snapshots. La interfaz aún no adopta el protocolo ni recupera solicitudes entre recargas. Conserva rutas anteriores y pruebas completas. Ver ENTREGA_201.md y AVANCE_201.md. La integración exige cerrar publicación200 y CI201. Global22/35 (63%),13criterios pendientes.
+API transaccional con clave por actor, repetición explícita segura, consulta privada de solo lectura, permisos finales y comprobantes inmutables. SDK tipado optativo y protección de la tabla en copias/snapshots. La interfaz aún no adopta el protocolo ni recupera solicitudes entre recargas. Conserva rutas anteriores y pruebas completas. Ver ENTREGA_201.md y AVANCE_201.md. La integración exige cerrar publicación200 y CI201. Global22/35 (63%),13 criterios pendientes.
 
 ## Entrega 200: permisos después de esperas y recuperación verificable
 
@@ -696,7 +704,7 @@ Sin cambios de aplicación, esquema o dependencias. Ver ENTREGA_147.md.
 
 El formulario utiliza los comprobantes del servidor de145. Conserva una clave
 mínima antes del POST, recupera por GET sin reenviar y presenta importes originales
-separados del detalle actual. Un404, conflicto o error conserva el bloqueo; los
+separados del detalle actual. Un 404, conflicto o error conserva el bloqueo; los
 recordatorios1 siguen en revisión manual. La clave persiste hasta una acción
 explícita incluso después del éxito. Nuevos contratos y recorridos verifican la
 pérdida real de la respuesta, recuperación y respaldo con comprobante poblado.

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -293,7 +294,8 @@ function VehicleCreator() {
           </CardDescription>
         </CardHeader>
 
-        <form onSubmit={handleSubmit}>
+        <Link href="/manager/fleet/vehicles/registration" className={operationStyles.link}>Usar registro con comprobante recuperable</Link>
+      <form onSubmit={handleSubmit}>
           <CardContent className="p-6 space-y-6">
             {/* Sección 1: Identificación Básica */}
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">

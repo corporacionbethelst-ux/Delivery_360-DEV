@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, {
   useState,
   useEffect,
@@ -228,6 +229,7 @@ export default function VehiclesPage() {
       )}
 
       {/* Panel de Filtros */}
+      <Link href="/manager/fleet/vehicles/registration" className="mb-4 inline-flex rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 font-semibold text-indigo-900">Registrar con comprobante recuperable</Link>
       <Card className={operationStyles.panel}>
         <CardHeader className="pb-4">
           <SectionHeading
