@@ -51,6 +51,8 @@ from app.api.v1.auth import get_current_user, require_role
 from app.schemas.vehicle_creation import VehicleCreationPayload, VehicleCreationReceipt
 from app.core.vehicle_creation import parse_key as parse_vehicle_creation_key
 from app.services import vehicle_creation
+from app.schemas.vehicle_change import VehicleChangePayload, VehicleChangeReceipt
+from app.services import vehicle_change
 
 logger = logging.getLogger(__name__)
 
@@ -518,6 +520,66 @@ async def create_vehicle(
     await db.refresh(new_vehicle)
 
     return _build_vehicle_response(new_vehicle)
+
+
+@router.post(
+    "/{vehicle_id}/changes", response_model=VehicleChangeReceipt, status_code=201
+)
+async def change_vehicle_administrative(
+    vehicle_id: str,
+    body: VehicleChangePayload,
+    response: Response,
+    request_key: Annotated[str, Header(alias="Idempotency-Key")],
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+):
+    """Apply an original administrative intent once, preserving the legacy PATCH."""
+    response.headers.update(vehicle_change.PRIVATE)
+    try:
+        vid = _parse_uuid(vehicle_id)
+        key = parse_vehicle_creation_key(request_key)
+        result = await vehicle_change.change(
+            db,
+            current_user.id,
+            current_user.token_version,
+            key,
+            vid,
+            body.model_dump(mode="json"),
+        )
+        await db.commit()
+        return result
+    except HTTPException as exc:
+        await db.rollback()
+        exc.headers = {**vehicle_change.PRIVATE, **(exc.headers or {})}
+        raise
+    except BaseException:
+        await db.rollback()
+        raise
+
+
+@router.get("/changes/{request_key}", response_model=VehicleChangeReceipt)
+async def get_vehicle_change_receipt(
+    request_key: str,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+):
+    """Read only this actor's immutable original; never read or alter current inventory."""
+    response.headers.update(vehicle_change.PRIVATE)
+    try:
+        key = parse_vehicle_creation_key(request_key)
+        result = await vehicle_change.read(
+            db, current_user.id, current_user.token_version, key
+        )
+        await db.commit()
+        return result
+    except HTTPException as exc:
+        await db.rollback()
+        exc.headers = {**vehicle_change.PRIVATE, **(exc.headers or {})}
+        raise
+    except BaseException:
+        await db.rollback()
+        raise
 
 
 @router.patch("/{vehicle_id}", response_model=VehicleResponse)
