@@ -14,7 +14,9 @@ def route(vehicle):
 
 
 def click(page, name):
-    page.get_by_role("button", name=name, exact=True).click()
+    target = page.get_by_role("button", name=name, exact=True)
+    target.evaluate("e=>e.scrollIntoView({block:'center'})")
+    target.click()
 
 
 def bounded(page):
