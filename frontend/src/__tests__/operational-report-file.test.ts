@@ -1,0 +1,13 @@
+import { readOperationalReport, parseOperationalJson } from '@/lib/operational-report-file';
+import { dashboardReport } from '@/lib/dashboard-report';
+import { dashboardSnapshot } from '../../test-utils/operational-dashboard';
+import { TextEncoder } from 'util';
+Object.assign(globalThis,{TextEncoder});
+const report=()=>dashboardReport(dashboardSnapshot());
+test('round-trips the actual existing report without sharing references',()=>{const source=report();const result=readOperationalReport(JSON.stringify(source));expect(result).toEqual(source);result.daily_activity[0].orders_created++;expect(result).not.toEqual(source);});
+test.each(['{"x":1,"x":2}','{"x":1,"\\u0078":2}','{"x":NaN}','{"x":1e999}','[1,]','{"x":-01}','{"x":1} trailing'])('rejects ambiguous/nonfinite JSON %s',raw=>expect(()=>parseOperationalJson(raw)).toThrow());
+test('accepts finite decimal metrics',()=>{const d=dashboardSnapshot();d.summary.avg_delivery_minutes=12.75;d.summary.valid_duration_count=2;expect(readOperationalReport(JSON.stringify(dashboardReport(d))).period_cohorts.avg_delivery_minutes).toBe(12.75);});
+test.each(['root','period','cohort','state','day'])('rejects unknown %s fields',scope=>{const r=report();const object=scope==='root'?r:scope==='period'?r.period:scope==='cohort'?r.period_cohorts:scope==='state'?r.current_state:r.daily_activity[0];Object.assign(object,{private_token:'never accept'});expect(()=>readOperationalReport(JSON.stringify(r))).toThrow();});
+test('rejects calendars with a missing day even with matching totals',()=>{const r=report();r.daily_activity.shift();r.period_cohorts.orders_created=r.daily_activity.reduce((s,p)=>s+p.orders_created,0);r.period_cohorts.completed_deliveries=r.daily_activity.reduce((s,p)=>s+p.completed_deliveries,0);r.period_cohorts.sla_unknown_count=r.period_cohorts.completed_deliveries;expect(()=>readOperationalReport(JSON.stringify(r))).toThrow();});
+test('rejects forged approval, negative counts and reversed chronology',()=>{for(const change of [(r:ReturnType<typeof report>)=>{r.acceptance_verified=true;},(r:ReturnType<typeof report>)=>{r.current_state.pending_orders=-1;},(r:ReturnType<typeof report>)=>{r.period.generated_at='2000-01-01T00:00:00Z';}]){const r=report();change(r);expect(()=>readOperationalReport(JSON.stringify(r))).toThrow();}});
+test('bounded size and depth',()=>{expect(()=>parseOperationalJson(' '.repeat(65537))).toThrow();expect(()=>parseOperationalJson('['.repeat(12)+'0'+']'.repeat(12))).toThrow();});
