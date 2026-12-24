@@ -182,6 +182,7 @@ export default function VehiclesPage() {
         description="Gestiona el inventario, seguros y asignaciones de vehículos."
         actions={
           <>
+            <Link href="/manager/fleet/vehicles/inventory" className={operationStyles.button}>Inventario completo y totales</Link>
             <Button
               variant="outline"
               className={operationStyles.button}
