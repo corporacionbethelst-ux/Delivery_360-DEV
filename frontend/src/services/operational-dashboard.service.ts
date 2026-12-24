@@ -72,10 +72,10 @@ const bool = (value: unknown): boolean =>
   typeof value === "boolean" ? value : invalid();
 const timestamp = (value: unknown): string => {
   const result = text(value);
-  return /^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:\d{2})$/.test(result) &&
-    Number.isFinite(Date.parse(result))
-    ? result
-    : invalid();
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.exec(result);
+  if (!match || +match[2] > 23 || +match[3] > 59 || +match[4] > 59) return invalid();
+  day(match[1]);
+  return Number.isFinite(Date.parse(result)) ? result : invalid();
 };
 const day = (value: unknown): string => {
   const result = text(value);
@@ -152,7 +152,20 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     const part = (kind: string) => parts.find(item => item.type === kind)!.value;
     return `${part("year")}-${part("month")}-${part("day")}`;
   };
-  if (series.some(point => point.date < localDay(start) || point.date > localDay(end))) return invalid();
+  const firstDay = localDay(start);
+  // The end is exclusive. At local midnight its calendar day is not covered,
+  // except for the valid empty current-day window where start equals end.
+  const lastDay = localDay(Date.parse(end) > Date.parse(start)
+    ? new Date(Date.parse(end) - 1).toISOString() : end);
+  const expected: string[] = [];
+  const cursor = new Date(`${firstDay}T00:00:00Z`);
+  while (cursor.toISOString().slice(0, 10) <= lastDay && expected.length <= 31) {
+    expected.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  if (expected.length !== series.length || series.some((point, index) => point.date !== expected[index])) return invalid();
+  const generated = timestamp(row.generated_at);
+  if (Date.parse(generated) < Date.parse(end)) return invalid();
   const sum = (field: "orders_created" | "completed_deliveries") => {
     const value = series.reduce((total, point) => total + point[field], 0);
     return Number.isSafeInteger(value) ? value : invalid();
@@ -192,7 +205,7 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     timezone,
     period_start: start,
     period_end: end,
-    generated_at: timestamp(row.generated_at),
+    generated_at: generated,
     pending_orders: pending,
     riders_online: riders,
     queue_truncated: bool(row.queue_truncated),
