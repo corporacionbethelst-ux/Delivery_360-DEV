@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useRouter, useParams } from "next/navigation";
 import {
   Card,
@@ -456,6 +457,7 @@ function VehicleEditor() {
         </Alert>
       )}
 
+      <Link href={`/manager/fleet/vehicles/${encodeURIComponent(vehicleId)}/administrative`} className={operationStyles.link}>Editar datos administrativos con comprobante recuperable</Link>
       {success && (
         <Alert className="bg-green-50 border-green-200 text-green-800 animate-in fade-in slide-in-from-top-2">
           <CheckCircle className="h-4 w-4 text-green-600" />
