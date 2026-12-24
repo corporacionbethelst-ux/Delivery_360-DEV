@@ -43,6 +43,7 @@ SCENARIOS = (
     ('local_acceptance', 'Declaraciones de aceptación local'),
     ('acceptance_resume', 'Continuidad y matriz de aceptación local'),
     ('dashboard_export', 'CSV diarios del panel operativo'),
+    ('dashboard_report', 'Resumen agregado del panel operativo'),
     ('benchmark', 'Lecturas acotadas'),
     ('recovery', 'Restauración aislada'),
 )

@@ -72,11 +72,15 @@ const bool = (value: unknown): boolean =>
   typeof value === "boolean" ? value : invalid();
 const timestamp = (value: unknown): string => {
   const result = text(value);
-  return /^\d{4}-\d{2}-\d{2}T.+(?:Z|[+-]\d{2}:\d{2})$/.test(result) &&
-    Number.isFinite(Date.parse(result))
-    ? result
-    : invalid();
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.exec(result);
+  if (!match || +match[2] > 23 || +match[3] > 59 || +match[4] > 59) return invalid();
+  day(match[1]);
+  return Number.isFinite(Date.parse(result)) ? result : invalid();
 };
+const fractionalNanos = (stamp: string): number =>
+  Number((/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/.exec(stamp)?.[1] ?? "").slice(3).padEnd(6, "0"));
+const compareStamps = (a: string, b: string): number =>
+  Date.parse(a) - Date.parse(b) || fractionalNanos(a) - fractionalNanos(b);
 const day = (value: unknown): string => {
   const result = text(value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(result)) return invalid();
@@ -128,7 +132,7 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
   const start = timestamp(row.period_start),
     end = timestamp(row.period_end);
   if (
-    Date.parse(end) < Date.parse(start) ||
+    compareStamps(end, start) < 0 ||
     row.source !== "database_snapshot" ||
     row.financials_available !== false
   )
@@ -152,7 +156,29 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     const part = (kind: string) => parts.find(item => item.type === kind)!.value;
     return `${part("year")}-${part("month")}-${part("day")}`;
   };
-  if (series.some(point => point.date < localDay(start) || point.date > localDay(end))) return invalid();
+  const firstDay = localDay(start);
+  // The end is exclusive. At local midnight its calendar day is not covered,
+  // except for the valid empty current-day window where start equals end.
+  // Preserve the day for sub-millisecond timestamps immediately after midnight.
+  const previousInstant = Date.parse(end) - (fractionalNanos(end) > 0 ? 0 : 1);
+  const lastDay = localDay(compareStamps(end, start) > 0
+    ? new Date(previousInstant).toISOString() : end);
+  const expected: string[] = [];
+  const cursor = new Date(`${firstDay}T00:00:00Z`);
+  while (cursor.toISOString().slice(0, 10) <= lastDay && expected.length <= 31) {
+    expected.push(cursor.toISOString().slice(0, 10));
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  // calendar_window includes the empty current-day bucket at exact midnight.
+  // An explicit half-open window may omit it; neither may contain activity there.
+  const endDay = localDay(end), trailing = series[series.length - 1];
+  if (compareStamps(end, start) > 0 && expected[expected.length - 1] !== endDay
+      && series.length === expected.length + 1 && trailing.date === endDay
+      && trailing.orders_created === 0 && trailing.completed_deliveries === 0) expected.push(endDay);
+  if (expected.length !== series.length || series.some((point, index) => point.date !== expected[index])) return invalid();
+  const generated = timestamp(row.generated_at);
+  if (compareStamps(generated, end) < 0) return invalid();
+  if (compareStamps(end, start) === 0 && (summary.orders_created !== 0 || summary.completed_deliveries !== 0)) return invalid();
   const sum = (field: "orders_created" | "completed_deliveries") => {
     const value = series.reduce((total, point) => total + point[field], 0);
     return Number.isSafeInteger(value) ? value : invalid();
@@ -192,7 +218,7 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     timezone,
     period_start: start,
     period_end: end,
-    generated_at: timestamp(row.generated_at),
+    generated_at: generated,
     pending_orders: pending,
     riders_online: riders,
     queue_truncated: bool(row.queue_truncated),

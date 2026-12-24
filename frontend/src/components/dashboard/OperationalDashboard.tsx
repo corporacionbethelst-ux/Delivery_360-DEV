@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { operationStyles } from "@/components/operations/OperationsUI";
+import { downloadDashboardReport } from "@/lib/dashboard-report";
 import { dashboardActivityCSV } from "@/lib/dashboard-export";
 import { downloadCSV } from "@/lib/csv-export";
 import { useOperationalDashboard } from "@/hooks/useOperationalDashboard";
@@ -51,6 +52,13 @@ export default function OperationalDashboard({
       downloadCSV(rows, `actividad_${mode}`);
       setDownloadError(null);
     } catch { setDownloadError("No se pudo preparar el CSV. Actualiza el panel y vuelve a intentarlo."); }
+  };
+  const exportReport = () => {
+    try {
+      const snapshot = currentSnapshot();
+      downloadDashboardReport(snapshot, mode, () => currentSnapshot() === snapshot);
+      setDownloadError(null);
+    } catch { setDownloadError("No se pudo preparar el resumen. Actualiza el panel y vuelve a intentarlo."); }
   };
   if (!allowed)
     return (
@@ -158,6 +166,9 @@ export default function OperationalDashboard({
           <Button className="bg-white text-blue-900 hover:bg-blue-50" onClick={exportActivity} disabled={!data || loading || !!error}>
             <Download aria-hidden="true" className="mr-2 h-4 w-4" />Descargar actividad CSV
           </Button>
+          <Button className="bg-blue-100 text-blue-950 hover:bg-blue-50" onClick={exportReport} disabled={!data || loading || !!error}>
+            <Download aria-hidden="true" className="mr-2 h-4 w-4" />Descargar resumen JSON
+          </Button>
         </div>
       </header>
       {loading && (
@@ -183,6 +194,7 @@ export default function OperationalDashboard({
             · Calendario: {data.timezone}
           </p>
           <p className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-950">El CSV incluye la actividad diaria del período consultado. Pedidos y entregas son cohortes distintas; no incluye importes, destinos ni ubicaciones.</p>
+          <p className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-indigo-950">El resumen JSON separa la actividad del período y el estado actual. Incluye solo agregados: sin identidades, destinos, ubicaciones ni importes. Puedes adjuntarlo a una revisión; no acredita aceptación.</p>
           <section
             aria-label="Indicadores operativos"
             className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"

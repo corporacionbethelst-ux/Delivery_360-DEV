@@ -7,8 +7,10 @@ from pathlib import Path
 import re
 if __package__:
     from . import local_rider_mixed as mixed
+    from .report_io import read_report, write_report, duplicate_pairs
 else:
     import local_rider_mixed as mixed
+    from report_io import read_report, write_report, duplicate_pairs
 
 
 def require(condition):
@@ -37,9 +39,17 @@ def review(data, expected_image, minimum_duration, maximum_p95):
     require(type(data['uploads']['before']) is dict and data['uploads']['before'].get('documents',{}).get('kind')=='directory')
     require(data['uploads']['before']==data['uploads']['after'])
     require(data['document_eligibility']==dict(approved_documents=200,physical_files=200,eligible_riders=50))
+    for key in ['approved_documents','physical_files','eligible_riders']:
+        integer(data['document_eligibility'][key],1,100000)
+    for key in ['completed_rounds','expected_rounds']:
+        integer(data[key],1,10000)
+    foreign=data['foreign_order_checks'];integer(foreign['requests'],1,100000)
+    require(type(foreign['statuses']) is list and all(type(status) is int for status in foreign['statuses']))
     workload=data['workload'];duration=integer(workload['duration_seconds'],30,300);interval=integer(workload['interval_seconds'],15,30)
     require(duration % interval==0 and type(workload['riders']) is int and workload['riders']==50)
     require(workload['endpoints']==list(mixed.ENDPOINTS) and workload['gps_writes'] is True and workload['representative_production_data'] is False)
+    for key in ['expected_rounds','expected_requests']:
+        integer(workload[key],1,1000000)
     expected=duration//interval+1;rounds=data['rounds']
     require(type(rounds) is list and len(rounds)==expected and data['completed_rounds']==data['expected_rounds']==expected)
     require(workload['expected_requests']==150*expected and workload['expected_rounds']==expected)
@@ -75,21 +85,15 @@ def review(data, expected_image, minimum_duration, maximum_p95):
 
 
 def pairs(items):
-    result={}
-    for key,value in items:
-        require(key not in result);result[key]=value
-    return result
-
+    return duplicate_pairs(items)
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('report',type=Path);p.add_argument('--expected-image',required=True);p.add_argument('--minimum-duration-seconds',type=int,required=True);p.add_argument('--maximum-p95-ms',type=int,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('report',type=Path);p.add_argument('--expected-image',required=True);p.add_argument('--minimum-duration-seconds',type=int,required=True);p.add_argument('--maximum-p95-ms',type=int,required=True);p.add_argument('--output',type=Path,required=True);p.add_argument('--expected-report-sha256');a=p.parse_args()
     try:
-        with a.report.open('rb') as stream:raw=stream.read(2*1024*1024+1)
-        require(len(raw)<=2*1024*1024)
-        data=json.loads(raw.decode('utf-8'),object_pairs_hook=pairs)
+        data,digest=read_report(a.report,expected_digest=a.expected_report_sha256)
         result=review(data,a.expected_image,a.minimum_duration_seconds,a.maximum_p95_ms)
-        descriptor=os.open(a.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
-        with os.fdopen(descriptor,'w') as stream:json.dump(result,stream,indent=2);stream.write('\n')
+        if a.expected_report_sha256 is not None:result['input_sha256']=digest
+        write_report(a.output,result)
     except (OSError,ValueError,KeyError,TypeError,OverflowError,RecursionError):
         raise SystemExit('Capacity review rejected; private payload omitted. Use the original complete lab report and a new output file.') from None
     if not result['local_objectives_met']:raise SystemExit('Local objectives not met; review preserved. Production remains unverified.')

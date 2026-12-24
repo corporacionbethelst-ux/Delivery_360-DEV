@@ -35,8 +35,10 @@ export function useOperationalDashboard(mode: DashboardMode, days: number) {
     (user.role === "SUPERADMIN" ||
       user.role === "GERENTE" ||
       (mode === "operator" && user.role === "OPERADOR"));
-  const key = `${isAuthenticated}:${user?.id}:${user?.role}:${sessionRevision}:${generation}:${mode}:${days}`;
+  const identityKey = `${isAuthenticated}:${user?.id}:${user?.role}:${sessionRevision}:${generation}:${mode}:${days}`;
   const [reload, setReload] = useState(0);
+  const requestedReload = useRef(0);
+  const key = `${identityKey}:${reload}`;
   const [state, setState] = useState<State>({
     key: "",
     data: null,
@@ -46,7 +48,10 @@ export function useOperationalDashboard(mode: DashboardMode, days: number) {
   const alive = useRef(false);
   const liveView = useRef(key); liveView.current = key;
   const visibleState = useRef(state); visibleState.current = state;
-  const refresh = useCallback(() => setReload((value) => value + 1), []);
+  const refresh = useCallback(() => {
+    requestedReload.current += 1;
+    setReload(requestedReload.current);
+  }, []);
 
   useEffect(() => {
     alive.current = true;
@@ -92,8 +97,8 @@ export function useOperationalDashboard(mode: DashboardMode, days: number) {
 
   const currentSnapshot = (): DashboardSnapshot => {
     const live = useAuthStore.getState();
-    const liveKey = `${live.isAuthenticated}:${live.user?.id}:${live.user?.role}:${live.sessionRevision}:${getCredentialGeneration()}:${mode}:${days}`;
-    if (!alive.current || liveView.current !== key || visibleState.current !== state || !allowed || key !== liveKey || state.key !== key || state.loading || state.error || !state.data)
+    const liveKey = `${live.isAuthenticated}:${live.user?.id}:${live.user?.role}:${live.sessionRevision}:${getCredentialGeneration()}:${mode}:${days}:${reload}`;
+    if (reload !== requestedReload.current || !alive.current || liveView.current !== key || visibleState.current !== state || !allowed || key !== liveKey || state.key !== key || state.loading || state.error || !state.data)
       throw Error("La consulta operativa ya no está disponible para esta sesión.");
     return state.data;
   };

@@ -1,3 +1,11 @@
+## Entregas 222 a 230: evidencia local, recuperación y panel
+
+Lectura segura de evidencias, revisión y comparación de capacidad/restauraciones,
+calendarios completos, invalidación inmediata y resumen JSON sin identidades.
+Pruebas nuevas sin retirar las anteriores; 38 escenarios reales previstos.
+Ver ENTREGA_222.md a ENTREGA_230.md y AVANCE_230.md. Preparación productiva 22/35
+(63%): se conservan los 13 criterios externos, sin certificación automática.
+
 ## Entrega 221: coherencia del panel durante cambios concurrentes
 
 Una sola sentencia PostgreSQL reúne totales, series y vistas previas canónicas.
