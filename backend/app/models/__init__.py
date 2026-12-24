@@ -1,3 +1,4 @@
+from app.models.vehicle_change import VehicleChange
 from app.models.vehicle_creation import VehicleCreation
 
 # backend/app/models/__init__.py
