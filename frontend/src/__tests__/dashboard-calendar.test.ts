@@ -36,3 +36,13 @@ it('bounds a malicious multi-year period without traversing its days',()=>{
 it('preserves the current day immediately after midnight at microsecond precision',()=>{
  const d=empty('2026-10-29T00:00:00Z','2026-10-30T00:00:00.000001Z','UTC',['2026-10-29','2026-10-30']);expect(parseDashboardSnapshot(d)).toEqual(d);
 });
+
+it('rejects a reversed interval within the same millisecond',()=>{
+ const d=empty('2026-10-30T00:00:00.000002Z','2026-10-30T00:00:00.000001Z','UTC',['2026-10-30']);expect(()=>parseDashboardSnapshot(d)).toThrow();
+});
+it('rejects generation before the end within the same millisecond',()=>{
+ const d=empty('2026-10-29T00:00:00Z','2026-10-30T00:00:00.000002Z','UTC',['2026-10-29','2026-10-30']);d.generated_at='2026-10-30T00:00:00.000001Z';expect(()=>parseDashboardSnapshot(d)).toThrow();
+});
+it('rejects nonzero cohorts in an empty half-open interval',()=>{
+ const d=empty('2026-10-30T00:00:00Z','2026-10-30T00:00:00Z','UTC',['2026-10-30']);d.summary.orders_created=d.series[0].orders_created=1;expect(()=>parseDashboardSnapshot(d)).toThrow();
+});

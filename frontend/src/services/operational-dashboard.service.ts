@@ -77,6 +77,10 @@ const timestamp = (value: unknown): string => {
   day(match[1]);
   return Number.isFinite(Date.parse(result)) ? result : invalid();
 };
+const fractionalNanos = (stamp: string): number =>
+  Number((/\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/.exec(stamp)?.[1] ?? "").slice(3).padEnd(6, "0"));
+const compareStamps = (a: string, b: string): number =>
+  Date.parse(a) - Date.parse(b) || fractionalNanos(a) - fractionalNanos(b);
 const day = (value: unknown): string => {
   const result = text(value);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(result)) return invalid();
@@ -128,7 +132,7 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
   const start = timestamp(row.period_start),
     end = timestamp(row.period_end);
   if (
-    Date.parse(end) < Date.parse(start) ||
+    compareStamps(end, start) < 0 ||
     row.source !== "database_snapshot" ||
     row.financials_available !== false
   )
@@ -156,9 +160,8 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
   // The end is exclusive. At local midnight its calendar day is not covered,
   // except for the valid empty current-day window where start equals end.
   // Preserve the day for sub-millisecond timestamps immediately after midnight.
-  const subMilliseconds = /\.(\d+)(?:Z|[+-]\d{2}:\d{2})$/.exec(end)?.[1].slice(3);
-  const previousInstant = Date.parse(end) - (subMilliseconds && /[1-9]/.test(subMilliseconds) ? 0 : 1);
-  const lastDay = localDay(Date.parse(end) > Date.parse(start)
+  const previousInstant = Date.parse(end) - (fractionalNanos(end) > 0 ? 0 : 1);
+  const lastDay = localDay(compareStamps(end, start) > 0
     ? new Date(previousInstant).toISOString() : end);
   const expected: string[] = [];
   const cursor = new Date(`${firstDay}T00:00:00Z`);
@@ -168,7 +171,8 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
   }
   if (expected.length !== series.length || series.some((point, index) => point.date !== expected[index])) return invalid();
   const generated = timestamp(row.generated_at);
-  if (Date.parse(generated) < Date.parse(end)) return invalid();
+  if (compareStamps(generated, end) < 0) return invalid();
+  if (compareStamps(end, start) === 0 && (summary.orders_created !== 0 || summary.completed_deliveries !== 0)) return invalid();
   const sum = (field: "orders_created" | "completed_deliveries") => {
     const value = series.reduce((total, point) => total + point[field], 0);
     return Number.isSafeInteger(value) ? value : invalid();
