@@ -10,7 +10,7 @@ export async function readLocalEvidence(file: File, guard: () => void): Promise<
       timer = setTimeout(() => reject(Error('Lectura local agotada.')), 5000);
     })]);
     guard();
-    if (!(bytes instanceof ArrayBuffer) || bytes.byteLength !== file.size) throw Error('Archivo local cambiado.');
+    if (Object.prototype.toString.call(bytes) !== '[object ArrayBuffer]' || bytes.byteLength !== file.size) throw Error('Archivo local cambiado.');
     const raw = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes);
     guard(); return raw;
   } finally { if (timer !== undefined) clearTimeout(timer); }

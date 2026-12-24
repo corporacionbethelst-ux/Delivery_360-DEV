@@ -40,7 +40,7 @@ describe('joint acceptance declarations', () => {
     const rows = Array.from({length:20}, (_,i) => {const r = report(); r.context.device = `Device ${i}`;return r;});
     expect(acceptanceMatrix(rows, sha).report_count).toBe(20);
   });
-  test.each([[], Array(21).fill(report()), [{...report(), acceptance_verified:true}], [{...report(), counts:{passed:15}}]])('rejects invalid batches', rows => expect(() => acceptanceMatrix(rows, sha)).toThrow());
+  test.each([[], Array(21).fill(report()), [{...report(), acceptance_verified:true}], [{...report(), counts:{passed:15}}]].map(rows => [rows]))('rejects invalid batches', rows => expect(() => acceptanceMatrix(rows, sha)).toThrow());
   test('rejects mixed revisions and altered declared counts', () => {
     expect(() => acceptanceMatrix([report()], 'b'.repeat(40))).toThrow();
     const r = report(); r.counts.passed = 15;expect(() => acceptanceMatrix([r], sha)).toThrow();
