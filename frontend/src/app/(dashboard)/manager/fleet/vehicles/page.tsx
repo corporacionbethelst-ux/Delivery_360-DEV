@@ -237,7 +237,8 @@ export default function VehiclesPage() {
           />
         </CardHeader>
         <CardContent className="p-4 flex flex-col md:flex-row gap-4 items-center">
-          <div className="relative w-full md:flex-1">
+          <Link href="/manager/fleet/vehicles/registration" className="mb-4 inline-flex rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 font-semibold text-indigo-900">Registrar con comprobante recuperable</Link>
+      <div className="relative w-full md:flex-1">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-slate-400 w-4 h-4" />
             <Input
               aria-label="Buscar vehículos por placa, modelo o repartidor"

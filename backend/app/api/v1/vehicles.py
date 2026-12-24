@@ -423,21 +423,38 @@ async def create_vehicle_receipted(
     async def insert():
         await claim_vehicle_plate(db, body.plate)
         vehicle = Vehicle(
-            id=uuid.uuid4(), plate=body.plate, type=body.type, model=body.model,
-            color=body.color, year=body.year, status=VehicleStatus.ACTIVO.value,
-            insurance_expiry=body.insurance_expiry, notes=body.notes,
+            id=uuid.uuid4(),
+            plate=body.plate,
+            type=body.type,
+            model=body.model,
+            color=body.color,
+            year=body.year,
+            status=VehicleStatus.ACTIVO.value,
+            insurance_expiry=body.insurance_expiry,
+            notes=body.notes,
             created_at=utc_now_naive(),
         )
         db.add(vehicle)
         await db.flush()
-        await record_inventory_change(db, current_user, vehicle_id=vehicle.id,
-            before=None, after=inventory_snapshot(vehicle))
+        await record_inventory_change(
+            db,
+            current_user,
+            vehicle_id=vehicle.id,
+            before=None,
+            after=inventory_snapshot(vehicle),
+        )
         return vehicle.id
 
     try:
         async with vehicle_plate_integrity(db):
-            result = await vehicle_creation.create(db, current_user.id,
-                current_user.token_version, key, body.model_dump(mode="json"), insert)
+            result = await vehicle_creation.create(
+                db,
+                current_user.id,
+                current_user.token_version,
+                key,
+                body.model_dump(mode="json"),
+                insert,
+            )
             await db.commit()
     except Exception:
         await db.rollback()
@@ -453,8 +470,12 @@ async def get_vehicle_creation_receipt(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
 ):
-    result = await vehicle_creation.read(db, current_user.id,
-        current_user.token_version, parse_vehicle_creation_key(request_key))
+    result = await vehicle_creation.read(
+        db,
+        current_user.id,
+        current_user.token_version,
+        parse_vehicle_creation_key(request_key),
+    )
     response.headers.update(vehicle_creation.PRIVATE)
     return result
 

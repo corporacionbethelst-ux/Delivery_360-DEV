@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -220,7 +221,8 @@ function VehicleCreator() {
   if (success) {
     return (
       <div className="p-6 max-w-2xl mx-auto flex items-center justify-center min-h-[60vh]">
-        <Card className="bg-green-50 border-green-200 shadow-lg w-full">
+        <Link href="/manager/fleet/vehicles/registration" className={operationStyles.link}>Usar registro con comprobante recuperable</Link>
+      <Card className="bg-green-50 border-green-200 shadow-lg w-full">
           <CardContent className="py-12 flex flex-col items-center text-center">
             <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mb-4">
               <CheckCircle className="w-10 h-10 text-green-600" />
