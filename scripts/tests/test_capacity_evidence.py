@@ -1,12 +1,12 @@
 import copy
 import unittest
 from scripts.capacity_review import review
-from scripts.tests.test_capacity_review import CapacityReviewTests
+from scripts.tests import test_capacity_review as fixture
 
 class CapacityEvidenceTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        CapacityReviewTests.setUpClass();cls.report=CapacityReviewTests.report
+        fixture.CapacityReviewTests.setUpClass();cls.report=fixture.CapacityReviewTests.report
     def test_ambiguous_round_counts_are_rejected(self):
         for key in ['completed_rounds','expected_rounds']:
             data=copy.deepcopy(self.report);data[key]=float(data[key])
