@@ -9,3 +9,6 @@ venv/
 # Private local acceptance evidence
 delivery360-aceptacion-*.json
 .delivery360-acceptance/
+
+# Private browser profiles used only by local regression tests
+/.local-test/

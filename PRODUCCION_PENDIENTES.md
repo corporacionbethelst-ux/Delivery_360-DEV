@@ -1,3 +1,12 @@
+## Entregas251 a260: copias de claves de vehículo entre sesiones
+
+Copia manual mínima por cuenta en IndexedDB, transacciones sin sobrescritura,
+reinicio real de navegador, lectura/aplicación/consulta separadas y retirada
+solo con el comprobante original completo. Revisión offline privada sin certificar
+autenticidad ni estado. API/dependencias/migraciones y recorridos anteriores
+conservados. Ver COPIAS_VEHICULOS_260.md y AVANCE_260.md. Preparación22/35(63%):
+continúan13criterios externos. No es respaldo automático ni coordinación de negocio.
+
 ## Entregas 241 a 250: registros verificables de vehículos
 
 Protocolo optativo con creación/auditoría/comprobante atómicos por actor y clave,

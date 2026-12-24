@@ -435,17 +435,57 @@ export function VehicleRegistration() {
         current={() => active.current}
         apply={applyKey}
       />
-      {user && !blocked && <section className={`${styles.panel} space-y-4 border-violet-200 p-5`} aria-label="Continuidad local del registro de vehículos">
-        <SectionHeading icon={ShieldCheck} title="Clave entre sesiones del navegador" description="Copia opcional para esta cuenta. Guarda también su archivo privado: el navegador puede borrar sus datos." />
-        <p className="rounded-xl bg-violet-50 p-3 text-sm text-violet-950">La copia local solo guarda cuenta y clave. Leerla y aplicarla son acciones separadas; después debes consultar el comprobante. No se copian borradores ni se envía otro registro.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {pending && <VehicleCreationLocalCopy owner={user.id} mode="save" requestKey={pending.request_key} disabled={busy || blocked} scope={pending.request_key} />}
-          <VehicleCreationLocalCopy owner={user.id} mode="load" disabled={busy || blocked || !!receipt} scope={`${pending?.request_key ?? "none"}:${receipt?.request_key ?? "none"}`} onKey={key => {
-            try { applyKey(makeVehicleCreationKey(user.id,key)); return true; } catch { return false; }
-          }} />
-          {receipt && <VehicleCreationLocalCopy owner={user.id} mode="remove" receipt={receipt} disabled={busy || blocked} scope={receipt.request_key} />}
-        </div>
-      </section>}
+      {user && !blocked && (
+        <section
+          className={`${styles.panel} space-y-4 border-violet-200 p-5`}
+          aria-label="Continuidad local del registro de vehículos"
+        >
+          <SectionHeading
+            icon={ShieldCheck}
+            title="Clave entre sesiones del navegador"
+            description="Copia opcional para esta cuenta. Guarda también su archivo privado: el navegador puede borrar sus datos."
+          />
+          <p className="rounded-xl bg-violet-50 p-3 text-sm text-violet-950">
+            La copia local solo guarda cuenta y clave. Leerla y aplicarla son
+            acciones separadas; después debes consultar el comprobante. No se
+            copian borradores ni se envía otro registro.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {pending && (
+              <VehicleCreationLocalCopy
+                owner={user.id}
+                mode="save"
+                requestKey={pending.request_key}
+                disabled={busy || blocked}
+                scope={pending.request_key}
+              />
+            )}
+            <VehicleCreationLocalCopy
+              owner={user.id}
+              mode="load"
+              disabled={busy || blocked || !!receipt}
+              scope={`${pending?.request_key ?? "none"}:${receipt?.request_key ?? "none"}`}
+              onKey={(key) => {
+                try {
+                  applyKey(makeVehicleCreationKey(user.id, key));
+                  return true;
+                } catch {
+                  return false;
+                }
+              }}
+            />
+            {receipt && (
+              <VehicleCreationLocalCopy
+                owner={user.id}
+                mode="remove"
+                receipt={receipt}
+                disabled={busy || blocked}
+                scope={receipt.request_key}
+              />
+            )}
+          </div>
+        </section>
+      )}
 
       <Dialog
         open={!!review}
