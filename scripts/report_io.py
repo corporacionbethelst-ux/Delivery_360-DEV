@@ -29,18 +29,20 @@ def reject_constant(_):
     raise ValueError('Nonfinite evidence number')
 
 
-def read_report(path, *, expected_digest=None):
+def read_report(path, *, expected_digest=None, limit=LIMIT):
     """Hash the bytes actually parsed; do not follow links or block on a FIFO."""
+    if type(limit) is not int or not 1 <= limit <= LIMIT:
+        raise ValueError('Invalid evidence limit')
     if expected_digest is not None and not re.fullmatch(r'sha256:[a-f0-9]{64}', expected_digest):
         raise ValueError('Invalid independent evidence digest')
     descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         info = os.fstat(descriptor)
-        if not stat.S_ISREG(info.st_mode) or info.st_size > LIMIT:
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
             raise ValueError('Evidence must be a bounded regular file')
         with os.fdopen(descriptor, 'rb', closefd=False) as stream:
-            raw = stream.read(LIMIT + 1)
-        if len(raw) > LIMIT:
+            raw = stream.read(limit + 1)
+        if len(raw) > limit:
             raise ValueError('Evidence exceeds size limit')
     finally:
         os.close(descriptor)

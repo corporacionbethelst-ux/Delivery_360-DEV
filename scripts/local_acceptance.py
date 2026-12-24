@@ -3,8 +3,13 @@ import argparse
 from collections import Counter
 from datetime import datetime
 import json
+import os
 from pathlib import Path
 import re
+try:
+    from scripts.report_io import read_report
+except ModuleNotFoundError:
+    from report_io import read_report
 
 CATALOG = Path(__file__).resolve().parents[1] / 'frontend/src/data/production-acceptance.json'
 STATUSES = ('not_run', 'passed', 'failed', 'blocked')
@@ -22,11 +27,10 @@ def pairs(items):
     return result
 
 def read_json(path):
-    require(not path.is_symlink() and path.is_file())
-    with path.open('rb') as source:
-        raw = source.read(MAX_BYTES + 1)
-    require(len(raw) <= MAX_BYTES)
-    return json.loads(raw, object_pairs_hook=pairs, parse_constant=lambda _: require(False))
+    try:
+        return read_report(path, limit=MAX_BYTES)[0]
+    except OSError as exc:
+        raise ValueError('Invalid acceptance file; private payload omitted') from exc
 
 def catalog():
     data = read_json(CATALOG)
@@ -87,10 +91,12 @@ def review(data, expected_revision):
     }
 
 def write_new(path, text):
-    # Exclusive creation: symlinks and existing files are never followed or replaced.
-    with path.open('x', encoding='utf-8') as target:
-        path.chmod(0o600)
-        target.write(text)
+    raw = text.encode('utf-8')
+    require(len(raw) <= 2 * 1024 * 1024)
+    # Private from the first byte, independent of the process umask.
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, 'wb') as target:
+        target.write(raw)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
