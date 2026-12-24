@@ -66,10 +66,10 @@ export function loadVehicleLookupCopy(owner: string, guard: Guard): Promise<stri
 }
 /** Retire only this key after validating the exact complete server receipt. */
 export function removeVerifiedVehicleLookupCopy(owner: string, requestKey: string, receipt: unknown, guard: Guard): Promise<boolean> {
-  readVehicleCreationReceipt(receipt, owner, requestKey);
+  const key = readVehicleCreationReceipt(receipt, owner, requestKey).request_key;
   return transact(owner, "readwrite", guard, (raw, store) => {
     if (raw === undefined) return false;
-    if (decode(raw, owner) !== requestKey) throw incompatible();
+    if (decode(raw, owner) !== key) throw incompatible();
     store.delete(account(owner)); return true;
   });
 }

@@ -6,7 +6,6 @@ import { getCredentialGeneration, onCredentialsChanged } from "@/lib/auth-sessio
 import { capturePrivateTask } from "@/lib/private-task";
 import { pendingVehicleCreation } from "@/lib/vehicle-creation-receipt";
 import { loadVehicleLookupCopy, saveVehicleLookupCopy, removeVerifiedVehicleLookupCopy } from "@/lib/vehicle-local-copy";
-import { downloadVehicleLookupFile } from "@/lib/vehicle-local-key";
 import type { VehicleCreationReceipt } from "@/lib/vehicle-creation-receipt";
 import { toast } from "@/lib/feedback";
 import { Button } from "@/components/ui/button";
@@ -19,7 +18,7 @@ type Props = { owner: string; disabled?: boolean; scope?: string; compact?: bool
 );
 /** Explicit local identity only; no API, replay or writes to creation reminders. */
 export function VehicleCreationLocalCopy(props: Props) {
-  const { user, isAuthenticated } = useAuthStore();
+  const user = useAuthStore(s => s.user), isAuthenticated = useAuthStore(s => s.isAuthenticated);
   const generation = useSyncExternalStore(onCredentialsChanged, getCredentialGeneration, () => 0);
   const mounted = useRef({ owner: props.owner, role: user?.role, generation });
   const identity = JSON.stringify([props.owner, user?.id, user?.role, isAuthenticated, generation,

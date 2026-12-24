@@ -1,3 +1,5 @@
+import { TextEncoder } from 'util';
+Object.assign(globalThis,{TextEncoder});
 import { saveVehicleLookupCopy as save, loadVehicleLookupCopy as load, removeVerifiedVehicleLookupCopy as remove } from "@/lib/vehicle-local-copy";
 const owner = "11111111-1111-4111-8111-111111111111", key = "abcdefab-cdef-4abc-8abc-abcdefabcdef", other = "22222222-2222-4222-8222-222222222222";
 const raw = JSON.stringify({ schema: "delivery360.vehicle-creation-key", version: 1, actor_id: owner, request_key: key });
@@ -75,3 +77,5 @@ it("aborts a timed out transaction", async () => {
   jest.useFakeTimers(); const result = expect(load(owner, guard)).rejects.toThrow("Copia de clave no disponible"); request.result = db; request.onsuccess(); jest.advanceTimersByTime(4000); await result; expect(tx.abort).toHaveBeenCalledTimes(1);
 });
 
+it('canonicalizes account identities for a single storage slot',async()=>{const result=save(owner.toUpperCase(),key,guard);opened();expect(store.add.mock.calls[0][1]).toBe(owner);tx.oncomplete();await result;});
+it('retires a matching canonical key even with uppercase input',async()=>{const result=remove(owner,key.toUpperCase(),receipt,guard);opened(raw);expect(store.delete).toHaveBeenCalledWith(owner);tx.oncomplete();await expect(result).resolves.toBe(true);});
