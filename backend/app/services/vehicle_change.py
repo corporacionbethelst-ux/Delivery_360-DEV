@@ -153,7 +153,15 @@ async def change(
         after=inventory_snapshot(vehicle),
     )
     if event_id is not None:
-        await db.execute(update(AuditLog).where(AuditLog.id == event_id).values(request_method="POST", request_path=f"/api/v1/vehicles/{vehicle_id}/changes", status_code=201))
+        await db.execute(
+            update(AuditLog)
+            .where(AuditLog.id == event_id)
+            .values(
+                request_method="POST",
+                request_path=f"/api/v1/vehicles/{vehicle_id}/changes",
+                status_code=201,
+            )
+        )
         await db.flush()
     # Final shared actor lock binds permissions to commit, after all waits.
     await authorize(db, actor, version)

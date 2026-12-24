@@ -13,6 +13,17 @@ from pydantic import (
 )
 
 
+def bounded_text(value, info):
+    # Match browser field limits, including supplementary Unicode characters.
+    if (
+        isinstance(value, str)
+        and len(value.encode("utf-16-le")) // 2
+        > {"model": 100, "color": 50, "notes": 5000}[info.field_name]
+    ):
+        raise ValueError("El texto excede el límite del formulario")
+    return value
+
+
 class VehicleAdministrativePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     model: str | None = Field(default=None, min_length=1, max_length=100)
@@ -39,6 +50,8 @@ class VehicleAdministrativePatch(BaseModel):
     def sparse(self):
         return {name: getattr(self, name) for name in self.model_fields_set}
 
+    _bounded_text = field_validator("model", "color", "notes")(bounded_text)
+
 
 class VehicleAdministrativeState(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -47,6 +60,8 @@ class VehicleAdministrativeState(BaseModel):
     year: int = Field(ge=1900, le=2100, strict=True)
     insurance_expiry: date | None
     notes: str | None = Field(max_length=5000)
+
+    _bounded_text = field_validator("model", "color", "notes")(bounded_text)
 
 
 class VehicleChangePayload(BaseModel):

@@ -38,6 +38,9 @@ def test_sparse_null_and_absent_are_distinct():
         dict(year=1800),
         dict(color="x" * 51),
         dict(notes="x" * 5001),
+        dict(notes="😀" * 2501),
+        dict(model="😀" * 51),
+        dict(color="😀" * 26),
         dict(insurance_expiry="2026-02-30"),
     ],
 )
