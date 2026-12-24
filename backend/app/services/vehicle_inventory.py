@@ -104,17 +104,17 @@ def statement(filters: dict, limit: int, cursor=None):
     if filters["available_only"]:
         candidates = candidates.where(available_vehicle_condition())
     c = candidates.cte("matching_inventory")
-    page = select(c)
+    page_query = select(c)
     if cursor:
         created, vehicle = cursor
-        page = page.where(
+        page_query = page_query.where(
             or_(
                 c.c.created_at < created,
                 and_(c.c.created_at == created, c.c.id > vehicle),
             )
         )
     page = (
-        page.order_by(c.c.created_at.desc(), c.c.id)
+        page_query.order_by(c.c.created_at.desc(), c.c.id)
         .limit(limit + 1)
         .cte("inventory_page")
     )
@@ -191,12 +191,14 @@ async def inventory(
         )
     for r in rows:
         r.pop("created_at")
-    return VehicleInventoryPage(
-        generated_at=generated.astimezone(timezone.utc),
-        filters={k: v for k, v in filters.items() if k != "search"}
-        | {"search_applied": bool(filters["search"])},
-        counts=data,
-        limit=limit,
-        items=rows,
-        next_cursor=next_cursor,
+    return VehicleInventoryPage.model_validate(
+        dict(
+            generated_at=generated.astimezone(timezone.utc),
+            filters={k: v for k, v in filters.items() if k != "search"}
+            | {"search_applied": bool(filters["search"])},
+            counts=data,
+            limit=limit,
+            items=rows,
+            next_cursor=next_cursor,
+        )
     )
