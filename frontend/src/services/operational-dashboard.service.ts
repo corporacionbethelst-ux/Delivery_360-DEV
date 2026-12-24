@@ -169,6 +169,12 @@ export function parseDashboardSnapshot(value: unknown): DashboardSnapshot {
     expected.push(cursor.toISOString().slice(0, 10));
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
+  // calendar_window includes the empty current-day bucket at exact midnight.
+  // An explicit half-open window may omit it; neither may contain activity there.
+  const endDay = localDay(end), trailing = series[series.length - 1];
+  if (compareStamps(end, start) > 0 && expected[expected.length - 1] !== endDay
+      && series.length === expected.length + 1 && trailing.date === endDay
+      && trailing.orders_created === 0 && trailing.completed_deliveries === 0) expected.push(endDay);
   if (expected.length !== series.length || series.some((point, index) => point.date !== expected[index])) return invalid();
   const generated = timestamp(row.generated_at);
   if (compareStamps(generated, end) < 0) return invalid();

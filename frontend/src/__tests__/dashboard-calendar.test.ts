@@ -10,9 +10,10 @@ it.each(['first','last','middle'])('rejects an omitted %s day even when totals s
  const d=empty('2026-10-28T00:00:00Z','2026-10-30T12:00:00Z','UTC',['2026-10-28','2026-10-29','2026-10-30']);
  d.series.splice(kind==='first'?0:kind==='last'?2:1,1);expect(()=>parseDashboardSnapshot(d)).toThrow();
 });
-it('excludes an exclusive midnight end day',()=>{
+it('excludes midnight activity while retaining a canonical empty end bucket',()=>{
  const d=empty('2026-10-29T00:00:00Z','2026-10-30T00:00:00Z','UTC',['2026-10-29']);expect(parseDashboardSnapshot(d)).toEqual(d);
- d.series.push({date:'2026-10-30',orders_created:0,completed_deliveries:0});expect(()=>parseDashboardSnapshot(d)).toThrow();
+ d.series.push({date:'2026-10-30',orders_created:0,completed_deliveries:0});expect(parseDashboardSnapshot(d)).toEqual(d);
+ d.series[1].orders_created=d.summary.orders_created=1;expect(()=>parseDashboardSnapshot(d)).toThrow();
 });
 it('accepts an empty current-day window at midnight',()=>{
  const d=empty('2026-10-30T04:00:00Z','2026-10-30T04:00:00Z','America/Caracas',['2026-10-30']);expect(parseDashboardSnapshot(d)).toEqual(d);
@@ -45,4 +46,9 @@ it('rejects generation before the end within the same millisecond',()=>{
 });
 it('rejects nonzero cohorts in an empty half-open interval',()=>{
  const d=empty('2026-10-30T00:00:00Z','2026-10-30T00:00:00Z','UTC',['2026-10-30']);d.summary.orders_created=d.series[0].orders_created=1;expect(()=>parseDashboardSnapshot(d)).toThrow();
+});
+
+it.each([7,31])('preserves the server calendar_window %s-day zero bucket at midnight',days=>{
+ const dates=Array.from({length:days},(_,index)=>{const day=new Date('2026-10-30T00:00:00Z');day.setUTCDate(day.getUTCDate()-days+1+index);return day.toISOString().slice(0,10);});
+ const d=empty(dates[0]+'T00:00:00Z','2026-10-30T00:00:00Z','UTC',dates);expect(parseDashboardSnapshot(d)).toEqual(d);
 });
