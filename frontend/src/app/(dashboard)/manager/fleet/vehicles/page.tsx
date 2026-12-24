@@ -174,6 +174,7 @@ export default function VehiclesPage() {
 
   return (
     <div className={operationStyles.page}>
+      <p className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">Los indicadores de esta gestión corresponden a los vehículos cargados, hasta 500. Abre «Inventario completo y totales» para consultar toda la selección.</p>
       {/* Header */}
       <OperationsHeader
         icon={Truck}
@@ -182,6 +183,7 @@ export default function VehiclesPage() {
         description="Gestiona el inventario, seguros y asignaciones de vehículos."
         actions={
           <>
+            <Link href="/manager/fleet/vehicles/inventory" className={operationStyles.button}>Inventario completo y totales</Link>
             <Button
               variant="outline"
               className={operationStyles.button}

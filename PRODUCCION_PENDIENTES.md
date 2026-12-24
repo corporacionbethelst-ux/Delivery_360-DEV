@@ -1,3 +1,11 @@
+## Entregas 271 a 280: inventario completo y resúmenes privados
+
+Vista explícita de toda la selección con totales y filas coherentes por sentencia,
+cursor ligado a filtros y resúmenes JSON/CSV sin identidades. Conserva la gestión
+habitual y aclara su límite de500filas. Sin migraciones nuevas; pruebas de507vehículos,
+lectura única, disponibilidad y regresiones completas. Ver INVENTARIO_COMPLETO_280.md
+y AVANCE_280.md. Preparación22/35(63%),13criterios externos pendientes.
+
 ## Entregas251 a260: copias de claves de vehículo entre sesiones
 
 Copia manual mínima por cuenta en IndexedDB, transacciones sin sobrescritura,
