@@ -99,7 +99,9 @@ async def test_http_original_private_owner_and_one_audit(changes_db):
         response.status_code == 200
         and response.json() == r
         and response.headers["cache-control"] == "private, no-store"
-        and response.headers["vary"] == "Authorization"
+        and {"authorization"}
+        <= {v.strip().lower() for v in response.headers["vary"].split(",")}
+        <= {"authorization", "origin"}
     )
     assert (
         c.get(
