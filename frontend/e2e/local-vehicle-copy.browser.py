@@ -84,11 +84,19 @@ def main():
                             ]
                         )
                         c.add_init_script(
-                            "localStorage.setItem('app_version','1.2.1');localStorage.setItem('access_token',"
-                            + json.dumps(pair["access_token"])
-                            + ");localStorage.setItem('refresh_token',"
-                            + json.dumps(pair["refresh_token"])
-                            + ");"
+                            (
+                                "if(location.origin === "
+                                + json.dumps(base)
+                                + "){"
+                                + (
+                                    "localStorage.setItem('app_version','1.2.1');localStorage.setItem('access_token',"
+                                    + json.dumps(pair["access_token"])
+                                    + ");localStorage.setItem('refresh_token',"
+                                    + json.dumps(pair["refresh_token"])
+                                    + ");"
+                                )
+                                + "}"
+                            )
                         )
                         c.route_web_socket("**/*", lambda _: None)
                         c.on(

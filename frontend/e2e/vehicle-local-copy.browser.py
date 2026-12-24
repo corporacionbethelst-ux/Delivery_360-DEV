@@ -261,7 +261,15 @@ def main():
                         )
                         c.set_default_timeout(20000)
                         c.add_init_script(
-                            "localStorage.setItem('app_version','1.2.1');localStorage.setItem('access_token','synthetic260');localStorage.setItem('refresh_token','refresh260');"
+                            (
+                                "if(location.origin === "
+                                + json.dumps(base)
+                                + "){"
+                                + (
+                                    "localStorage.setItem('app_version','1.2.1');localStorage.setItem('access_token','synthetic260');localStorage.setItem('refresh_token','refresh260');"
+                                )
+                                + "}"
+                            )
                         )
                         c.route_web_socket("**/*", lambda _: None)
                         c.on(
