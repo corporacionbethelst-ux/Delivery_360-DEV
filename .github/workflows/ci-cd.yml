@@ -154,6 +154,27 @@ jobs:
           SECRET_KEY: ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
           ENVIRONMENT: testing
 
+      - name: Verify coherent dashboard snapshots on PostgreSQL
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' }}
+        run: |
+          cd backend
+          pytest tests/test_dashboard_statement_snapshot.py -q --junitxml=dashboard-statement-tests.xml
+        env:
+          DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql://test_user:test_password@localhost:5432/test_db
+          REDIS_URL: redis://localhost:6379/0
+          SECRET_KEY: ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+          ENVIRONMENT: testing
+
+      - name: Preserve coherent dashboard test evidence
+        if: ${{ !cancelled() && hashFiles('backend/dashboard-statement-tests.xml') != '' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: dashboard-statement-tests
+          path: backend/dashboard-statement-tests.xml
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Run tests
         if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' && steps.zone-metadata-preflight.outcome == 'success' }}
         run: |

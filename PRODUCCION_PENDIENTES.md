@@ -1,3 +1,11 @@
+## Entrega 221: coherencia del panel durante cambios concurrentes
+
+Una sola sentencia PostgreSQL reúne totales, series y vistas previas canónicas.
+Conserva permisos, cohortes, límites y transacciones del llamador. Incluye 14
+regresiones reales y evidencia JUnit; suites y escenarios anteriores conservados.
+Ver ENTREGA_221.md y AVANCE_221.md. Preparación productiva: 22/35 (63%);
+continúan los 13 criterios externos pendientes.
+
 ## Entregas215 a220: preparación, recuperación y panel operativo
 
 Instalación de navegador acotada; objetivos locales de capacidad sobre informes
