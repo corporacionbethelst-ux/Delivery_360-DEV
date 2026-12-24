@@ -1,0 +1,378 @@
+{
+  "paths": {
+    "/api/v1/vehicles/inventory": {
+      "get": {
+        "description": "Private complete selection counts and one keyset page, from one SQL snapshot.",
+        "operationId": "vehicle_inventory_snapshot_api_v1_vehicles_inventory_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2048,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/VehicleType"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/VehicleStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "available_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Available Only",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleInventoryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Vehicle Inventory Snapshot",
+        "tags": [
+          "Vehicles",
+          "Vehicles"
+        ]
+      }
+    }
+  },
+  "schemas": {
+    "InventoryCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "minimum": 0.0,
+          "title": "Active",
+          "type": "integer"
+        },
+        "available": {
+          "minimum": 0.0,
+          "title": "Available",
+          "type": "integer"
+        },
+        "inactive": {
+          "minimum": 0.0,
+          "title": "Inactive",
+          "type": "integer"
+        },
+        "insurance_expired": {
+          "minimum": 0.0,
+          "title": "Insurance Expired",
+          "type": "integer"
+        },
+        "insurance_missing": {
+          "minimum": 0.0,
+          "title": "Insurance Missing",
+          "type": "integer"
+        },
+        "maintenance": {
+          "minimum": 0.0,
+          "title": "Maintenance",
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "active",
+        "maintenance",
+        "inactive",
+        "available",
+        "insurance_expired",
+        "insurance_missing"
+      ],
+      "title": "InventoryCounts",
+      "type": "object"
+    },
+    "InventoryFilters": {
+      "additionalProperties": false,
+      "properties": {
+        "available_only": {
+          "title": "Available Only",
+          "type": "boolean"
+        },
+        "search_applied": {
+          "title": "Search Applied",
+          "type": "boolean"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/VehicleStatus"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/VehicleType"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "status",
+        "available_only",
+        "search_applied"
+      ],
+      "title": "InventoryFilters",
+      "type": "object"
+    },
+    "InventoryVehicle": {
+      "additionalProperties": false,
+      "properties": {
+        "available": {
+          "title": "Available",
+          "type": "boolean"
+        },
+        "color": {
+          "title": "Color",
+          "type": "string"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "insurance_expiry": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Insurance Expiry"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "plate": {
+          "title": "Plate",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/components/schemas/VehicleStatus"
+        },
+        "type": {
+          "$ref": "#/components/schemas/VehicleType"
+        },
+        "year": {
+          "title": "Year",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "plate",
+        "type",
+        "model",
+        "color",
+        "year",
+        "status",
+        "insurance_expiry",
+        "available"
+      ],
+      "title": "InventoryVehicle",
+      "type": "object"
+    },
+    "VehicleInventoryPage": {
+      "additionalProperties": false,
+      "properties": {
+        "counts": {
+          "$ref": "#/components/schemas/InventoryCounts"
+        },
+        "filters": {
+          "$ref": "#/components/schemas/InventoryFilters"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/InventoryVehicle"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "limit": {
+          "maximum": 100.0,
+          "minimum": 1.0,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Next Cursor"
+        },
+        "snapshot_scope": {
+          "const": "single_statement_per_page",
+          "default": "single_statement_per_page",
+          "enum": [
+            "single_statement_per_page"
+          ],
+          "title": "Snapshot Scope",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "enum": [
+            1
+          ],
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "generated_at",
+        "filters",
+        "counts",
+        "limit",
+        "items",
+        "next_cursor"
+      ],
+      "title": "VehicleInventoryPage",
+      "type": "object"
+    }
+  },
+  "routes": [
+    {
+      "dependency_contract": "02e051973fed5696c0c55a83a926ce939acd312a80f948973533f7937de49140",
+      "include_in_schema": true,
+      "methods": [
+        "GET"
+      ],
+      "name": "vehicle_inventory_snapshot",
+      "path": "/api/v1/vehicles/inventory",
+      "route_class": "APIRoute",
+      "status_code": null,
+      "tags": [
+        "Vehicles",
+        "Vehicles"
+      ]
+    }
+  ],
+  "dependencies": {
+    "02e051973fed5696c0c55a83a926ce939acd312a80f948973533f7937de49140": {
+      "call": "app.api.v1.vehicles.vehicle_inventory_snapshot",
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81"
+      ],
+      "name": null,
+      "security_scopes": [],
+      "use_cache": true
+    }
+  }
+}

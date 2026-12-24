@@ -84,6 +84,13 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    inventory_delta = json.loads(
+        (Path(__file__).parent / "fixtures/vehicle_inventory_delta.json").read_text()
+    )
+    for path, expected in inventory_delta["paths"].items():
+        assert schema["paths"].pop(path) == expected
+    for name, expected in inventory_delta["schemas"].items():
+        assert schema["components"]["schemas"].pop(name) == expected
     change_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/vehicle_change_receipts_delta.json"
@@ -367,6 +374,16 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    inventory_delta = json.loads(
+        (Path(__file__).parent / "fixtures/vehicle_inventory_delta.json").read_text()
+    )
+    added_inventory = [
+        r for r in current["routes"] if r["path"] in inventory_delta["paths"]
+    ]
+    assert added_inventory == inventory_delta["routes"]
+    for key, expected in inventory_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    current["routes"] = [r for r in current["routes"] if r not in added_inventory]
     change_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/vehicle_change_receipts_delta.json"
@@ -1176,3 +1193,17 @@ def test_vehicle_changes_only_add_owner_scoped_administrative_receipts():
         is False
     )
     assert surface_before_settings() == json.loads(EXPECTED.read_text())
+
+
+def test_inventory_is_an_exact_additive_management_read():
+    from app.main import app
+
+    schema = app.openapi()
+    delta = json.loads(
+        (Path(__file__).parent / "fixtures/vehicle_inventory_delta.json").read_text()
+    )
+    assert set(delta["paths"]) == {"/api/v1/vehicles/inventory"}
+    assert set(delta["paths"]["/api/v1/vehicles/inventory"]) == {"get"}
+    assert len(delta["schemas"]) == 4
+    assert before_currency_schema(app)
+    assert surface_before_currency(app)
