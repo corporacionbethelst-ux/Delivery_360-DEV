@@ -1,0 +1,10 @@
+import { compareOperationalReports } from '@/lib/operational-report-compare';
+import { dashboardReport } from '@/lib/dashboard-report';
+import { dashboardSnapshot } from '../../test-utils/operational-dashboard';
+const report=()=>dashboardReport(dashboardSnapshot());
+test('same interval preserves signed cohort changes separately from current state',()=>{const a=report(),b=report();b.period.generated_at='2026-12-30T17:00:00Z';b.current_state.pending_orders-=2;b.daily_activity[0].orders_created++;b.period_cohorts.orders_created++;const r=compareOperationalReports(a,b);expect(r.cohorts.find(x=>x.metric==='orders_created')?.difference).toBe(1);expect(r.current_state.find(x=>x.metric==='pending_orders')?.difference).toBe(-2);expect(r.daily_activity[0].orders_created_difference).toBe(1);});
+test('unknown measurements stay unknown',()=>{const r=compareOperationalReports(report(),report());expect(r.cohorts.find(x=>x.metric==='avg_delivery_minutes')?.difference).toBeNull();expect(r.cohorts.find(x=>x.metric==='sla_percent')).toMatchObject({difference:null,unit:'percentage_points'});});
+test.each(['start','end_exclusive','timezone'] as const)('rejects different %s context',key=>{const a=report(),b=report();b.period[key]=key==='timezone'?'UTC':key==='start'?'2026-12-29T04:00:00Z':'2026-12-30T15:00:00Z';expect(()=>compareOperationalReports(a,b)).toThrow();});
+test('preserves submillisecond order',()=>{const a=report(),b=report();a.period.generated_at='2026-12-30T16:00:00.000002Z';b.period.generated_at='2026-12-30T16:00:00.000001Z';expect(()=>compareOperationalReports(a,b)).toThrow();});
+test('equivalent timestamp offsets compare as the same interval',()=>{const a=report(),b=report();b.period.start=b.period.start.replace('04:00:00Z','00:00:00-04:00');expect(compareOperationalReports(a,b).daily_activity).toHaveLength(a.daily_activity.length);});
+test('does not mutate reports or certify authenticity/acceptance',()=>{const a=report(),original=JSON.stringify(a);const r=compareOperationalReports(a,report());expect(JSON.stringify(a)).toBe(original);expect(r.acceptance_verified||r.authenticity_verified||r.changes_readiness).toBe(false);});
