@@ -65,7 +65,7 @@ def cursor_decode(value: str | None, filters: dict):
         ):
             raise ValueError()
         return created, vehicle
-    except (ValueError, TypeError, KeyError, UnicodeError) as exc:
+    except (ValueError, TypeError, KeyError, UnicodeError, RecursionError) as exc:
         raise HTTPException(
             status_code=422,
             detail="Cursor de inventario inválido o de otros filtros",

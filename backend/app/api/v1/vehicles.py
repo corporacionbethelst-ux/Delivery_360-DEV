@@ -53,6 +53,11 @@ from app.core.vehicle_creation import parse_key as parse_vehicle_creation_key
 from app.services import vehicle_creation
 from app.schemas.vehicle_change import VehicleChangePayload, VehicleChangeReceipt
 from app.services import vehicle_change
+from app.services.vehicle_inventory import (
+    inventory as read_inventory,
+    PRIVATE as INVENTORY_PRIVATE,
+)
+from app.schemas.vehicle_inventory import VehicleInventoryPage
 
 logger = logging.getLogger(__name__)
 
@@ -379,6 +384,31 @@ async def fleet_reconciliation_report(
     response.headers["Cache-Control"] = "private, no-store"
     response.headers["Vary"] = "Authorization"
     return await reconcile_fleet(db, limit=limit, cursor=cursor, code=code)
+
+
+@router.get("/inventory", response_model=VehicleInventoryPage)
+async def vehicle_inventory_snapshot(
+    response: Response,
+    limit: int = Query(50, ge=1, le=100),
+    cursor: Optional[str] = Query(None, max_length=2048),
+    type: Optional[VehicleType] = Query(None),
+    status: Optional[VehicleStatus] = Query(None),
+    search: str = Query("", max_length=100),
+    available_only: bool = Query(False),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+):
+    """Private complete selection counts and one keyset page, from one SQL snapshot."""
+    response.headers.update(INVENTORY_PRIVATE)
+    return await read_inventory(
+        db,
+        limit=limit,
+        cursor=cursor,
+        type=type,
+        status=status,
+        search=search,
+        available_only=available_only,
+    )
 
 
 @router.get("/{vehicle_id}", response_model=VehicleResponse)
