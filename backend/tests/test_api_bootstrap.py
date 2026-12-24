@@ -84,6 +84,15 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    vehicle_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/vehicle_creation_receipts_delta.json"
+        ).read_text()
+    )
+    for path, expected in vehicle_delta["paths"].items():
+        assert schema["paths"].pop(path) == expected
+    for name, expected in vehicle_delta["schemas"].items():
+        assert schema["components"]["schemas"].pop(name) == expected
     receipt_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/zone_deletion_receipts_delta.json"
@@ -349,6 +358,18 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    vehicle_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/vehicle_creation_receipts_delta.json"
+        ).read_text()
+    )
+    added_vehicles = [
+        r for r in current["routes"] if r["path"] in vehicle_delta["paths"]
+    ]
+    assert added_vehicles == vehicle_delta["routes"]
+    for key, expected in vehicle_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    current["routes"] = [r for r in current["routes"] if r not in added_vehicles]
     receipt_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/zone_deletion_receipts_delta.json"
@@ -1062,4 +1083,40 @@ def test_deletion_receipts_only_add_the_explicit_owner_scoped_contract():
         "ZoneDeletionResult",
         "ZoneDeletionReceiptResponse",
     }
+    assert surface_before_settings() == json.loads(EXPECTED.read_text())
+
+
+def test_vehicle_creation_only_adds_two_management_routes_and_original_schemas():
+    delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/vehicle_creation_receipts_delta.json"
+        ).read_text()
+    )
+    assert set(delta["paths"]) == {
+        "/api/v1/vehicles/creation",
+        "/api/v1/vehicles/creation/{request_key}",
+    }
+    assert [r["methods"] for r in delta["routes"]] == [["POST"], ["GET"]]
+    definitions = api_surface(app)["dependencies"]
+    for row in delta["routes"]:
+        checker = definitions[row["dependency_contract"]]
+        assert [
+            definitions[k]["roles"]
+            for k in checker["dependencies"]
+            if "roles" in definitions[k]
+        ] == [["SUPERADMIN", "GERENTE"]]
+    assert set(delta["schemas"]) == {"VehicleCreationPayload", "VehicleCreationReceipt"}
+    assert delta["schemas"]["VehicleCreationPayload"]["additionalProperties"] is False
+    assert (
+        delta["schemas"]["VehicleCreationReceipt"]["properties"][
+            "current_state_verified"
+        ]["const"]
+        is False
+    )
+    headers = [
+        p
+        for p in delta["paths"]["/api/v1/vehicles/creation"]["post"]["parameters"]
+        if p["in"] == "header"
+    ]
+    assert headers[0]["name"] == "Idempotency-Key" and headers[0]["required"] is True
     assert surface_before_settings() == json.loads(EXPECTED.read_text())

@@ -793,6 +793,11 @@ class Recovery:
                     run_dir, web_image, guards, accounts, chromium, browser_artifacts
                 )
             after = self.restored_tables()
+            if __package__:
+                from .recovery_vehicle_receipts import verify_vehicle_receipts
+            else:
+                from recovery_vehicle_receipts import verify_vehicle_receipts
+            vehicle_receipts_preserved = verify_vehicle_receipts(m["tables"], after)
             if after.get("order_creation_receipts") != m["tables"].get(
                 "order_creation_receipts"
             ):
@@ -824,6 +829,7 @@ class Recovery:
                 ),
                 "checks": checks,
                 "errors": [],
+                "vehicle_creation_receipts_preserved": vehicle_receipts_preserved,
                 "tables": len(m["tables"]),
                 "rows": sum(t["rows"] for t in m["tables"].values()),
                 "documents": sum(t["kind"] == "file" for t in m["uploads"].values()),

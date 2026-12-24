@@ -1,0 +1,286 @@
+{
+  "paths": {
+    "/api/v1/vehicles/creation": {
+      "post": {
+        "operationId": "create_vehicle_receipted_api_v1_vehicles_creation_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VehicleCreationPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleCreationReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Vehicle Receipted",
+        "tags": [
+          "Vehicles",
+          "Vehicles"
+        ]
+      }
+    },
+    "/api/v1/vehicles/creation/{request_key}": {
+      "get": {
+        "operationId": "get_vehicle_creation_receipt_api_v1_vehicles_creation__request_key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_key",
+            "required": true,
+            "schema": {
+              "title": "Request Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleCreationReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Vehicle Creation Receipt",
+        "tags": [
+          "Vehicles",
+          "Vehicles"
+        ]
+      }
+    }
+  },
+  "schemas": {
+    "VehicleCreationPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "color": {
+          "maxLength": 50,
+          "minLength": 1,
+          "title": "Color",
+          "type": "string"
+        },
+        "insurance_expiry": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Insurance Expiry"
+        },
+        "model": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "maxLength": 5000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Notes"
+        },
+        "plate": {
+          "maxLength": 20,
+          "minLength": 1,
+          "title": "Plate",
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/components/schemas/VehicleType"
+        },
+        "year": {
+          "maximum": 2100.0,
+          "minimum": 1900.0,
+          "title": "Year",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "plate",
+        "type",
+        "model",
+        "color",
+        "year"
+      ],
+      "title": "VehicleCreationPayload",
+      "type": "object"
+    },
+    "VehicleCreationReceipt": {
+      "additionalProperties": false,
+      "properties": {
+        "actor_id": {
+          "format": "uuid",
+          "title": "Actor Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "current_state_verified": {
+          "const": false,
+          "enum": [
+            false
+          ],
+          "title": "Current State Verified",
+          "type": "boolean"
+        },
+        "original": {
+          "$ref": "#/components/schemas/VehicleCreationPayload"
+        },
+        "request_key": {
+          "format": "uuid",
+          "title": "Request Key",
+          "type": "string"
+        },
+        "vehicle_id": {
+          "format": "uuid",
+          "title": "Vehicle Id",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "enum": [
+            1
+          ],
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "version",
+        "actor_id",
+        "request_key",
+        "vehicle_id",
+        "created_at",
+        "original",
+        "current_state_verified"
+      ],
+      "title": "VehicleCreationReceipt",
+      "type": "object"
+    }
+  },
+  "routes": [
+    {
+      "dependency_contract": "509766f29a18960babd93af2c7ae1fc83f0621e02c96083f0077eaf0b81e8069",
+      "include_in_schema": true,
+      "methods": [
+        "POST"
+      ],
+      "name": "create_vehicle_receipted",
+      "path": "/api/v1/vehicles/creation",
+      "route_class": "APIRoute",
+      "status_code": 201,
+      "tags": [
+        "Vehicles",
+        "Vehicles"
+      ]
+    },
+    {
+      "dependency_contract": "af2b35a0d2fce087fcefda61f57558d1b78a971d1dbe307de63a9927756af4aa",
+      "include_in_schema": true,
+      "methods": [
+        "GET"
+      ],
+      "name": "get_vehicle_creation_receipt",
+      "path": "/api/v1/vehicles/creation/{request_key}",
+      "route_class": "APIRoute",
+      "status_code": null,
+      "tags": [
+        "Vehicles",
+        "Vehicles"
+      ]
+    }
+  ],
+  "dependencies": {
+    "509766f29a18960babd93af2c7ae1fc83f0621e02c96083f0077eaf0b81e8069": {
+      "call": "app.api.v1.vehicles.create_vehicle_receipted",
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81"
+      ],
+      "name": null,
+      "security_scopes": [],
+      "use_cache": true
+    },
+    "af2b35a0d2fce087fcefda61f57558d1b78a971d1dbe307de63a9927756af4aa": {
+      "call": "app.api.v1.vehicles.get_vehicle_creation_receipt",
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "f475f6eadc8223955f7c550039659843042639f0261a66e3553906fd503c2a81"
+      ],
+      "name": null,
+      "security_scopes": [],
+      "use_cache": true
+    }
+  }
+}

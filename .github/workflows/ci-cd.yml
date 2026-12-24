@@ -66,6 +66,21 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
       
+      - name: Verify vehicle creation receipts with real PostgreSQL before the full suite
+        env:
+          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
+          DEBUG: "true"
+        run: |
+          cd backend
+          pytest tests/test_vehicle_creation_contract.py tests/test_vehicle_creation_postgresql.py -q --junitxml=vehicle-creation-tests.xml
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && hashFiles('backend/vehicle-creation-tests.xml') != '' }}
+        with:
+          name: vehicle-creation-tests
+          path: backend/vehicle-creation-tests.xml
+          if-no-files-found: error
       - name: Run linting
         run: |
           cd backend
@@ -175,21 +190,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Verify vehicle creation receipts with real PostgreSQL before the full suite
-        env:
-          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
-          TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
-          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
-          DEBUG: "true"
-        run: |
-          cd backend
-          pytest tests/test_vehicle_creation_contract.py tests/test_vehicle_creation_postgresql.py -q --junitxml=vehicle-creation-tests.xml
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        if: ${{ !cancelled() && hashFiles('backend/vehicle-creation-tests.xml') != '' }}
-        with:
-          name: vehicle-creation-tests
-          path: backend/vehicle-creation-tests.xml
-          if-no-files-found: error
       - name: Run tests
         if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' && steps.zone-metadata-preflight.outcome == 'success' }}
         run: |
@@ -864,6 +864,7 @@ jobs:
           python frontend/e2e/vehicle-deactivation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-deactivation
           python frontend/e2e/vehicle-edit.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-edit
           python frontend/e2e/vehicle-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-create
+          python frontend/e2e/vehicle-registration.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-registration
           python frontend/e2e/zone-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-create
           python frontend/e2e/zone-mutation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-mutation
           python frontend/e2e/zone-deletion-receipts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-deletion-receipts
@@ -908,7 +909,7 @@ jobs:
 
   local-functional-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 72
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1147,6 +1148,12 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-evidence-review.browser.py --chromium "$chromium" --wait-request-window --revision "$SOURCE_REVISION" --dashboard-dir browser-real/dashboard-report --artifacts-dir browser-real/evidence-review
+      - name: Verify vehicle registration recovery and retained receipts with real sessions
+        id: vehicle_registration
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-vehicle-registration.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/vehicle-registration
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1231,6 +1238,7 @@ jobs:
               "dashboard_export": "${{ steps.dashboard_export.outcome }}",
               "dashboard_report": "${{ steps.dashboard_report.outcome }}",
               "evidence_review": "${{ steps.evidence_review.outcome }}",
+              "vehicle_registration": "${{ steps.vehicle_registration.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }
