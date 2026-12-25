@@ -1,3 +1,13 @@
+## Entrega 294: catálogos de flota acotados y sesión aislada
+
+Cancelación y plazo total de 30 segundos en las tres gestiones habituales, señal
+compartida con tarifas, conservación de datos operativos confirmados y rechazo
+de respuestas tardías. Observación de credenciales entre pestañas/foco, frontera
+por cuenta en vehículos y controles de escritura solo para roles autorizados.
+Pruebas de componentes, servicios y navegador sintético/real añadidas sin retirar
+los recorridos anteriores. Ver ENTREGA_294.md y AVANCE_294.md.
+Preparación 22/35 (63%): persisten los 13 cierres externos.
+
 ## Entrega 293: zonas completas y métricas acotadas
 
 Nuevo directorio de zonas con filtros del servidor, totales de toda la selección,

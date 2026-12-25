@@ -214,7 +214,7 @@ it("preserves zero zone values and explicitly reports unknown currency and missi
   expect(
     await within(missing).findByText("Tarifas USD sin configurar"),
   ).toBeInTheDocument();
-  expect(zones.getAll).toHaveBeenCalledWith({ limit: 100, page: 1 });
+  expect(zones.getAll).toHaveBeenCalledWith({ limit: 100, page: 1 }, expect.any(AbortSignal));
 });
 it("searches only loaded zones and exposes a bounded schematic with real links", async () => {
   zones.getAll.mockResolvedValue(

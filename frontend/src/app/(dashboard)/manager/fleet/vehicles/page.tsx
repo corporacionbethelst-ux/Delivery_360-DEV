@@ -1,6 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import { useAuthStore } from "@/stores/authStore";
+import { useFleetCatalogRead, type CatalogReadLease } from "@/hooks/useFleetCatalogRead";
 import React, {
   useState,
   useEffect,
@@ -87,6 +90,12 @@ const TYPE_CONFIG = {
 };
 
 export default function VehiclesPage() {
+  return <ManagerPageBoundary scope="vehicle-catalog" roles={["GERENTE", "SUPERADMIN", "OPERADOR"]}><VehicleCatalog /></ManagerPageBoundary>;
+}
+function VehicleCatalog() {
+  const { user } = useAuthStore();
+  const canWrite = !!user && ["GERENTE", "SUPERADMIN"].includes(user.role);
+  const { busy, begin, cancel } = useFleetCatalogRead();
   const router = useRouter();
 
   // Estados
@@ -94,17 +103,11 @@ export default function VehiclesPage() {
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false); // <--- MODIFICACIÓN: Estado para el botón de actualizar
   const [error, setError] = useState<string | null>(null);
-  const sequence = useRef(0);
   const [confirmedQuery, setConfirmedQuery] = useState<{
     type: string;
     search: string;
   } | null>(null);
-  useEffect(() => {
-    const requests = sequence;
-    return () => {
-      requests.current++;
-    };
-  }, []);
+
 
   // Filtros
   const [searchInput, setSearchInput] = useState("");
@@ -119,37 +122,30 @@ export default function VehiclesPage() {
   // Carga de datos
   const loadVehicles = useCallback(
     async (isRefresh = false) => {
-      // <--- MODIFICACIÓN: Parámetro isRefresh
-      const ticket = ++sequence.current;
-      if (isRefresh) {
-        setIsRefreshing(true);
-      } else {
-        setLoading(true);
-      }
-      setError(null);
+      let lease: CatalogReadLease | null = null;
       try {
-        const data = await vehicleService.getAll({
-          type: filterType,
-          search: searchTerm,
-          limit: 500,
-        });
-        if (ticket !== sequence.current) return;
+        lease = begin(() => {
+          setLoading(false); setIsRefreshing(false);
+          const message = "La consulta de vehículos superó los 30 segundos. Puedes reintentar; no hubo reintento automático.";
+          setError(message); toast.error(message);
+        }, true);
+        if (!lease) return;
+        if (isRefresh) setIsRefreshing(true); else setLoading(true);
+        setError(null);
+        const data = await vehicleService.getAll({ type: filterType, search: searchTerm, limit: 500 }, lease.signal);
+        lease.assertCurrent();
         setVehicles(data);
         setConfirmedQuery({ type: filterType, search: searchTerm });
-      } catch (err: any) {
-        if (ticket !== sequence.current) return;
-        console.error("Error loading vehicles");
-        const msg = err.message || "No se pudieron cargar los vehículos.";
-        setError(msg);
-        toast.error(msg);
+      } catch (err: unknown) {
+        if (lease && !lease.isCurrent()) return;
+        const message = err instanceof Error ? err.message : "No se pudieron cargar los vehículos.";
+        setError(message); toast.error(message);
       } finally {
-        if (ticket === sequence.current) {
-          setLoading(false);
-          setIsRefreshing(false);
-        } // <--- MODIFICACIÓN: Resetear estado de refresh
+        if (!lease || lease.isCurrent()) { setLoading(false); setIsRefreshing(false); }
+        lease?.finish();
       }
     },
-    [filterType, searchTerm],
+    [filterType, searchTerm, begin],
   );
 
   useEffect(() => {
@@ -174,16 +170,16 @@ export default function VehiclesPage() {
 
   return (
     <div className={operationStyles.page}>
-      <p className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">Los indicadores de esta gestión corresponden a los vehículos cargados, hasta 500. Abre «Inventario completo y totales» para consultar toda la selección.</p>
+      <p className="rounded-xl border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-950">Los indicadores de esta gestión corresponden a los vehículos cargados, hasta 500. {canWrite ? "Abre «Inventario completo y totales» para consultar toda la selección." : "Esta lista de consulta está limitada; no representa un inventario completo."}</p>
       {/* Header */}
       <OperationsHeader
         icon={Truck}
         eyebrow="Flota · Vehículos"
         title="Flota de Vehículos"
-        description="Gestiona el inventario, seguros y asignaciones de vehículos."
+        description={canWrite ? "Gestiona el inventario, seguros y asignaciones de vehículos." : "Consulta los vehículos cargados, sus seguros y asignaciones registradas."}
         actions={
-          <>
-            <Link href="/manager/fleet/vehicles/inventory" className={operationStyles.button}>Inventario completo y totales</Link>
+          <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 xl:max-w-sm">
+            {canWrite && <Link href="/manager/fleet/vehicles/inventory" className={operationStyles.button}>Inventario completo y totales</Link>}
             <Button
               variant="outline"
               className={operationStyles.button}
@@ -196,15 +192,18 @@ export default function VehiclesPage() {
               />
               Actualizar
             </Button>
-            <Button
+            {busy && <Button variant="outline" className={operationStyles.button} onClick={() => {
+              if (cancel()) { setLoading(false); setIsRefreshing(false); toast.info("Consulta de vehículos cancelada. Se conserva la última lista confirmada."); }
+            }}>Cancelar consulta</Button>}
+            {canWrite && <Button
               className={operationStyles.primaryButton}
               onClick={() => router.push("/manager/fleet/vehicles/new")}
               disabled={loading}
             >
               <Plus aria-hidden="true" className="h-4 w-4" />
               Registrar Vehículo
-            </Button>
-          </>
+            </Button>}
+          </div>
         }
       />
 
@@ -231,7 +230,7 @@ export default function VehiclesPage() {
       )}
 
       {/* Panel de Filtros */}
-      <Link href="/manager/fleet/vehicles/registration" className="mb-4 inline-flex rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 font-semibold text-indigo-900">Registrar con comprobante recuperable</Link>
+      {canWrite && <Link href="/manager/fleet/vehicles/registration" className="mb-4 inline-flex rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3 font-semibold text-indigo-900">Registrar con comprobante recuperable</Link>}
       <Card className={operationStyles.panel}>
         <CardHeader className="pb-4">
           <SectionHeading
@@ -305,6 +304,8 @@ export default function VehiclesPage() {
                 conocer los vehículos.
               </OperationNotice>
             </div>
+          ) : !confirmedQuery ? (
+            <div className="p-5"><OperationNotice role="status">Consulta de vehículos no confirmada. Pulsa Actualizar para consultar.</OperationNotice></div>
           ) : filteredVehicles.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-20 bg-white text-center">
               <div className="bg-slate-100 p-4 rounded-full mb-4">
@@ -314,8 +315,7 @@ export default function VehiclesPage() {
                 No se encontraron vehículos
               </h3>
               <p className="text-slate-500 max-w-sm mt-2">
-                Intenta ajustar los filtros o registra un nuevo vehículo para
-                comenzar.
+                {canWrite ? "Intenta ajustar los filtros o registra un nuevo vehículo para comenzar." : "Intenta ajustar los filtros o solicita una revisión del catálogo a un responsable."}
               </p>
             </div>
           ) : (
@@ -436,7 +436,7 @@ export default function VehiclesPage() {
                           </Badge>
                         </td>
                         <td className="px-6 py-4 text-right">
-                          <DropdownMenu>
+                          {canWrite ? <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                               <Button
                                 variant="ghost"
@@ -479,7 +479,7 @@ export default function VehiclesPage() {
                                 </DropdownMenuItem>
                               )}
                             </DropdownMenuContent>
-                          </DropdownMenu>
+                          </DropdownMenu> : <span className="text-xs text-slate-600">Solo consulta</span>}
                         </td>
                       </tr>
                     );
@@ -491,7 +491,7 @@ export default function VehiclesPage() {
         </CardContent>
       </Card>
 
-      {vehicleToDeactivate && (
+      {canWrite && vehicleToDeactivate && (
         <VehicleDeactivationDialog
           key={vehicleToDeactivate.id}
           vehicle={vehicleToDeactivate}

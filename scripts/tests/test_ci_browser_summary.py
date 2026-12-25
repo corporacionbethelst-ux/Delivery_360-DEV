@@ -19,11 +19,11 @@ class BrowserSummaryTests(unittest.TestCase):
     def test_complete_success_is_explicit_and_source_bound(self):
         statuses = {key: "success" for key, _ in summary.SCENARIOS}
         data, markdown = summary.report(statuses, REVISION, "123")
-        self.assertEqual(data["total"], 46)
-        self.assertEqual(data["counts"]["success"], 46)
+        self.assertEqual(data["total"], 47)
+        self.assertEqual(data["counts"]["success"], 47)
         self.assertTrue(data["all_scenarios_succeeded"])
         self.assertEqual(data["source_revision"], REVISION)
-        self.assertIn("Aprobados: 46/46", markdown)
+        self.assertIn("Aprobados: 47/47", markdown)
 
     def test_failure_cancellation_and_skip_never_become_success(self):
         for outcome in ("failure", "cancelled", "skipped", ""):
@@ -32,22 +32,24 @@ class BrowserSummaryTests(unittest.TestCase):
                 statuses["sessions"] = outcome
                 data, _ = summary.report(statuses, REVISION, "123")
                 self.assertFalse(data["all_scenarios_succeeded"])
-                self.assertEqual(data["counts"]["success"], 45)
+                self.assertEqual(data["counts"]["success"], 46)
                 self.assertEqual(data["counts"][outcome], 1)
 
     def test_missing_steps_remain_unexecuted(self):
         data, markdown = summary.report({}, REVISION, "123")
-        self.assertEqual(data["counts"][""], 46)
+        self.assertEqual(data["counts"][""], 47)
         self.assertFalse(data["all_scenarios_succeeded"])
-        self.assertIn("Sin ejecutar: 46", markdown)
+        self.assertIn("Sin ejecutar: 47", markdown)
 
     def test_unreviewed_metadata_is_rejected_without_echoing_payloads(self):
         for outcomes, revision, run in (
             ({"unknown": "private-payload"}, REVISION, "123"),
             ({"sessions": "private-payload"}, REVISION, "123"),
             ({"sessions": {"outcome": "success"}}, REVISION, "123"),
-            ([], REVISION, "123"), ({}, "short", "123"),
-            ({}, REVISION, "0"), ({}, REVISION, "123\n"),
+            ([], REVISION, "123"),
+            ({}, "short", "123"),
+            ({}, REVISION, "0"),
+            ({}, REVISION, "123\n"),
         ):
             with self.subTest(revision=revision, run=run):
                 with self.assertRaises(ValueError) as error:
@@ -60,7 +62,9 @@ class BrowserSummaryTests(unittest.TestCase):
             Loader=yaml.BaseLoader,
         )
         steps = workflow["jobs"]["local-functional-test"]["steps"]
-        reporter = next(s for s in steps if s.get("name") == "Summarize real laboratory scenarios")
+        reporter = next(
+            s for s in steps if s.get("name") == "Summarize real laboratory scenarios"
+        )
         self.assertIn("always()", reporter["if"])
         env = json.loads(reporter["env"]["SCENARIO_RESULTS"])
         expected = [key for key, _ in summary.SCENARIOS]
@@ -74,26 +78,64 @@ class BrowserSummaryTests(unittest.TestCase):
             "${{ github.event.pull_request.head.sha || github.sha }}",
         )
 
+    def test_catalog_reads_are_mandatory_and_keep_their_bounded_workflow(self):
+        statuses = {key: "success" for key, _ in summary.SCENARIOS}
+        statuses["fleet_catalog_reads"] = "failure"
+        data, _ = summary.report(statuses, REVISION, "123")
+        self.assertFalse(data["all_scenarios_succeeded"])
+        self.assertEqual(data["counts"]["success"], 46)
+        workflow = yaml.load(
+            (ROOT / ".github/workflows/ci-cd.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        native = next(
+            s
+            for s in workflow["jobs"]["local-functional-test"]["steps"]
+            if s.get("id") == "fleet_catalog_reads"
+        )
+        self.assertEqual(native["timeout-minutes"], "5")
+        self.assertIn("local-fleet-catalog-reads.browser.py", native["run"])
+        self.assertIn("--wait-request-window", native["run"])
+        production = next(
+            s
+            for s in workflow["jobs"]["frontend-container"]["steps"]
+            if s.get("name")
+            == "Verify bounded legacy fleet catalogs in the production browser"
+        )
+        self.assertEqual(production["timeout-minutes"], "5")
+        self.assertIn("fleet-catalog-reads.browser.py", production["run"])
+
     def test_cli_writes_only_sanitized_summary_and_appends_existing_notes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             notes = root / "summary.md"
             notes.write_text("Existing notes\n")
-            env = {**os.environ, "SCENARIO_RESULTS": '{"sessions":"failure"}',
-                   "SOURCE_REVISION": REVISION, "GITHUB_RUN_ID": "123",
-                   "GITHUB_STEP_SUMMARY": str(notes), "PRIVATE_TEST_TOKEN": "never-print-this"}
+            env = {
+                **os.environ,
+                "SCENARIO_RESULTS": '{"sessions":"failure"}',
+                "SOURCE_REVISION": REVISION,
+                "GITHUB_RUN_ID": "123",
+                "GITHUB_STEP_SUMMARY": str(notes),
+                "PRIVATE_TEST_TOKEN": "never-print-this",
+            }
             result = subprocess.run(
                 [
-                    sys.executable, str(ROOT / "scripts/ci_browser_summary.py"),
-                    "--output-dir", str(root / "artifacts"),
+                    sys.executable,
+                    str(ROOT / "scripts/ci_browser_summary.py"),
+                    "--output-dir",
+                    str(root / "artifacts"),
                 ],
-                env=env, text=True, capture_output=True, check=True,
+                env=env,
+                text=True,
+                capture_output=True,
+                check=True,
             )
             data = json.loads((root / "artifacts/ci-summary.json").read_text())
             self.assertFalse(data["all_scenarios_succeeded"])
             self.assertEqual(data["counts"]["failure"], 1)
             self.assertTrue(notes.read_text().startswith("Existing notes\n"))
-            self.assertNotIn("never-print-this", result.stdout + result.stderr + notes.read_text())
+            self.assertNotIn(
+                "never-print-this", result.stdout + result.stderr + notes.read_text()
+            )
 
 
 if __name__ == "__main__":

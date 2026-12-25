@@ -18,7 +18,8 @@ import {
   operationStyles,
 } from "@/components/operations/OperationsUI";
 import { moneyText } from "@/lib/currency";
-import { capturePrivateTask } from "@/lib/private-task";
+import { useFleetCatalogRead, type CatalogReadLease } from "@/hooks/useFleetCatalogRead";
+import { toast } from "@/lib/feedback";
 import { useAuthStore } from "@/stores/authStore";
 import { readZoneCatalog } from "@/lib/zone-create-outcome";
 import {
@@ -97,17 +98,13 @@ function ZoneCatalog() {
 
   // Estados de Datos
   const [zones, setZones] = useState<ZoneDisplay[]>([]);
+  const [catalogConfirmed, setCatalogConfirmed] = useState(false);
   const [tariffs, setTariffs] = useState<Record<string, ZoneTariff>>({});
   const [tariffError, setTariffError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const sequence = useRef(0);
-  useEffect(() => {
-    const requests = sequence;
-    return () => {
-      requests.current++;
-    };
-  }, []);
+  const { busy, begin, cancel } = useFleetCatalogRead();
+  const readPhase = useRef<"zones" | "tariffs">("zones");
 
   // MODIFICACIÓN: Estado para el botón de actualizar
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -143,59 +140,42 @@ function ZoneCatalog() {
   }, []);
 
   const loadZones = async (isRefresh = false): Promise<boolean> => {
-    const ticket = ++sequence.current;
-    let current = () => ticket === sequence.current;
-    setTariffs({});
-    setTariffError(null);
-    // MODIFICACIÓN: Solo mostrar spinner principal si no es un refresco manual
-    if (!isRefresh) {
-      setLoading(true);
-    }
-    setError(null);
+    let lease: CatalogReadLease | null = null;
     try {
-      const task = capturePrivateTask();
-      current = () => ticket === sequence.current && task.isCurrent();
-      const response = await zoneService.getAll({ limit: 100, page: 1 });
-      if (!current()) return false;
+      lease = begin(() => {
+        setLoading(false); setIsRefreshing(false);
+        if (readPhase.current === "tariffs") setTariffError("No se pudieron confirmar las tarifas USD dentro de los 30 segundos de esta actualización. Los datos operativos confirmados siguen disponibles; actualiza para reintentar.");
+        else { const message = "La consulta de zonas superó los 30 segundos. Se conserva la última lista válida; puedes reintentar sin modificar datos."; setError(message); toast.error(message); }
+      }, true);
+      if (!lease) return false;
+      readPhase.current = "zones";
+      setTariffs({}); setTariffError(null); setError(null);
+      if (isRefresh) setIsRefreshing(true); else setLoading(true);
+      const response = await zoneService.getAll({ limit: 100, page: 1 }, lease.signal);
+      lease.assertCurrent();
       const data = readZoneCatalog(response);
-      // Mapeamos datos de la API a nuestro formato de visualización
-      const mappedZones = data.map((z) => ({
-        ...z,
-        colorClass: z.color_hex
-          ? COLOR_MAP[z.color_hex] || DEFAULT_COLOR
-          : DEFAULT_COLOR,
-      }));
-      setZones(mappedZones);
+      setCatalogConfirmed(true);
+      setZones(data.map((z) => ({ ...z, colorClass: z.color_hex ? COLOR_MAP[z.color_hex] || DEFAULT_COLOR : DEFAULT_COLOR })));
       setLoading(false);
+      readPhase.current = "tariffs";
       try {
-        const next = await zoneTariffService.getMany(data.map((z) => z.id));
-        if (current()) setTariffs(next);
+        const next = await zoneTariffService.getMany(data.map((z) => z.id), lease.signal);
+        lease.assertCurrent();
+        setTariffs(next);
       } catch {
-        if (current())
-          setTariffError(
-            "No se pudieron confirmar las tarifas USD. Actualiza el catálogo para reintentar; los datos operativos siguen disponibles.",
-          );
+        if (lease.isCurrent()) setTariffError("No se pudieron confirmar las tarifas USD. Actualiza el catálogo para reintentar; los datos operativos siguen disponibles.");
       }
-      return current();
+      return lease.isCurrent();
     } catch {
-      if (!current()) return false;
-      setError(
-        "No se pudo confirmar el catálogo de zonas. Vuelve a consultar; se conserva la última lista válida.",
-      );
+      if (lease && !lease.isCurrent()) return false;
+      setError("No se pudo confirmar el catálogo de zonas. Vuelve a consultar; se conserva la última lista válida.");
       return false;
     } finally {
-      if (current()) {
-        setLoading(false);
-        setIsRefreshing(false);
-      } // MODIFICACIÓN: Resetear estado de refresco
+      if (!lease || lease.isCurrent()) { setLoading(false); setIsRefreshing(false); }
+      lease?.finish();
     }
   };
-
-  // MODIFICACIÓN: Función para manejar el refresco manual
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    return loadZones(true);
-  };
+  const handleRefresh = async () => loadZones(true);
 
   // Filtrado optimizado en cliente
   const filteredZones = useMemo(() => {
@@ -228,7 +208,7 @@ function ZoneCatalog() {
             : "Consulta áreas, tarifas y asignación de flota"
         }
         actions={
-          <>
+          <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 xl:max-w-sm">
             {mutation.operation && (
               <Button
                 className={operationStyles.button}
@@ -242,7 +222,7 @@ function ZoneCatalog() {
               variant="outline"
               className={operationStyles.button}
               onClick={handleRefresh}
-              disabled={isRefreshing || loading}
+              disabled={busy || isRefreshing || loading}
             >
               <RefreshCw
                 aria-hidden="true"
@@ -250,11 +230,18 @@ function ZoneCatalog() {
               />
               Actualizar
             </Button>
+            {busy && <Button variant="outline" className={operationStyles.button} onClick={() => {
+              if (cancel()) {
+                setLoading(false); setIsRefreshing(false);
+                if (readPhase.current === "tariffs") setTariffError("Consulta de tarifas cancelada. Los datos operativos confirmados siguen disponibles; las tarifas no se confirmaron.");
+                toast.info("Consulta de zonas cancelada. Se conserva la última lista confirmada.");
+              }
+            }}>Cancelar consulta</Button>}
             {canWrite && (
               <Button
                 className={operationStyles.primaryButton}
                 onClick={() => setIsCreateOpen(true)}
-                disabled={mutation.busy || loading || isRefreshing}
+                disabled={mutation.busy || busy || loading || isRefreshing}
               >
                 <Plus aria-hidden="true" className="h-4 w-4" />
                 {createPhase === "uncertain"
@@ -266,7 +253,7 @@ function ZoneCatalog() {
                       : "Nueva Zona"}
               </Button>
             )}
-          </>
+          </div>
         }
       />
 
@@ -321,7 +308,7 @@ function ZoneCatalog() {
           <div className="text-sm text-gray-500 whitespace-nowrap">
             {loading
               ? "Cargando..."
-              : error && !zones.length
+              : (error && !zones.length) || !catalogConfirmed
                 ? "Consulta no confirmada"
                 : `Mostrando ${filteredZones.length} zonas cargadas`}
           </div>
@@ -346,7 +333,7 @@ function ZoneCatalog() {
             <p role="status" className="col-span-full p-5 text-slate-600">
               Consultando zonas…
             </p>
-          ) : error && !zones.length ? (
+          ) : (error && !zones.length) || !catalogConfirmed ? (
             <p className="col-span-full text-sm text-slate-600">
               La vista estará disponible al confirmar la consulta.
             </p>
@@ -396,6 +383,8 @@ function ZoneCatalog() {
           La consulta no está confirmada. Reintenta para conocer las zonas
           disponibles.
         </OperationNotice>
+      ) : !catalogConfirmed ? (
+        <OperationNotice role="status">Consulta de zonas no confirmada. Pulsa Actualizar para consultar.</OperationNotice>
       ) : filteredZones.length === 0 ? (
         <div className="text-center py-20 bg-white rounded-xl border border-dashed border-gray-300">
           <Search className="w-12 h-12 mx-auto text-gray-300 mb-4" />
@@ -403,7 +392,7 @@ function ZoneCatalog() {
             No se encontraron zonas
           </h3>
           <p className="text-gray-500">
-            Intenta con otro término de búsqueda o crea una nueva.
+            {canWrite ? "Intenta con otro término de búsqueda o crea una nueva." : "Intenta con otro término de búsqueda o consulta a un responsable."}
           </p>
         </div>
       ) : (

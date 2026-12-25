@@ -91,9 +91,9 @@ const validateZonePayload = (data: ZoneCreateInput | ZoneUpdateInput, requireReq
 };
 
 export const zoneService = {
-  getAll: async (params?: Readonly<ZoneFilters>): Promise<Zone[]> => {
+  getAll: async (params?: Readonly<ZoneFilters>, signal?: AbortSignal): Promise<Zone[]> => {
     try {
-      return await api.get<Zone[]>('/zones', { params: normalizeZoneFilters(params) });
+      return await api.get<Zone[]>('/zones', { params: normalizeZoneFilters(params), ...(signal ? { signal } : {}) });
     } catch (error) {
       throw handleApiError(error, 'Error fetching zones');
     }
