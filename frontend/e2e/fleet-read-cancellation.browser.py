@@ -108,7 +108,13 @@ def exercise(page, base, out, kind, role, width, state):
     expect(
         page.get_by_role("button", name="Cancelar consulta", exact=True)
     ).to_be_visible()
-    assert state["reads"] == 1
+    # The pending UI may paint before Playwright dispatches the intercepted request.
+    # Wait only for that event; an extra request still fails the exact assertion.
+    for _ in range(100):
+        if state["reads"] >= 1:
+            break
+        page.wait_for_timeout(50)
+    assert state["reads"] == 1, f"expected one intercepted read, got {state['reads']}"
     name = f"pending-{tag}.png"
     page.screenshot(path=str(out / name), animations="disabled")
     screens.append(name)
