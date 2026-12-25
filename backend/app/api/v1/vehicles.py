@@ -1,5 +1,6 @@
 from fastapi import (
     APIRouter,
+    Request,
     Depends,
     HTTPException,
     Query,
@@ -58,6 +59,7 @@ from app.services.vehicle_inventory import (
     PRIVATE as INVENTORY_PRIVATE,
 )
 from app.schemas.vehicle_inventory import VehicleInventoryPage
+from app.core.fleet_query import ensure_unique_fleet_query, VEHICLE_INVENTORY_FIELDS
 
 logger = logging.getLogger(__name__)
 
@@ -388,6 +390,7 @@ async def fleet_reconciliation_report(
 
 @router.get("/inventory", response_model=VehicleInventoryPage)
 async def vehicle_inventory_snapshot(
+    request: Request,
     response: Response,
     limit: int = Query(50, ge=1, le=100),
     cursor: Optional[str] = Query(None, max_length=2048),
@@ -400,6 +403,7 @@ async def vehicle_inventory_snapshot(
 ):
     """Private complete selection counts and one keyset page, from one SQL snapshot."""
     response.headers.update(INVENTORY_PRIVATE)
+    ensure_unique_fleet_query(request, VEHICLE_INVENTORY_FIELDS)
     return await read_inventory(
         db,
         limit=limit,

@@ -22,6 +22,7 @@ import {
 import { useLocalReviewTask } from "@/hooks/useLocalReviewTask";
 import { downloadLocalEvidence } from "@/lib/local-evidence-export";
 import { toast } from "@/lib/feedback";
+import { fleetReadFailure } from "@/lib/fleet-read-failure";
 import {
   directoryStatuses,
   directoryQuery,
@@ -109,12 +110,10 @@ export function RiderDirectorySnapshot() {
       toast.info(
         "Directorio consultado. Cada página corresponde a su propio instante de lectura.",
       );
-    } catch {
+    } catch (error) {
       try {
         guard?.();
-        setError(
-          "No se pudo verificar el directorio. Revisa la sesión y vuelve a consultar.",
-        );
+        setError(fleetReadFailure(error, "directorio"));
       } catch {}
     } finally {
       lease?.finish();

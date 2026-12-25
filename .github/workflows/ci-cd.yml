@@ -126,6 +126,21 @@ jobs:
           name: rider-directory-tests
           path: backend/rider-directory-tests.xml
           if-no-files-found: error
+      - name: Verify private strict fleet query names and duplicates with PostgreSQL
+        env:
+          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
+          DEBUG: "true"
+        run: |
+          cd backend
+          pytest tests/test_fleet_query_contract.py tests/test_fleet_query_postgresql.py -q --junitxml=fleet-query-tests.xml
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ !cancelled() && hashFiles('backend/fleet-query-tests.xml') != '' }}
+        with:
+          name: fleet-query-tests
+          path: backend/fleet-query-tests.xml
+          if-no-files-found: error
       - name: Run linting
         run: |
           cd backend
@@ -915,6 +930,7 @@ jobs:
           python frontend/e2e/vehicle-inventory.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-inventory
           python frontend/e2e/rider-directory.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/rider-directory
           python frontend/e2e/fleet-read-cancellation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/fleet-read-cancellation
+          python frontend/e2e/fleet-query-errors.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/fleet-query-errors
           python frontend/e2e/zone-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-create
           python frontend/e2e/zone-mutation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-mutation
           python frontend/e2e/zone-deletion-receipts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-deletion-receipts

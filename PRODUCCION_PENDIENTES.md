@@ -1,3 +1,11 @@
+## Entrega 292: filtros de flota sin ambigüedades
+
+Inventario y directorio rechazan nombres desconocidos y parámetros repetidos con
+un error privado. Las pantallas explican el fallo sin exponer el detalle recibido,
+conservan filtros y requieren reintento explícito. Contratos, roles, dependencias,
+modelos y recorridos anteriores conservados. Ver ENTREGA_292.md y AVANCE_292.md.
+Preparación 22/35 (63%): continúan los 13 criterios externos.
+
 ## Entrega 291: consultas cancelables en flota
 
 Cancelación explícita y espera total acotada en inventario y directorio, con
