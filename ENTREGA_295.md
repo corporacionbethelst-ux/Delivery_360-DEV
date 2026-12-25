@@ -17,6 +17,12 @@ Se esperan 1206 comprobaciones de producción en 55 grupos, conservando las 1110
 anteriores. Los resultados efectivos y capturas se verifican en el PR; la matriz
 de 47 escenarios reales y todos los pasos anteriores de CI permanecen obligatorios.
 
+El recorrido anterior de cambios administrativos cierra explícitamente el aviso
+informativo del comprobante con su botón antes de operar sobre el contenido que
+queda debajo. Mantiene las 42 comprobaciones, modales y confirmaciones originales;
+no fuerza clics ni oculta notificaciones. Se conservan los registros del intento
+fallido y solo el CI completo de la revisión corregida cuenta para integrar.
+
 Sin cambios en API, backend, modelos, migraciones, dependencias o escrituras.
 La publicación 294 debe cerrarse independientemente antes de aplicar este candidato.
 La publicación de imágenes propia se verifica por separado tras integrar.
