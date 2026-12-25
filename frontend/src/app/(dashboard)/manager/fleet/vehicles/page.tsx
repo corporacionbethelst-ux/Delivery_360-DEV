@@ -178,7 +178,7 @@ function VehicleCatalog() {
         title="Flota de Vehículos"
         description={canWrite ? "Gestiona el inventario, seguros y asignaciones de vehículos." : "Consulta los vehículos cargados, sus seguros y asignaciones registradas."}
         actions={
-          <>
+          <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 xl:max-w-sm">
             {canWrite && <Link href="/manager/fleet/vehicles/inventory" className={operationStyles.button}>Inventario completo y totales</Link>}
             <Button
               variant="outline"
@@ -203,7 +203,7 @@ function VehicleCatalog() {
               <Plus aria-hidden="true" className="h-4 w-4" />
               Registrar Vehículo
             </Button>}
-          </>
+          </div>
         }
       />
 

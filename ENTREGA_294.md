@@ -70,6 +70,15 @@ no se reintentan escenarios. Ante un fallo se conserva una captura y un estado
 mínimo de visibilidad, sin tokens, almacenamiento ni cuerpos de respuesta.
 El código de aplicación se conserva durante este ajuste del ensayo.
 
+## Encabezados con acciones extensas
+
+Las tres gestiones acotan el ancho del grupo de acciones en escritorio y permiten
+que sus botones salten de línea. El encabezado conserva espacio legible para el
+título y la descripción incluso con consulta pendiente, directorio y registro.
+Se mantiene el componente compartido y todos sus controles. El ensayo exige un
+título de al menos 120 px y que cancelar no lo invada, además de la visibilidad y
+la ausencia de desplazamiento horizontal en móvil y escritorio.
+
 ## Pendientes productivos
 
 La publicación 293 se contrasta por separado antes de integrar la 294. El CI del

@@ -63,13 +63,22 @@ def _exercise(page, base, out, kind, role, width, state):
     ) as initial_request:
         page.goto(base + view["route"], wait_until="domcontentloaded")
     assert initial_request.value.method == "GET"
-    expect(
-        page.get_by_role("heading", name=view["heading"], exact=True)
-    ).to_be_visible()
+    heading = page.get_by_role("heading", name=view["heading"], exact=True)
+    expect(heading).to_be_visible()
+    heading_box = heading.bounding_box()
+    assert heading_box and heading_box["width"] >= 120, heading_box
     expect(
         page.get_by_role("button", name="Cancelar consulta", exact=True)
     ).to_be_visible()
     wait_reads(page, state, 1)
+    cancel_box = page.get_by_role("button", name="Cancelar consulta", exact=True).bounding_box()
+    assert cancel_box
+    assert (
+        cancel_box["x"] >= heading_box["x"] + heading_box["width"]
+        or cancel_box["x"] + cancel_box["width"] <= heading_box["x"]
+        or cancel_box["y"] >= heading_box["y"] + heading_box["height"]
+        or cancel_box["y"] + cancel_box["height"] <= heading_box["y"]
+    ), (heading_box, cancel_box)
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     name = f"pending-{tag}.png"
     page.screenshot(path=str(out / name), animations="disabled")

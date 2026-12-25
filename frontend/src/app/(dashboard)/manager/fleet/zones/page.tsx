@@ -208,7 +208,7 @@ function ZoneCatalog() {
             : "Consulta áreas, tarifas y asignación de flota"
         }
         actions={
-          <>
+          <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 xl:max-w-sm">
             {mutation.operation && (
               <Button
                 className={operationStyles.button}
@@ -253,7 +253,7 @@ function ZoneCatalog() {
                       : "Nueva Zona"}
               </Button>
             )}
-          </>
+          </div>
         }
       />
 

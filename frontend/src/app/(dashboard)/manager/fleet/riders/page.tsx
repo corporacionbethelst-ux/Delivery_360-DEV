@@ -103,7 +103,7 @@ function Catalog() {
         title="Gestión de Repartidores"
         description="Administra perfiles, documentos y estados operativos."
         actions={
-          <>
+          <div className="flex w-full min-w-0 max-w-full flex-wrap items-center gap-2 xl:max-w-sm">
             {canCreate&&<Link className={operationStyles.button} href="/manager/fleet/riders/directory">Directorio paginado y totales</Link>}
             <button
               className={operationStyles.button}
@@ -128,7 +128,7 @@ function Catalog() {
                 Nuevo Repartidor
               </Link>
             )}
-          </>
+          </div>
         }
       />
       <section
