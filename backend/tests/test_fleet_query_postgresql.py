@@ -20,7 +20,10 @@ def private_failure(r):
     assert r.status_code == 422, r.text
     assert r.json() == {"detail": FLEET_QUERY_ERROR}
     assert r.headers["cache-control"] == "private, no-store"
-    assert r.headers["vary"] == "Authorization"
+    assert {token.strip().lower() for token in r.headers["vary"].split(",")} == {
+        "authorization",
+        "origin",
+    }
     assert "PRIVATE" not in r.text
 
 

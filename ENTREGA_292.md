@@ -3,7 +3,8 @@
 El inventario completo y el directorio aceptaban nombres de parámetros desconocidos
 sin aplicarlos y utilizaban el último valor cuando un parámetro aparecía varias
 veces. Ahora ambos endpoints rechazan esos casos con HTTP 422, un mensaje fijo y
-cabeceras `Cache-Control: private, no-store` y `Vary: Authorization`. No se devuelve
+cabeceras `Cache-Control: private, no-store` y `Vary` que incluye `Authorization`,
+conservando `Origin` cuando lo añade CORS. No se devuelve
 el nombre desconocido ni los valores recibidos en esa respuesta nueva.
 
 La validación utiliza los nombres decodificados por el servidor: `search` y
