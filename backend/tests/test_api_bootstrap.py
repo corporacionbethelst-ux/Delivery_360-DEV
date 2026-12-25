@@ -84,6 +84,13 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    zone_delta = json.loads(
+        (Path(__file__).parent / "fixtures/zone_directory_delta.json").read_text()
+    )
+    for path, expected in zone_delta["paths"].items():
+        assert schema["paths"].pop(path) == expected
+    for name, expected in zone_delta["schemas"].items():
+        assert schema["components"]["schemas"].pop(name) == expected
     directory_delta = json.loads(
         (Path(__file__).parent / "fixtures/rider_directory_delta.json").read_text()
     )
@@ -381,6 +388,14 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    zone_delta = json.loads(
+        (Path(__file__).parent / "fixtures/zone_directory_delta.json").read_text()
+    )
+    added_zones = [r for r in current["routes"] if r["path"] in zone_delta["paths"]]
+    assert added_zones == zone_delta["routes"]
+    for key, expected in zone_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    current["routes"] = [r for r in current["routes"] if r not in added_zones]
     directory_delta = json.loads(
         (Path(__file__).parent / "fixtures/rider_directory_delta.json").read_text()
     )

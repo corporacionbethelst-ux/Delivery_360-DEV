@@ -1,0 +1,347 @@
+{
+  "dependencies": {
+    "8d2fd1edd7961f13692683f6f5f2be99cf1599d40740c14dd3c91a3f454ac778": {
+      "call": "app.api.v1.zones.zone_directory",
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "0ec0f7efcbf5669d8edb7741d66140b5286b7fb152a9024475d96ad63dec5678"
+      ],
+      "name": null,
+      "security_scopes": [],
+      "use_cache": true
+    }
+  },
+  "paths": {
+    "/api/v1/zones/directory": {
+      "get": {
+        "operationId": "zone_directory_api_v1_zones_directory_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Active"
+            }
+          },
+          {
+            "in": "query",
+            "name": "priority",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priority"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneDirectoryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Zone Directory",
+        "tags": [
+          "Zones",
+          "Zones"
+        ]
+      }
+    }
+  },
+  "routes": [
+    {
+      "dependency_contract": "8d2fd1edd7961f13692683f6f5f2be99cf1599d40740c14dd3c91a3f454ac778",
+      "include_in_schema": true,
+      "methods": [
+        "GET"
+      ],
+      "name": "zone_directory",
+      "path": "/api/v1/zones/directory",
+      "route_class": "APIRoute",
+      "status_code": null,
+      "tags": [
+        "Zones",
+        "Zones"
+      ]
+    }
+  ],
+  "schemas": {
+    "ZoneDirectoryCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "minimum": 0.0,
+          "title": "Active",
+          "type": "integer"
+        },
+        "inactive": {
+          "minimum": 0.0,
+          "title": "Inactive",
+          "type": "integer"
+        },
+        "priority": {
+          "minimum": 0.0,
+          "title": "Priority",
+          "type": "integer"
+        },
+        "total": {
+          "minimum": 0.0,
+          "title": "Total",
+          "type": "integer"
+        },
+        "with_center": {
+          "minimum": 0.0,
+          "title": "With Center",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "total",
+        "active",
+        "inactive",
+        "priority",
+        "with_center"
+      ],
+      "title": "ZoneDirectoryCounts",
+      "type": "object"
+    },
+    "ZoneDirectoryFilters": {
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Active"
+        },
+        "priority": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Priority"
+        },
+        "search_applied": {
+          "title": "Search Applied",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "active",
+        "priority",
+        "search_applied"
+      ],
+      "title": "ZoneDirectoryFilters",
+      "type": "object"
+    },
+    "ZoneDirectoryItem": {
+      "additionalProperties": false,
+      "properties": {
+        "active_orders_count": {
+          "minimum": 0.0,
+          "title": "Active Orders Count",
+          "type": "integer"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "has_center": {
+          "title": "Has Center",
+          "type": "boolean"
+        },
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "is_active": {
+          "title": "Is Active",
+          "type": "boolean"
+        },
+        "is_priority": {
+          "title": "Is Priority",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "riders_count": {
+          "minimum": 0.0,
+          "title": "Riders Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "code",
+        "is_active",
+        "is_priority",
+        "has_center",
+        "riders_count",
+        "active_orders_count"
+      ],
+      "title": "ZoneDirectoryItem",
+      "type": "object"
+    },
+    "ZoneDirectoryPage": {
+      "additionalProperties": false,
+      "properties": {
+        "counts": {
+          "$ref": "#/components/schemas/ZoneDirectoryCounts"
+        },
+        "filters": {
+          "$ref": "#/components/schemas/ZoneDirectoryFilters"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "has_more": {
+          "title": "Has More",
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/ZoneDirectoryItem"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "limit": {
+          "maximum": 100.0,
+          "minimum": 1.0,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "metric_scope": {
+          "const": "direct_zone_id",
+          "default": "direct_zone_id",
+          "enum": [
+            "direct_zone_id"
+          ],
+          "title": "Metric Scope",
+          "type": "string"
+        },
+        "offset": {
+          "maximum": 2147483647.0,
+          "minimum": 0.0,
+          "title": "Offset",
+          "type": "integer"
+        },
+        "snapshot_scope": {
+          "const": "single_statement_per_page",
+          "default": "single_statement_per_page",
+          "enum": [
+            "single_statement_per_page"
+          ],
+          "title": "Snapshot Scope",
+          "type": "string"
+        },
+        "version": {
+          "const": 1,
+          "default": 1,
+          "enum": [
+            1
+          ],
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "generated_at",
+        "filters",
+        "counts",
+        "limit",
+        "offset",
+        "items",
+        "has_more"
+      ],
+      "title": "ZoneDirectoryPage",
+      "type": "object"
+    }
+  }
+}

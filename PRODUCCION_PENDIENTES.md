@@ -1,3 +1,13 @@
+## Entrega 293: zonas completas y métricas acotadas
+
+Nuevo directorio de zonas con filtros del servidor, totales de toda la selección,
+paginación, vínculos directos explícitos y resúmenes sin identidades ni finanzas.
+La lista histórica pasa de 1+2N lecturas a un máximo de dos, conservando sus
+coincidencias por ID/código/nombre y mayúsculas Python. Se mantienen altas,
+tarifas, cambios, eliminaciones y comprobantes. Nuevas regresiones PostgreSQL y
+navegador sintético/real, sin retirar las anteriores. Ver ENTREGA_293.md y
+AVANCE_293.md. Preparación 22/35 (63%): siguen los 13 cierres externos.
+
 ## Entrega 292: filtros de flota sin ambigüedades
 
 Inventario y directorio rechazan nombres desconocidos y parámetros repetidos con

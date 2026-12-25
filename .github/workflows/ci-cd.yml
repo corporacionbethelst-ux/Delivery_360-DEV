@@ -141,6 +141,21 @@ jobs:
           name: fleet-query-tests
           path: backend/fleet-query-tests.xml
           if-no-files-found: error
+      - name: Verify coherent complete zones and legacy single-query metrics with PostgreSQL
+        env:
+          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
+          DEBUG: "true"
+        run: |
+          cd backend
+          pytest tests/test_zone_directory.py tests/test_zone_directory_postgresql.py -q --junitxml=zone-directory-tests.xml
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ !cancelled() && hashFiles('backend/zone-directory-tests.xml') != '' }}
+        with:
+          name: zone-directory-tests
+          path: backend/zone-directory-tests.xml
+          if-no-files-found: error
       - name: Run linting
         run: |
           cd backend
@@ -931,6 +946,7 @@ jobs:
           python frontend/e2e/rider-directory.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/rider-directory
           python frontend/e2e/fleet-read-cancellation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/fleet-read-cancellation
           python frontend/e2e/fleet-query-errors.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/fleet-query-errors
+          python frontend/e2e/zone-directory.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-directory
           python frontend/e2e/zone-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-create
           python frontend/e2e/zone-mutation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-mutation
           python frontend/e2e/zone-deletion-receipts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-deletion-receipts
@@ -1250,6 +1266,13 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-fleet-read-cancellation.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/fleet-read-cancellation
+      - name: Verify complete zone pages and single-statement metrics with the real API
+        id: zone_directory
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-zone-directory.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/zone-directory
+
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1340,6 +1363,7 @@ jobs:
               "vehicle_inventory": "${{ steps.vehicle_inventory.outcome }}",
               "rider_directory": "${{ steps.rider_directory.outcome }}",
               "fleet_read_cancellation": "${{ steps.fleet_read_cancellation.outcome }}",
+              "zone_directory": "${{ steps.zone_directory.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }
