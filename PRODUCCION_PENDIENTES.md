@@ -1,3 +1,10 @@
+## Entrega 295: encabezados compartidos legibles
+
+Distribución adaptable del título y acciones en OperationsHeader, grupo de acciones
+con nombre accesible y regresión de navegador en contenido estrecho sin retirar
+los casos anteriores. Backend, dependencias, permisos y escrituras conservados.
+Ver ENTREGA_295.md y AVANCE_295.md. Preparación 22/35 (63%): siguen 13 cierres externos.
+
 ## Entrega 294: catálogos de flota acotados y sesión aislada
 
 Cancelación y plazo total de 30 segundos en las tres gestiones habituales, señal

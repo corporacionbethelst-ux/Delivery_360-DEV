@@ -50,8 +50,8 @@ export function OperationsHeader({
     <header
       className={`relative overflow-hidden rounded-2xl border p-5 shadow-sm sm:p-6 ${audit ? "border-violet-200 bg-gradient-to-br from-violet-50 via-white to-blue-50" : "border-blue-200 bg-gradient-to-br from-blue-50 via-white to-cyan-50"}`}
     >
-      <div className="relative flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-        <div className="flex min-w-0 items-start gap-4 xl:flex-1">
+      <div className="relative flex flex-col gap-5 xl:flex-row xl:flex-wrap xl:items-start xl:justify-between">
+        <div className="flex min-w-0 items-start gap-4 xl:basis-80 xl:flex-1">
           <div
             className={`hidden shrink-0 rounded-2xl p-3 text-white shadow-sm sm:block ${audit ? "bg-gradient-to-br from-violet-600 to-indigo-700" : "bg-gradient-to-br from-blue-600 to-cyan-700"}`}
           >
@@ -63,16 +63,16 @@ export function OperationsHeader({
             >
               {eyebrow ?? `Operaciones · ${audit ? "Auditoría" : "Entregas"}`}
             </p>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
+            <h1 className="break-words text-2xl font-bold tracking-tight sm:text-3xl">
               {title}
             </h1>
-            <div className="max-w-2xl text-sm leading-relaxed text-slate-600">
+            <div className="max-w-2xl break-words text-sm leading-relaxed text-slate-600">
               {description}
             </div>
           </div>
         </div>
         {actions && (
-          <div className="flex flex-wrap items-center gap-2">{actions}</div>
+          <div role="group" aria-label="Acciones de la página" className="flex min-w-0 max-w-full flex-wrap items-center gap-2 xl:max-w-sm [&>*]:max-w-full">{actions}</div>
         )}
       </div>
     </header>

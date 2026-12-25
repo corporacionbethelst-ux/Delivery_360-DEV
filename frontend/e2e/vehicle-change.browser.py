@@ -90,6 +90,16 @@ def exercise(page, base, out, actor, vehicle, role, width, state):
         prefix
         + ":fresh page explicitly retrieves original before and after without replay"
     )
+    # Close the informative receipt notice through its public control before
+    # operating on a control underneath its bottom-right position.
+    notice = page.get_by_text(
+        "Comprobante original consultado sin reenviar el cambio.", exact=True
+    )
+    if notice.count() and notice.is_visible():
+        notice.locator("xpath=ancestor::li[@data-sonner-toast][1]").locator(
+            "button[data-close-button]"
+        ).click()
+        expect(notice).not_to_be_visible()
     click(page, "Preparar otro cambio administrativo")
     click(page, "Retirar clave del cambio confirmado")
     expect(original).to_have_count(0)
