@@ -1,4 +1,4 @@
-"""Daily dashboard CSV against the real API for three roles, preserving source tables."""
+"""Aggregate dashboard JSON against the real API for three roles, preserving source tables."""
 
 import argparse
 import importlib.util

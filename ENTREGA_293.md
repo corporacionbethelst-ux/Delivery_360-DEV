@@ -71,12 +71,21 @@ separado después de integrar; no debe confundirse con aprobar el CI del PR.
 
 El primer CI detectó una carrera en el ensayo real de informes del tablero:
 el DOM podía estar visible antes de que un callback terminara de leer el cuerpo
-HTTP y añadiera su snapshot. El ensayo espera ahora la respuesta GET del rol y
+HTTP y añadiera su snapshot. Los ensayos JSON y CSV esperan ahora la respuesta GET del rol y
 período exactos, verifica HTTP200 y lee su JSON antes de comparar el informe.
 Se conservan los seis archivos, tres roles, ambos períodos, controles móviles,
 validación exacta del contenido y comparación de las tablas originales.
 Los registros y artefactos del intento fallido se conservan; la integración exige
 un CI completo nuevo sobre el SHA corregido.
+
+El intento siguiente falló al preparar paquetes de sistema del navegador antes
+de iniciar el laboratorio. El instalador registra ahora una categoría fija de
+fallo (terminal, transitorio, salida desconocida o timeout), sin copiar la salida
+cruda del comando. Conserva su presupuesto, comandos y límites de reintento; cuatro
+regresiones comprueban privacidad, límites de salida y que un comando agotado no
+deja procesos hijos activos antes de otro intento de preparación. Se cierra solo
+el grupo del comando iniciado por el instalador; no se reintentan pruebas de
+aplicación.
 
 ## Límites pendientes
 
