@@ -22,6 +22,7 @@ import {
 import { useLocalReviewTask } from "@/hooks/useLocalReviewTask";
 import { downloadLocalEvidence } from "@/lib/local-evidence-export";
 import { toast } from "@/lib/feedback";
+import { fleetReadFailure } from "@/lib/fleet-read-failure";
 import {
   inventoryTypes,
   inventoryStatuses,
@@ -101,12 +102,10 @@ export function VehicleInventorySnapshot() {
       toast.info(
         "Inventario consultado. Cada página corresponde a su propio instante de lectura.",
       );
-    } catch {
+    } catch (error) {
       try {
         guard?.();
-        setError(
-          "No se pudo verificar el inventario. Revisa la sesión y vuelve a consultar.",
-        );
+        setError(fleetReadFailure(error, "inventario"));
       } catch {}
     } finally {
       lease?.finish();

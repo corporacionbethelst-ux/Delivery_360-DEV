@@ -23,6 +23,7 @@ import os
 import inspect
 from app.services.rider_directory import directory as read_rider_directory
 from app.schemas.rider_directory import RiderDirectoryPage
+from app.core.fleet_query import ensure_unique_fleet_query, RIDER_DIRECTORY_FIELDS
 from app.core.password_work import run_password_work as run_in_threadpool
 
 from app.services.admin_authorization import AdminAuthorization
@@ -1086,6 +1087,7 @@ async def get_riders_audit_summary(
 
 @router.get("/directory", response_model=RiderDirectoryPage)
 async def rider_directory_snapshot(
+    request: Request,
     response: Response,
     status: Optional[RiderStatus] = Query(None),
     online: Optional[bool] = Query(None),
@@ -1100,6 +1102,7 @@ async def rider_directory_snapshot(
     response.headers.update(
         {"Cache-Control": "private, no-store", "Vary": "Authorization"}
     )
+    ensure_unique_fleet_query(request, RIDER_DIRECTORY_FIELDS)
     return await read_rider_directory(
         db,
         status=status,
