@@ -60,6 +60,16 @@ originales protegidas e historiales de vehículos y no crea fixtures de negocio.
 Se añade un escenario a CI y se mantienen todos los comandos anteriores.
 Los resultados efectivos y revisiones aprobadas se publican en el PR de entrega.
 
+## Arranque determinista del ensayo
+
+El navegador espera la primera solicitud del catálogo antes de comprobar su
+visibilidad. El reloj simulado se instala después del arranque y de las lecturas
+normales, solo para el caso de vencimiento. No altera el montaje inicial de React.
+Se mantienen los plazos configurados, todas las comprobaciones y los límites de CI;
+no se reintentan escenarios. Ante un fallo se conserva una captura y un estado
+mínimo de visibilidad, sin tokens, almacenamiento ni cuerpos de respuesta.
+El código de aplicación se conserva durante este ajuste del ensayo.
+
 ## Pendientes productivos
 
 La publicación 293 se contrasta por separado antes de integrar la 294. El CI del

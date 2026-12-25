@@ -51,12 +51,18 @@ def wait_reads(page, state, count):
     assert state["reads"] == count, state["reads"]
 
 
-def exercise(page, base, out, kind, role, width, state):
+def _exercise(page, base, out, kind, role, width, state):
     view = VIEWS[kind]
     tag = f"{kind}-{role}-{width}"
     checks, screens = [], []
-    page.clock.install()
-    page.goto(base + view["route"], wait_until="domcontentloaded")
+    state["phase"] = "bootstrap"
+    state["deadline_clock_started"] = False
+    with page.expect_request(
+        lambda request: request.method == "GET"
+        and urlparse(request.url).path.rstrip("/") == view["endpoint"]
+    ) as initial_request:
+        page.goto(base + view["route"], wait_until="domcontentloaded")
+    assert initial_request.value.method == "GET"
     expect(
         page.get_by_role("heading", name=view["heading"], exact=True)
     ).to_be_visible()
@@ -102,6 +108,9 @@ def exercise(page, base, out, kind, role, width, state):
         tag
         + ":explicit replacement completes and retired transport cannot keep UI locked"
     )
+    state["phase"] = "deadline"
+    page.clock.install()
+    state["deadline_clock_started"] = True
     state["hold"] = True
     click(page, "Actualizar")
     wait_reads(page, state, 3)
@@ -156,6 +165,31 @@ def exercise(page, base, out, kind, role, width, state):
     ).to_have_count(0)
     checks.append(tag + ":credential withdrawal removes the complete private catalog")
     return dict(checks=checks, screenshots=screens)
+
+
+def exercise(page, base, out, kind, role, width, state):
+    try:
+        return _exercise(page, base, out, kind, role, width, state)
+    except Exception as error:
+        # Preserve diagnostics without recording storage, tokens or response bodies.
+        tag = f"{kind}-{role}-{width}"
+        try:
+            data = dict(
+                case=tag,
+                error_type=type(error).__name__,
+                phase=state.get("phase"),
+                deadline_clock_started=state.get("deadline_clock_started", False),
+                path=urlparse(page.url).path,
+                reads=state["reads"],
+                document=page.evaluate(
+                    """() => ({ready:document.readyState,visibility:document.visibilityState,headings:[...document.querySelectorAll('h1')].map(e=>({width:e.getBoundingClientRect().width,height:e.getBoundingClientRect().height,visibility:getComputedStyle(e).visibility,display:getComputedStyle(e).display,hiddenAncestor:!!e.closest('[hidden]'),ariaHiddenAncestor:!!e.closest('[aria-hidden="true"]')}))})"""
+                ),
+            )
+            (out / f"failure-{tag}.json").write_text(json.dumps(data, indent=2) + "\n")
+            page.screenshot(path=str(out / f"failure-{tag}.png"), animations="disabled")
+        except Exception:
+            pass
+        raise
 
 
 def main():
