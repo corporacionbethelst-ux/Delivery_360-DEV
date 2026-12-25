@@ -67,6 +67,17 @@ trabajos aprobados, digests de dos ZIP e imágenes contrastados, cachés e inven
 AMD64/ARM64 comprobados. La publicación propia de imágenes 293 se verifica por
 separado después de integrar; no debe confundirse con aprobar el CI del PR.
 
+## Sincronización del ensayo de informes
+
+El primer CI detectó una carrera en el ensayo real de informes del tablero:
+el DOM podía estar visible antes de que un callback terminara de leer el cuerpo
+HTTP y añadiera su snapshot. El ensayo espera ahora la respuesta GET del rol y
+período exactos, verifica HTTP200 y lee su JSON antes de comparar el informe.
+Se conservan los seis archivos, tres roles, ambos períodos, controles móviles,
+validación exacta del contenido y comparación de las tablas originales.
+Los registros y artefactos del intento fallido se conservan; la integración exige
+un CI completo nuevo sobre el SHA corregido.
+
 ## Límites pendientes
 
 Persisten los trece criterios externos de aceptación, dispositivos habituales,
