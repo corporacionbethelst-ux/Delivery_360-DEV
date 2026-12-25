@@ -214,9 +214,9 @@ export const riderService = {
    * Obtiene todos los riders.
    * GET /riders
    */
-  getAll: async (): Promise<Rider[]> => {
+  getAll: async (signal?: AbortSignal): Promise<Rider[]> => {
     const task = capturePrivateTask();
-    return readRiderCatalog({}, task.assertCurrent);
+    return readRiderCatalog({}, task.assertCurrent, signal);
   },
 
   /**

@@ -133,14 +133,14 @@ export const vehicleService = {
    * Obtener lista de vehículos con filtros.
    * GET /vehicles
    */
-  getAll: async (params?: Readonly<VehicleFilters>): Promise<Vehicle[]> => {
+  getAll: async (params?: Readonly<VehicleFilters>, signal?: AbortSignal): Promise<Vehicle[]> => {
     try {
       const cleanParams = normalizeVehicleFilters(params);
 
       // api.get ya devuelve los datos directamente (T), no hay que hacer .data ni extractData.
       // Enviamos los filtros vía Axios params para no construir URLs manuales y para omitir
       // valores centinela del UI como ALL, que el backend no debe recibir.
-      const response = await api.get<Vehicle[]>('/vehicles', { params: cleanParams });
+      const response = await api.get<Vehicle[]>('/vehicles', { params: cleanParams, ...(signal ? { signal } : {}) });
       return response;
     } catch (error) {
       throw handleApiError(error, 'Error fetching vehicles');

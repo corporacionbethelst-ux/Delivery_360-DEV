@@ -230,13 +230,15 @@ async function readOrders<T extends HttpOrder>(
 export async function readRiderCatalog(
   params: { status_filter?: string; is_online?: boolean },
   assertCurrent: () => void,
+  signal?: AbortSignal,
 ): Promise<Rider[]> {
   assertCurrent();
   const q = new URLSearchParams();
   if (params.status_filter) q.set("status_filter", params.status_filter);
   if (params.is_online !== undefined)
     q.set("is_online", String(params.is_online));
-  const raw = await api.get<unknown>(`/riders${q.toString() ? `?${q}` : ""}`);
+  const url = `/riders${q.toString() ? `?${q}` : ""}`;
+  const raw = signal ? await api.get<unknown>(url, { signal }) : await api.get<unknown>(url);
   assertCurrent();
   const riders = uniqueArray(raw, (row) => validateRider(row));
   const users = new Set<string>();

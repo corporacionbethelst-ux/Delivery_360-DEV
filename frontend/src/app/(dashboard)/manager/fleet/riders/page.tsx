@@ -1,6 +1,8 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useFleetCatalogRead, type CatalogReadLease } from "@/hooks/useFleetCatalogRead";
+import { toast } from "@/lib/feedback";
 import {
   Bike,
   FileText,
@@ -51,34 +53,26 @@ function Catalog() {
   const { user } = useAuthStore();
   const canCreate = !!user && ["GERENTE", "SUPERADMIN"].includes(user.role);
   const [riders, setRiders] = useState<Rider[] | null>(null),
-    [loading, setLoading] = useState(false),
     [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState(""),
     [status, setStatus] = useState("ALL");
-  const sequence = useRef(0);
+  const { busy: loading, begin, cancel } = useFleetCatalogRead();
   const load = useCallback(async () => {
-    const ticket = ++sequence.current;
-    setLoading(true);
-    setError(null);
+    let lease: CatalogReadLease | null = null;
     try {
-      const data = await riderService.getAll();
-      if (ticket === sequence.current) setRiders(data);
+      lease = begin(() => { const message = "La consulta de repartidores superó los 30 segundos. Puedes reintentar; no hubo reintento automático."; setError(message); toast.error(message); });
+      if (!lease) return;
+      setError(null);
+      const data = await riderService.getAll(lease.signal);
+      lease.assertCurrent();
+      setRiders(data);
     } catch {
-      if (ticket === sequence.current)
-        setError(
-          "No se pudieron cargar los repartidores. Se conserva la última consulta confirmada.",
-        );
+      if (!lease || lease.isCurrent()) setError("No se pudieron cargar los repartidores. Se conserva la última consulta confirmada.");
     } finally {
-      if (ticket === sequence.current) setLoading(false);
+      lease?.finish();
     }
-  }, []);
-  useEffect(() => {
-    const requests = sequence;
-    void load();
-    return () => {
-      requests.current++;
-    };
-  }, [load]);
+  }, [begin]);
+  useEffect(() => { void load(); }, [load]);
   const visible = useMemo(() => {
     const term = normalize(search);
     return (riders ?? []).filter(
@@ -122,6 +116,9 @@ function Catalog() {
               />
               Actualizar
             </button>
+            {loading && <button className={operationStyles.button} onClick={() => {
+              if (cancel()) toast.info("Consulta de repartidores cancelada. Se conserva la última lista confirmada.");
+            }}>Cancelar consulta</button>}
             {canCreate && (
               <Link
                 className={operationStyles.primaryButton}
@@ -172,7 +169,7 @@ function Catalog() {
       </section>
       {loading && (
         <OperationNotice role="status">
-          Consultando repartidores…
+          Consultando repartidores… Máximo 30 segundos; puedes cancelar sin modificar datos.
         </OperationNotice>
       )}
       {error && (
@@ -187,6 +184,7 @@ function Catalog() {
           </button>
         </OperationNotice>
       )}
+      {!loading && riders === null && !error && <OperationNotice role="status">Consulta de repartidores no confirmada. Pulsa Actualizar para consultar.</OperationNotice>}
       {riders !== null && (
         <section
           aria-label="Repartidores de la consulta confirmada"

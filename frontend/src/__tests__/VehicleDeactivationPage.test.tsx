@@ -3,8 +3,9 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import Page from "@/app/(dashboard)/manager/fleet/vehicles/page";
 import { vehicleService, type Vehicle } from "@/services/vehicle.service";
 import { clearStoredTokens, storeTokens } from "@/lib/auth-session";
+jest.mock("@/stores/authStore", () => ({ useAuthStore: () => ({ isAuthenticated: true, user: { id: "11111111-1111-4111-8111-111111111111", role: "GERENTE" } }) }));
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn() }),
 }));
 jest.mock("@/services/vehicle.service", () => ({
   vehicleService: {

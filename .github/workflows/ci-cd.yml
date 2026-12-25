@@ -980,6 +980,11 @@ jobs:
           python frontend/e2e/dashboard-export.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/dashboard-export
           python frontend/e2e/dashboard-report.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/dashboard-report
           python frontend/e2e/evidence-review.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/evidence-review
+      - name: Verify bounded legacy fleet catalogs in the production browser
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/fleet-catalog-reads.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/fleet-catalog-reads
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('browser-artifacts/**') != '' }}
         with:
@@ -1273,6 +1278,13 @@ jobs:
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-zone-directory.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/zone-directory
 
+      - name: Verify bounded legacy fleet catalogs and session isolation with the real API
+        id: fleet_catalog_reads
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-fleet-catalog-reads.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/fleet-catalog-reads
+
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1364,6 +1376,7 @@ jobs:
               "rider_directory": "${{ steps.rider_directory.outcome }}",
               "fleet_read_cancellation": "${{ steps.fleet_read_cancellation.outcome }}",
               "zone_directory": "${{ steps.zone_directory.outcome }}",
+              "fleet_catalog_reads": "${{ steps.fleet_catalog_reads.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }
