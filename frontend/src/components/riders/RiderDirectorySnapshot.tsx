@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { Users, Download, Filter } from "lucide-react";
 import {
@@ -15,6 +15,10 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  useCancellableFleetRead,
+  type FleetReadLease,
+} from "@/hooks/useCancellableFleetRead";
 import { useLocalReviewTask } from "@/hooks/useLocalReviewTask";
 import { downloadLocalEvidence } from "@/lib/local-evidence-export";
 import { toast } from "@/lib/feedback";
@@ -53,59 +57,51 @@ const flagText = (v: boolean | null, yes: string, no: string) =>
   v === null ? "Sin dato" : v ? yes : no;
 export function RiderDirectorySnapshot() {
   const begin = useLocalReviewTask();
+  const reads = useCancellableFleetRead();
+  const { busy } = reads;
   const [draft, setDraft] = useState<DirectoryQuery>(initial),
     [page, setPage] = useState<DirectoryPage | null>(null),
     [history, setHistory] = useState<(string | null)[]>([null]),
     [index, setIndex] = useState(0),
-    [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const sequence = useRef(0),
-    locked = useRef(false),
-    abort = useRef<AbortController>();
   const live = useRef({ page, draft, index, history });
   live.current = { page, draft, index, history };
-  useEffect(
-    () => () => {
-      sequence.current++;
-      abort.current?.abort();
-    },
-    [],
-  );
   const change = (value: Partial<DirectoryQuery>) => {
-    sequence.current++;
-    abort.current?.abort();
+    reads.cancel();
     setDraft((v) => ({ ...v, ...value }));
     setPage(null);
     setHistory([null]);
     setIndex(0);
   };
   const read = async (position: string | null = null, target = 0) => {
-    if (locked.current) return;
+    if (reads.isPending()) return;
     let guard: (() => void) | undefined;
-    const ticket = ++sequence.current;
+    let lease: FleetReadLease | null = null;
     try {
       const owner = begin(),
         query = directoryQuery(live.current.draft),
         bound = JSON.stringify(query);
+      owner();
+      lease = reads.start(() => {
+        try {
+          owner();
+          setError(
+            "La consulta superó los 30 segundos. Puedes consultar de nuevo; no se reintentó automáticamente.",
+          );
+        } catch {}
+      });
+      if (!lease) return;
+      const current = lease;
       guard = () => {
         owner();
-        if (
-          ticket !== sequence.current ||
-          JSON.stringify(directoryQuery(live.current.draft)) !== bound
-        )
+        current.assertCurrent();
+        if (JSON.stringify(directoryQuery(live.current.draft)) !== bound)
           throw Error("Consulta cambiada");
       };
       guard();
-      locked.current = true;
-      setBusy(true);
       setPage(null);
-      abort.current?.abort();
-      abort.current = new AbortController();
-      const value = await fetchRiderDirectory(
-        query,
-        position,
-        abort.current.signal,
-      );
+      setError("");
+      const value = await fetchRiderDirectory(query, position, current.signal);
       guard();
       setPage(value);
       setIndex(target);
@@ -121,12 +117,14 @@ export function RiderDirectorySnapshot() {
         );
       } catch {}
     } finally {
-      locked.current = false;
-      try {
-        guard?.();
-        setBusy(false);
-      } catch {}
+      lease?.finish();
     }
+  };
+  const cancelRead = () => {
+    if (reads.cancel())
+      toast.info(
+        "Consulta cancelada en esta pantalla. Puedes consultar de nuevo cuando quieras.",
+      );
   };
   const save = (format: "json" | "csv") => {
     try {
@@ -135,7 +133,7 @@ export function RiderDirectorySnapshot() {
       if (!value || busy) throw Error();
       const guard = () => {
         owner();
-        if (live.current.page !== value || locked.current)
+        if (live.current.page !== value || reads.isPending())
           throw Error("Consulta cambiada");
       };
       guard();
@@ -253,10 +251,16 @@ export function RiderDirectorySnapshot() {
         >
           Consultar directorio completo
         </button>
+        {busy && (
+          <button type="button" className={styles.button} onClick={cancelRead}>
+            Cancelar consulta
+          </button>
+        )}
       </section>
       {busy && (
         <p role="status" className="rounded-xl bg-blue-50 p-4">
-          Consultando totales y página…
+          Consultando totales y página… Puedes cancelar la espera. Límite: 30
+          segundos.
         </p>
       )}
       {page && (
