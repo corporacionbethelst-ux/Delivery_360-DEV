@@ -1,3 +1,11 @@
+## Entrega 291: consultas cancelables en flota
+
+Cancelación explícita y espera total acotada en inventario y directorio, con
+reintento manual y protección frente a respuestas/finalizaciones tardías. Modal
+central y avisos inferiores derechos. Backend, contratos y dependencias conservados;
+regresiones nuevas y recorridos anteriores obligatorios. Ver ENTREGA_291.md y
+AVANCE_291.md. Preparación 22/35 (63%): permanecen los 13 criterios externos.
+
 ## Entregas 281 a 290: directorio paginado de repartidores
 
 Lecturas acotadas y totales completos por snapshot, estados antiguos NULL visibles,

@@ -914,6 +914,7 @@ jobs:
           python frontend/e2e/vehicle-change.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-change
           python frontend/e2e/vehicle-inventory.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/vehicle-inventory
           python frontend/e2e/rider-directory.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/rider-directory
+          python frontend/e2e/fleet-read-cancellation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/fleet-read-cancellation
           python frontend/e2e/zone-create.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-create
           python frontend/e2e/zone-mutation.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-mutation
           python frontend/e2e/zone-deletion-receipts.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/zone-deletion-receipts
@@ -958,7 +959,7 @@ jobs:
 
   local-functional-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 88
+    timeout-minutes: 92
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
@@ -1227,6 +1228,12 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-rider-directory.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/rider-directory
+      - name: Verify cancellable fleet reads and bounded retry with the real API
+        id: fleet_read_cancellation
+        timeout-minutes: 6
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-fleet-read-cancellation.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/fleet-read-cancellation
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1316,6 +1323,7 @@ jobs:
               "vehicle_change": "${{ steps.vehicle_change.outcome }}",
               "vehicle_inventory": "${{ steps.vehicle_inventory.outcome }}",
               "rider_directory": "${{ steps.rider_directory.outcome }}",
+              "fleet_read_cancellation": "${{ steps.fleet_read_cancellation.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }
