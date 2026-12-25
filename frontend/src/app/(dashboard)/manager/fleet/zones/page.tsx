@@ -290,6 +290,12 @@ function ZoneCatalog() {
       {canWrite && <><ZoneDeletionReceiptLookup /><ZoneDeletionRecoveryFile disabled={mutation.busy} />
           <ZoneRecoveryVault disabled={mutation.sending || mutation.reading} /></>}
 
+      {canWrite && (
+        <Link href="/manager/fleet/zones/directory" className={operationStyles.link}>
+          Consultar directorio completo de zonas y sus totales
+        </Link>
+      )}
+
       {/* Barra de Búsqueda y Filtros Rápidos */}
       <Card className={operationStyles.panel}>
         <CardHeader className="pb-3">

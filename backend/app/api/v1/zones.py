@@ -18,6 +18,13 @@ from fastapi import (
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.schemas.zone_directory import ZoneDirectoryPage
+from app.services.zone_directory import (
+    directory as read_directory,
+    legacy_metrics,
+    PRIVATE,
+)
+from app.core.fleet_query import ensure_unique_fleet_query
 from app.schemas.zone_deletion import ZoneDeletionReceiptResponse
 from app.services import zone_deletion
 from app.api.v1.auth import get_current_user, require_role
@@ -103,8 +110,12 @@ async def _zone_stats(db: AsyncSession, zone: Zone) -> tuple[int, int]:
     return riders_count, active_orders_count
 
 
-async def _build_zone_response(db: AsyncSession, zone: Zone) -> dict:
-    riders_count, active_orders_count = await _zone_stats(db, zone)
+async def _build_zone_response(
+    db: AsyncSession, zone: Zone, metrics: tuple[int, int] | None = None
+) -> dict:
+    riders_count, active_orders_count = (
+        metrics if metrics is not None else await _zone_stats(db, zone)
+    )
     return {
         "id": str(zone.id),
         "metadata_revision": zone_metadata_revision(zone),
@@ -139,6 +150,27 @@ async def _get_zone_or_404(db: AsyncSession, zone_id: str) -> Zone:
     return zone
 
 
+@router.get("/directory", response_model=ZoneDirectoryPage)
+async def zone_directory(
+    request: Request,
+    response: Response,
+    search: str = Query("", max_length=100),
+    active: bool | None = Query(None),
+    priority: bool | None = Query(None),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=2147483647),
+    db: AsyncSession = Depends(get_db),
+    actor: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
+):
+    response.headers.update(PRIVATE)
+    ensure_unique_fleet_query(
+        request, {"search", "active", "priority", "limit", "offset"}
+    )
+    return await read_directory(
+        db, search=search, active=active, priority=priority, limit=limit, offset=offset
+    )
+
+
 @router.get("", response_model=List[ZoneResponse])
 async def list_zones(
     search: Optional[str] = Query(None, description="Buscar por nombre o código"),
@@ -168,7 +200,8 @@ async def list_zones(
         .limit(limit)
     )
     zones = result.scalars().all()
-    return [await _build_zone_response(db, zone) for zone in zones]
+    metrics = await legacy_metrics(db, zones)
+    return [await _build_zone_response(db, zone, metrics[zone.id]) for zone in zones]
 
 
 @router.get("/tariffs/exact")

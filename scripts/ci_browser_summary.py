@@ -51,6 +51,7 @@ SCENARIOS = (
     ('vehicle_inventory', 'Inventario completo, páginas y resúmenes privados'),
     ('rider_directory', 'Directorio paginado de repartidores y datos sin informar'),
     ('fleet_read_cancellation', 'Consultas de flota cancelables y reintento con API real'),
+    ('zone_directory', 'Zonas completas, métricas coherentes y resúmenes privados'),
     ('benchmark', 'Lecturas acotadas'),
     ('recovery', 'Restauración aislada'),
 )
