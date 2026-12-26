@@ -9,10 +9,12 @@ import { OperationsHeader, SectionHeading, operationStyles as styles } from '@/c
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useAuthStore } from '@/stores/authStore';
 import { capturePrivateTask } from '@/lib/private-task';
-import { getCredentialGeneration, getStoredTokens } from '@/lib/auth-session';
+import { getCredentialGeneration, getStoredTokens, expireAuthSession } from '@/lib/auth-session';
 import { baseline, catalog, initialResults, makeReport, validateContext, type CaseStatus, type RoundContext } from '@/lib/local-acceptance';
 
 import { readAcceptanceFile, type AcceptanceReport, type ResumeIdentity } from '@/lib/acceptance-file';
+
+import { FunctionalAcceptanceGuide } from '@/components/acceptance/FunctionalAcceptanceGuide';
 
 import { acceptanceCriteria, visibleAcceptanceCases, type AcceptanceFilter } from '@/lib/acceptance-triage';
 
@@ -30,20 +32,38 @@ function AcceptanceCenter() {
   const identityKey = JSON.stringify([revision.trim(), device.trim(), browser.trim(), user?.id, user?.role]);
   const identityNow = useRef(identityKey); identityNow.current = identityKey;
   const [filter, setFilter] = useState<AcceptanceFilter>('all');
+  const [caseToReview, setCaseToReview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!caseToReview) return;
+    const target = document.getElementById('acceptance-case-' + caseToReview);
+    target?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
+    target?.focus({ preventScroll: true });
+    setCaseToReview(null);
+  }, [caseToReview, filter]);
+  const reviewCase = (id: string) => { setFilter('all'); setCaseToReview(id); };
+
   const visible = visibleAcceptanceCases(results, filter).map(r => r.id);
   const criteria = acceptanceCriteria(results);
   const mountedGeneration = useRef(getCredentialGeneration()).current;
   useEffect(() => {
     // Cleanup invalidates the latest read through this stable counter object.
     const pendingReads = sequence;
-    const observe = () => { getStoredTokens(); };
+    let expired = false;
+    const observe = () => {
+      if (!getStoredTokens().accessToken && !expired) {
+        expired = true;
+        expireAuthSession({ generation: getCredentialGeneration() });
+      }
+    };
+    const visibility = () => { if (document.visibilityState === 'visible') observe(); };
     const storage = (event: StorageEvent) => {
       if (event.key === null || event.key === 'access_token' || event.key === 'refresh_token') observe();
     };
     window.addEventListener('storage', storage);
     window.addEventListener('focus', observe);
+    document.addEventListener('visibilitychange', visibility);
     alive.current = true;
-    return () => { alive.current = false; pendingReads.current++; window.removeEventListener('storage', storage); window.removeEventListener('focus', observe); };
+    return () => { alive.current = false; pendingReads.current++; window.removeEventListener('storage', storage); window.removeEventListener('focus', observe); document.removeEventListener('visibilitychange', visibility); };
   }, []);
   const assertOwner = () => {
     const task = capturePrivateTask(), live = useAuthStore.getState();
@@ -133,6 +153,7 @@ function AcceptanceCenter() {
       </div>}
       <p className="text-sm text-slate-600">Puedes descargar resultados parciales. Un fallo o bloqueo requiere una observación. Ninguna selección modifica órdenes, pagos ni el porcentaje verificado.</p>
     </section>
+    <FunctionalAcceptanceGuide results={results} onSelect={reviewCase} />
     <section className={`${styles.panel} space-y-4 p-5`} aria-label="Resultados por criterio">
       <SectionHeading icon={ListChecks} title="Resultados por criterio" description="Estos contadores describen la ronda. Cada criterio conserva su revisión responsable pendiente." />
       <div className="grid gap-3 lg:grid-cols-3">{criteria.map((c, i) => <article key={c.id} aria-label={`Resumen: ${c.title}`} className={`min-w-0 rounded-xl border p-4 ${['border-blue-200 bg-blue-50', 'border-violet-200 bg-violet-50', 'border-emerald-200 bg-emerald-50'][i]}`}>
@@ -147,7 +168,7 @@ function AcceptanceCenter() {
       <div className={`border-b p-5 ${['bg-blue-50', 'bg-violet-50', 'bg-emerald-50'][groupIndex]}`}><SectionHeading icon={ListChecks} title={criterion.title} description={criterion.owner} /><p className="mt-3 text-sm text-slate-700">{criterion.required_evidence}</p></div>
       <div className="divide-y divide-slate-200">{catalog.cases.filter(c => c.criterion === criterion.id && visible.includes(c.id)).map(c => {
         const result = results.find(r => r.id === c.id)!;
-        return <article key={c.id} className="space-y-3 p-5" data-case={c.id}>
+        return <article key={c.id} id={"acceptance-case-" + c.id} tabIndex={-1} className="scroll-mt-24 space-y-3 p-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600" data-case={c.id}>
           <h3 className="font-semibold">{c.title}</h3><p className="text-sm text-slate-700">{c.action}</p>
           <p className="rounded-xl bg-slate-50 p-3 text-sm"><strong>Resultado esperado: </strong>{c.expected}</p>
           <a className={styles.link} href={c.route} target="_blank" rel="noopener noreferrer">Abrir recorrido<ExternalLink className="h-4 w-4" aria-hidden="true" /></a>
