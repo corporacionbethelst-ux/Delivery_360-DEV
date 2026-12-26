@@ -4,6 +4,8 @@ Callers authorize the actor and own commit/rollback. Automatic document approval
 never lifts a suspension or an administratively inactive state.
 """
 
+from collections.abc import Sequence
+from typing import NamedTuple
 from uuid import UUID
 import anyio
 from fastapi import HTTPException
@@ -18,6 +20,14 @@ from app.core.document_files import (
 )
 from app.models.rider import Rider, RiderStatus, utc_now_naive
 from app.models.rider_document import RiderDocument, DocumentStatus, DocumentType
+
+
+class _ReadinessDocument(NamedTuple):
+    rider_id: UUID
+    type: DocumentType
+    status: DocumentStatus
+    file_url: str | None
+
 
 REQUIRED_DOCUMENT_TYPES = frozenset(DocumentType)
 
@@ -75,7 +85,9 @@ async def rider_documents(db: AsyncSession, rider_id: UUID) -> list[RiderDocumen
     )
 
 
-def required_document_error(documents: list[RiderDocument]) -> str | None:
+def required_document_error(
+    documents: Sequence[RiderDocument | _ReadinessDocument],
+) -> str | None:
     types = [doc.type for doc in documents]
     if len(types) != len(set(types)):
         return "Hay documentos duplicados que requieren revisión"
@@ -91,11 +103,13 @@ def required_document_error(documents: list[RiderDocument]) -> str | None:
     return None
 
 
-def _availability_error(documents: list[RiderDocument]) -> str | None:
+def _availability_error(
+    documents: Sequence[RiderDocument | _ReadinessDocument],
+) -> str | None:
     for doc in documents:
         try:
             path = resolve_document_file(doc.rider_id, doc.file_url)
-            with path.open("rb") as source:
+            with path.open("rb", buffering=0) as source:
                 if not source.read(1):
                     return "Un documento requerido está vacío"
         except (HTTPException, OSError):
@@ -104,7 +118,16 @@ def _availability_error(documents: list[RiderDocument]) -> str | None:
 
 
 async def document_readiness_error(db: AsyncSession, rider_id: UUID) -> str | None:
-    documents = await rider_documents(db, rider_id)
+    # Read committed eligibility values without loading administrative entities.
+    result = await db.execute(
+        select(
+            RiderDocument.rider_id,
+            RiderDocument.type,
+            RiderDocument.status,
+            RiderDocument.file_url,
+        ).where(RiderDocument.rider_id == rider_id)
+    )
+    documents = [_ReadinessDocument(*row) for row in result.all()]
     error = required_document_error(documents)
     return error or await anyio.to_thread.run_sync(_availability_error, documents)
 

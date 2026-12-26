@@ -311,3 +311,13 @@ resultado de la referencia por separado de la validez funcional de la medición.
 
 Ver CAPACIDAD_RECURSOS_299.md para medir CPU/memoria/actividad agregada mientras
 se ejecuta la misma referencia de50repartidores/900segundos/p95≤1000ms.
+
+
+### Entrega 300: elegibilidad documental de GPS
+
+La batería `tests/test_document_readiness_projection.py` comprueba consulta de
+cuatro campos, lectura real sin precarga, metadata y archivos actualizados y el
+lector administrativo completo. El CI incluye también las carreras y cambios
+documentales de `tests/test_rider_reporting_postgresql.py` con PostgreSQL real.
+El ensayo y la observación de recursos conservan 50 cuentas, 900 segundos y
+p95 máximo de 1.000 ms; revisar cada resultado sin presumir estabilidad.

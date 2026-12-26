@@ -1,3 +1,10 @@
+## Entrega 300: documentos de GPS con carga acotada
+
+Se leen cuatro campos documentales sin entidades administrativas y se comprueba
+un byte sin precarga en el búfer de usuario. La publicación 299 está verificada
+(18 trabajos); sus mediciones PR/main variaron y la de main incumplió un segundo.
+La medición 300 se revisará íntegra; preparación 22/35 (63%), sin cerrar R3/R4.
+
 ## Entrega299: lectura de estado bloqueada y observación de recursos
 
 Una consulta padre FOR UPDATE conserva estado fresco y campos pendientes. Se
