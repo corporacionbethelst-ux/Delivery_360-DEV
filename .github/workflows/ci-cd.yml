@@ -990,6 +990,11 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/header-layout.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/header-layout
+      - name: Verify functional acceptance guide without business writes
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/functional-acceptance-guide.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/functional-guide
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('browser-artifacts/**') != '' }}
         with:
@@ -1290,6 +1295,14 @@ jobs:
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-fleet-catalog-reads.browser.py --chromium "$chromium" --wait-request-window --artifacts-dir browser-real/fleet-catalog-reads
 
+      - name: Verify functional guide with real accounts and unchanged original data
+        id: functional_guide
+        timeout-minutes: 5
+        env:
+          SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/local-functional-acceptance-guide.browser.py --chromium "$chromium" --artifacts-dir browser-real/functional-guide --revision "$SOURCE_REVISION" --wait-request-window
       - name: Measure bounded local reads and preserve protected data
         id: benchmark
         timeout-minutes: 5
@@ -1382,6 +1395,7 @@ jobs:
               "fleet_read_cancellation": "${{ steps.fleet_read_cancellation.outcome }}",
               "zone_directory": "${{ steps.zone_directory.outcome }}",
               "fleet_catalog_reads": "${{ steps.fleet_catalog_reads.outcome }}",
+              "functional_guide": "${{ steps.functional_guide.outcome }}",
               "benchmark": "${{ steps.benchmark.outcome }}",
               "recovery": "${{ steps.recovery.outcome }}"
             }

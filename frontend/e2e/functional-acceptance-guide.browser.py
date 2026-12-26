@@ -1,0 +1,296 @@
+"""Functional acceptance navigation: declarations stay separate from verified readiness."""
+
+import argparse
+import json
+from pathlib import Path
+from urllib.parse import urlparse
+from uuid import uuid4
+from playwright.sync_api import sync_playwright, expect
+
+ROUTE = "/manager/admin/acceptance"
+
+
+def click(page, name):
+    page.get_by_role("button", name=name, exact=True).click()
+
+
+def dismiss_info(page, message):
+    notice = page.get_by_text(message, exact=True)
+    if notice.count() and notice.is_visible():
+        notice.locator("xpath=ancestor::li[@data-sonner-toast][1]").locator(
+            "button[data-close-button]"
+        ).click()
+        expect(notice).not_to_be_visible()
+
+
+def _exercise(page, base, out, role, width, actor, revision):
+    checks, screens, downloads = [], [], []
+    tag = role + "-" + str(width)
+    page.goto(base + ROUTE, wait_until="domcontentloaded")
+    expect(
+        page.get_by_role("heading", name="Aceptación local", exact=True, level=1)
+    ).to_be_visible()
+    guide = page.get_by_role("region", name="Guía de validación funcional", exact=True)
+    expect(guide).to_be_visible()
+    expect(
+        guide.get_by_text(
+            "Dos órdenes de prueba: A para entregar y B para devolver", exact=True
+        )
+    ).to_be_visible()
+    assert guide.locator("[data-functional-step]").count() == 8
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    guide.get_by_role(
+        "heading", name="Validar el ciclo funcional", exact=True
+    ).scroll_into_view_if_needed()
+    name = "guide-" + tag + ".png"
+    page.screenshot(path=str(out / name), animations="disabled")
+    screens.append(name)
+    checks.append(
+        tag + ":separate delivery and refund tracks retain the complete15case round"
+    )
+    click(page, "Revisar próximo caso prioritario")
+    page.wait_for_function("document.activeElement?.id === 'acceptance-case-fin.bcv'")
+    assert page.get_by_role("combobox").count() == 15
+    for control in page.get_by_role("combobox").all():
+        expect(control).to_be_disabled()
+    checks.append(
+        tag
+        + ":navigation focuses an existing case without enabling declarations before round identity"
+    )
+    page.get_by_label("Revisión Git (40 caracteres)", exact=True).fill(revision)
+    page.get_by_label("Dispositivo", exact=True).fill("Laboratorio controlado")
+    page.get_by_label("Navegador", exact=True).fill("Chromium")
+    click(page, "Iniciar ronda")
+    dismiss_info(
+        page, "Ronda local iniciada. Descarga los resultados antes de cerrar sesión."
+    )
+    expect(page.get_by_test_id("functional-declared-count")).to_contain_text("0/8")
+    expect(page.get_by_test_id("declared-count")).to_have_text("0/15")
+    checks.append(
+        tag + ":starting a round preserves unrun states and verified63percent baseline"
+    )
+    page.get_by_label(
+        "Resultado: Referencia BCV y cotización", exact=True
+    ).select_option("passed")
+    expect(page.get_by_test_id("functional-declared-count")).to_contain_text("1/8")
+    expect(page.get_by_test_id("declared-count")).to_have_text("1/15")
+    checks.append(
+        tag
+        + ":priority progress derives from the same declarations without completing other cases"
+    )
+    page.get_by_label("Resultado: Crear una orden USD", exact=True).select_option(
+        "failed"
+    )
+    page.get_by_label("Observación: Crear una orden USD", exact=True).fill(
+        "Incidencia controlada sin datos privados"
+    )
+    click(page, "Fallos y bloqueos")
+    assert page.locator("[data-case]").count() == 1
+    click(page, "Revisar próximo caso prioritario")
+    page.wait_for_function("document.activeElement?.id === 'acceptance-case-op.create'")
+    assert page.locator("[data-case]").count() == 15
+    expect(
+        page.get_by_label("Resultado: Crear una orden USD", exact=True)
+    ).to_have_value("failed")
+    expect(
+        page.get_by_label("Observación: Crear una orden USD", exact=True)
+    ).to_have_value("Incidencia controlada sin datos privados")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    name = "focused-" + tag + ".png"
+    page.screenshot(path=str(out / name), animations="disabled")
+    screens.append(name)
+    checks.append(
+        tag
+        + ":next unresolved case restores hidden filters and focuses without overwriting an incident"
+    )
+    with page.expect_download() as event:
+        click(page, "Descargar informe JSON")
+    download = event.value
+    assert download.failure() is None
+    name = "declaration-" + tag + ".json"
+    download.save_as(out / name)
+    downloads.append(name)
+    report = json.loads((out / name).read_text())
+    assert report["format"] == "delivery360.local-acceptance" and report["schema"] == 1
+    assert (
+        report["context"]["operator_id"] == actor
+        and report["context"]["operator_role"] == role
+    )
+    assert report["context"]["revision"] == revision and len(report["results"]) == 15
+    assert report["counts"] == dict(not_run=13, passed=1, failed=1, blocked=0)
+    assert report["baseline"] == dict(verified=22, total=35)
+    assert (
+        report["acceptance_verified"]
+        is report["changes_readiness"]
+        is report["ready_for_review"]
+        is False
+    )
+    dismiss_info(
+        page,
+        "Informe preparado para descargar. Comprueba que guardaste el archivo; sigue pendiente de revisión.",
+    )
+    checks.append(
+        tag
+        + ":export remains a partial15case operator declaration with no approval or readiness change"
+    )
+    click(page, "Preparar otra ronda")
+    expect(
+        page.get_by_role("dialog", name="¿Preparar otra ronda?", exact=True)
+    ).to_be_visible()
+    name = "review-" + tag + ".png"
+    page.screenshot(path=str(out / name), animations="disabled")
+    screens.append(name)
+    click(page, "Conservar ronda")
+    expect(page.get_by_test_id("functional-declared-count")).to_contain_text("1/8")
+    checks.append(
+        tag + ":cancelling a reset preserves the priority states and complete round"
+    )
+    page.evaluate(
+        "localStorage.removeItem('refresh_token');localStorage.removeItem('access_token');window.dispatchEvent(new StorageEvent('storage',{key:'access_token',newValue:null}));"
+    )
+    expect(
+        page.get_by_role("region", name="Guía de validación funcional", exact=True)
+    ).to_have_count(0)
+    expect(
+        page.get_by_role("button", name="Descargar informe JSON", exact=True)
+    ).to_have_count(0)
+    checks.append(
+        tag
+        + ":credential withdrawal retires the complete private guide and export controls"
+    )
+    return dict(checks=checks, screenshots=screens, downloads=downloads)
+
+
+def exercise(page, base, out, role, width, actor, revision):
+    try:
+        return _exercise(page, base, out, role, width, actor, revision)
+    except Exception as error:
+        tag = role + "-" + str(width)
+        data = dict(
+            error_type=type(error).__name__,
+            path=urlparse(page.url).path,
+            guide_count=page.get_by_role(
+                "region", name="Guía de validación funcional", exact=True
+            ).count(),
+            export_controls=page.get_by_role(
+                "button", name="Descargar informe JSON", exact=True
+            ).count(),
+        )
+        (out / ("failure-" + tag + ".json")).write_text(
+            json.dumps(data, indent=2) + "\n"
+        )
+        page.screenshot(
+            path=str(out / ("failure-" + tag + ".png")), animations="disabled"
+        )
+        raise
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--base-url", default="http://127.0.0.1:3072")
+    p.add_argument("--chromium", default="/usr/bin/chromium")
+    p.add_argument("--artifacts-dir", type=Path, required=True)
+    a = p.parse_args()
+    base = a.base_url.rstrip("/")
+    assert urlparse(base).hostname in ("localhost", "127.0.0.1")
+    a.artifacts_dir.mkdir(parents=True, exist_ok=True)
+    checks, screens, downloads, errors, writes = [], [], [], [], []
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            executable_path=a.chromium, args=["--no-sandbox", "--disable-dev-shm-usage"]
+        )
+        for role in ["SUPERADMIN", "GERENTE"]:
+            for width in [320, 1280]:
+                c = browser.new_context(
+                    viewport=dict(width=width, height=844),
+                    locale="es-VE",
+                    reduced_motion="reduce",
+                    service_workers="block",
+                    accept_downloads=True,
+                )
+                c.set_default_timeout(20000)
+                actor = str(uuid4())
+                c.add_cookies([dict(name="auth-token", value="guide296", url=base)])
+                c.add_init_script(
+                    "if(location.origin==="
+                    + json.dumps(base)
+                    + "){localStorage.setItem('app_version','1.2.1');localStorage.setItem('access_token','guide296');localStorage.setItem('refresh_token','refresh296');}"
+                )
+                c.route_web_socket("**/*", lambda _: None)
+
+                def handler(route):
+                    q = route.request
+                    u = urlparse(q.url)
+                    path = u.path.rstrip("/")
+                    headers = {
+                        "access-control-allow-origin": base,
+                        "access-control-allow-headers": "authorization,content-type",
+                        "access-control-allow-methods": "GET,OPTIONS",
+                    }
+                    if q.method == "OPTIONS":
+                        route.fulfill(status=204, headers=headers)
+                    elif q.method != "GET":
+                        writes.append(dict(method=q.method, path=path))
+                        route.abort()
+                    elif path.endswith(("/auth/me", "/users/me")):
+                        route.fulfill(
+                            json=dict(
+                                id=actor,
+                                role=role,
+                                is_active=True,
+                                email="guide@example.test",
+                                first_name="Prueba",
+                                last_name="Guía",
+                            ),
+                            headers=headers,
+                        )
+                    elif (
+                        path.startswith("/api/v1/") or u.netloc != urlparse(base).netloc
+                    ):
+                        route.fulfill(
+                            json=dict(items=[], unread_count=0), headers=headers
+                        )
+                    else:
+                        route.continue_()
+
+                c.route("**/*", handler)
+                page = c.new_page()
+                page.on("pageerror", lambda e: errors.append(str(e)))
+                result = exercise(
+                    page, base, a.artifacts_dir, role, width, actor, "a" * 40
+                )
+                checks += result["checks"]
+                screens += result["screenshots"]
+                downloads += result["downloads"]
+                c.close()
+        browser.close()
+    assert (
+        len(checks) == 32
+        and len(screens) == 12
+        and len(downloads) == 4
+        and not errors
+        and not writes
+    )
+    (a.artifacts_dir / "results.json").write_text(
+        json.dumps(
+            dict(
+                checks=checks,
+                screenshots=screens,
+                downloads=downloads,
+                page_errors=errors,
+                business_writes=writes,
+                synthetic_api=True,
+                human_acceptance=False,
+                changes_readiness=False,
+            ),
+            indent=2,
+        )
+        + "\n"
+    )
+    print(
+        "PASS32 functional guide checks,12captures,4partial declarations,no business writes"
+    )
+
+
+if __name__ == "__main__":
+    main()

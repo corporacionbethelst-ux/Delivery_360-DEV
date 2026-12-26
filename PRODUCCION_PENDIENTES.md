@@ -1,3 +1,11 @@
+## Entrega 296: validación funcional guiada
+
+Recorrido prioritario de órdenes, OTP, USD/VES y conciliación dentro de los quince
+casos existentes. Retirada de la vista privada al faltar credenciales, pruebas de
+navegador sin escrituras y comparación de tablas con cuentas reales. Ver
+ENTREGA_296.md, VALIDACION_FUNCIONAL_296.md y AVANCE_296.md.
+Preparación 22/35 (63%): la aceptación responsable sigue pendiente.
+
 ## Entrega 295: encabezados compartidos legibles
 
 Distribución adaptable del título y acciones en OperationsHeader, grupo de acciones

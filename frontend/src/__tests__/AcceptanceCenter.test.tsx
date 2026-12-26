@@ -81,3 +81,44 @@ it('handles failed file generation in a central modal', () => {
   render(<Page />); start(); jest.mocked(URL.createObjectURL).mockImplementationOnce(() => { throw Error('No se pudo generar el archivo.'); });
   click('Descargar informe JSON'); expect(screen.getByRole('dialog')).toHaveTextContent('No se pudo descargar el informe.'); expect(screen.getByRole('dialog')).not.toHaveTextContent('No se pudo generar el archivo.');
 });
+
+it('guide restores the full case list from a filter and focuses the requested article without editing declarations', () => {
+  render(<Page />); start();
+  fireEvent.change(screen.getByLabelText('Resultado: Crear una orden USD'), { target: { value: 'failed' } });
+  fireEvent.change(screen.getByLabelText('Observación: Crear una orden USD'), { target: { value: 'Incidencia local' } });
+  click('Fallos y bloqueos'); expect(screen.getAllByRole('combobox')).toHaveLength(1);
+  click('Revisar caso: Devolución con tasa original');
+  expect(screen.getAllByRole('combobox')).toHaveLength(15);
+  expect(document.activeElement).toBe(document.getElementById('acceptance-case-fin.refund'));
+  expect(screen.getByLabelText('Resultado: Crear una orden USD')).toHaveValue('failed');
+  expect(screen.getByLabelText('Observación: Crear una orden USD')).toHaveValue('Incidencia local');
+  expect(screen.getByTestId('declared-count')).toHaveTextContent('0/15');
+  expect(screen.getByLabelText('Avance verificado')).toHaveTextContent('63%');
+});
+it('guide derives priority declarations from the same round and clears them on an explicit reset', () => {
+  render(<Page />); start();
+  fireEvent.change(screen.getByLabelText('Resultado: Referencia BCV y cotización'), { target: { value: 'passed' } });
+  expect(screen.getByTestId('functional-declared-count')).toHaveTextContent('1/8');
+  click('Preparar otra ronda'); click('Conservar ronda'); expect(screen.getByTestId('functional-declared-count')).toHaveTextContent('1/8');
+  click('Preparar otra ronda'); click('Retirar borrador y continuar');
+  expect(screen.getByTestId('functional-declared-count')).toHaveTextContent('0/8');
+  expect(screen.getByTestId('declared-count')).toHaveTextContent('0/15');
+});
+
+it.each(['storage', 'focus', 'visibility'])('withdraws the private round through the existing session-expired event after missing access (%s)', event => {
+  render(<Page />); start(); const expired = jest.fn();
+  const logout = () => { expired(); mockAuth = { ...mockAuth, isAuthenticated: false }; };
+  window.addEventListener('delivery360-session-expired', logout);
+  try {
+    act(() => {
+      localStorage.removeItem('access_token'); localStorage.removeItem('refresh_token');
+      if (event === 'storage') window.dispatchEvent(new StorageEvent('storage', { key: 'access_token', newValue: null }));
+      else if (event === 'focus') window.dispatchEvent(new Event('focus'));
+      else document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('region', { name: 'Guía de validación funcional' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Descargar informe JSON' })).not.toBeInTheDocument();
+    expect(mockReplace).toHaveBeenCalledWith('/login');
+  } finally { window.removeEventListener('delivery360-session-expired', logout); }
+});

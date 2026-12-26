@@ -53,6 +53,7 @@ SCENARIOS = (
     ('fleet_read_cancellation', 'Consultas de flota cancelables y reintento con API real'),
     ('zone_directory', 'Zonas completas, métricas coherentes y resúmenes privados'),
     ('fleet_catalog_reads', 'Catálogos de flota cancelables, sesión y permisos de consulta'),
+    ('functional_guide', 'Guía del ciclo funcional y navegación de aceptación'),
     ('benchmark', 'Lecturas acotadas'),
     ('recovery', 'Restauración aislada'),
 )
