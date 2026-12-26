@@ -176,11 +176,13 @@ def stage(clients, index):
             )
             for name in ENDPOINTS
         },
-        samples=samples
+        samples=samples,
     )
 
 
-def measure(tool, sessions, duration, interval, max_p95_ms, clock, sleep):
+def measure(
+    tool, sessions, duration, interval, max_p95_ms, clock, sleep, *, before_round=None
+):
     cap.validate_sessions(sessions)
     clients = [
         MixedClient(tool.source["api_port"], s, sessions[(i + 1) % 50]["order_id"])
@@ -205,6 +207,12 @@ def measure(tool, sessions, duration, interval, max_p95_ms, clock, sleep):
     error = None
     expected = duration // interval + 1
     for index in range(expected):
+        if before_round is not None:
+            try:
+                before_round(clients, index)
+            except Exception:
+                error = "session_maintenance_failed"
+                break
         paced.wait_until(due, clock, sleep)
         actual = clock()
         if actual >= deadline:
@@ -257,9 +265,16 @@ def run(
     max_p95_ms=None,
     *,
     clock=time.monotonic,
-    sleep=time.sleep
+    sleep=time.sleep,
+    duration_limit_seconds=300,
+    session_hook=None,
 ):
-    paced.validate_options(duration_seconds, interval_seconds, max_p95_ms)
+    paced.validate_options(
+        duration_seconds,
+        interval_seconds,
+        max_p95_ms,
+        duration_limit_seconds=duration_limit_seconds,
+    )
     if interval_seconds < 15:
         raise ValueError("Cadencia GPS mínima de15segundos")
     image = cap.bench.verify_target(tool)
@@ -306,6 +321,9 @@ def run(
         }:
             raise cap.FixtureFailure("document_fixture_failed")
         report["document_eligibility"] = eligibility
+        before_round = (
+            session_hook(tool, sessions, run_id) if session_hook is not None else None
+        )
         report.update(
             measure(
                 tool,
@@ -315,6 +333,7 @@ def run(
                 max_p95_ms,
                 clock,
                 sleep,
+                before_round=before_round,
             )
         )
     except Exception:

@@ -232,3 +232,89 @@ async def test_ready_telemetry_updates_coordinates_without_changing_job_status(
             select(Rider.last_lat, Rider.last_lng).where(Rider.id == ctx["rider_id"])
         )
     ).one() == (10, -66)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [RiderStatus.ACTIVO, RiderStatus.OCUPADO])
+@pytest.mark.parametrize("assigned", [False, True])
+async def test_legacy_heartbeat_avoids_vehicle_graph_and_preserves_assignment_money_and_job(
+    submissions, status, assigned
+):
+    from sqlalchemy import event
+    from app.api.v1.riders import update_heartbeat
+    from app.models.vehicle import Vehicle
+
+    _, db, ctx = submissions
+    await ready_set(db, ctx, rider_status=status)
+    await db.execute(
+        update(RiderDocument).values(
+            status=DocumentStatus.APROBADO, updated_at=datetime.utcnow()
+        )
+    )
+    vehicle_id = None
+    if assigned:
+        vehicle = Vehicle(
+            type="MOTO",
+            plate="CAP298" + uuid4().hex[:8],
+            model="Capacity fixture",
+            color="Blue",
+            year=2025,
+            rider_id=ctx["current"][0].id,
+        )
+        db.add(vehicle)
+        await db.flush()
+        vehicle_id = vehicle.id
+        await db.execute(
+            update(Rider)
+            .where(Rider.id == ctx["rider_id"])
+            .values(assigned_vehicle_id=vehicle_id)
+        )
+    connection = await db.connection()
+
+    def geo_functions(conn):
+        for name, count in [("AsEWKB", 1), ("ST_MakePoint", 2), ("ST_SetSRID", 2)]:
+            conn.connection.dbapi_connection.create_function(
+                name, count, lambda *values: None
+            )
+
+    await connection.run_sync(geo_functions)
+    await db.commit()
+    protected = select(
+        Rider.assigned_vehicle_id,
+        Rider.wallet_balance,
+        Rider.pending_balance,
+        Rider.version,
+    ).where(Rider.id == ctx["rider_id"])
+    before = (await db.execute(protected)).one()
+    db.sync_session.expunge_all()
+    statements = []
+
+    def observe(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement.lower())
+
+    engine = db.sync_session.bind
+    event.listen(engine, "before_cursor_execute", observe)
+    try:
+        result = await update_heartbeat(
+            str(ctx["rider_id"]),
+            HeartbeatRequest(lat=10, lng=-66),
+            db,
+            ctx["current"][0],
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", observe)
+    assert (
+        set(result) == {"status", "message", "timestamp"} and result["status"] == "ok"
+    )
+    assert (await state(db, ctx)) == (status, True)
+    assert (
+        await db.execute(
+            select(Rider.last_lat, Rider.last_lng).where(Rider.id == ctx["rider_id"])
+        )
+    ).one() == (10, -66)
+    assert (await db.execute(protected)).one() == before
+    assert before[0] == vehicle_id
+    assert statements and not any(
+        "vehicles." in q or "join vehicles" in q or "from vehicles" in q
+        for q in statements
+    ), statements

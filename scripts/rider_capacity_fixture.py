@@ -11,7 +11,7 @@ def validate_context(data, environment):
         raise ValueError("Unsupported fixture command")
     if (
         type(data["action"]) is not str
-        or data["action"] not in {"seed", "cleanup"}
+        or data["action"] not in {"seed", "cleanup", "session_tokens"}
         or environment != "testing"
     ):
         raise ValueError("Testing fixture context required")
@@ -36,7 +36,7 @@ from uuid import UUID, uuid5
 from sqlalchemy import select, delete, text
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal, engine
-from app.core.security import create_access_token, hash_password
+from app.core.security import create_access_token, create_refresh_token, hash_password
 from app.models.user import User, UserRole
 from app.models.rider import Rider, RiderStatus
 from app.models.vehicle import Vehicle
@@ -125,6 +125,12 @@ async def main():
                     for i in range(50)
                 ]
             }
+        elif data["action"] == "session_tokens":
+            found = list((await db.scalars(select(User).where(User.id.in_(users), User.email.in_(emails)))).all())
+            by_id = {user.id: user for user in found}
+            if len(by_id) != 50 or any(not by_id[uid].is_active or by_id[uid].role != UserRole.REPARTIDOR or by_id[uid].token_version != 0 for uid in users):
+                raise ValueError("Testing session ownership changed")
+            result = {"refresh_sessions": [{"slot": i, "user_id": str(uid), "refresh_token": create_refresh_token(uid, token_version=0)} for i,uid in enumerate(users)]}
         else:
             # Delete only deterministic identities reserved by this run. GET-only
             # probes cannot create dependent business records or document files.

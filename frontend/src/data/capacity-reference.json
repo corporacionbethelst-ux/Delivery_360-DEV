@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "fifty-riders-one-second-v1",
+  "riders": 50,
+  "maximum_p95_ms": 1000,
+  "minimum_duration_seconds": 900,
+  "gps_interval_seconds": 15,
+  "endpoints": [
+    "heartbeat",
+    "profile",
+    "owned_orders"
+  ],
+  "percentile_basis": "each_endpoint_whole_run",
+  "latency_source": "user_request",
+  "duration_source": "user_request",
+  "scope": "local_fifty_rider_gps_and_owned_reads",
+  "representative_business_mix": false,
+  "session_refresh_interval_seconds": 600,
+  "session_endpoints": [
+    "session_refresh",
+    "session_identity"
+  ]
+}

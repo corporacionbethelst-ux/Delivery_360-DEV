@@ -1483,9 +1483,55 @@ jobs:
           sarif_file: trivy-frontend-results.sarif
           category: trivy-frontend
 
+  business-capacity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+      - name: Install bounded evidence tooling
+        run: pip install -r scripts/requirements-release.txt
+      - name: Build and start a separate marked capacity laboratory
+        run: |
+          python scripts/local_test.py init
+          python scripts/local_test.py up
+      - name: Measure the continuous fifty-rider reference with normal session renewal
+        timeout-minutes: 70
+        run: |
+          mkdir -p business-capacity
+          python scripts/business_capacity.py run --output-dir business-capacity/bundle --revision "$SOURCE_REVISION" --wait-request-window
+      - name: Independently review measurements and report reference breaches
+        run: |
+          image=$(python -c "from scripts.recovery import Recovery; from scripts.local_read_benchmark import verify_target; print(verify_target(Recovery()))")
+          python scripts/business_capacity.py review business-capacity/bundle --expected-revision "$SOURCE_REVISION" --expected-image "$image" --output business-capacity/review.json
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          report=json.loads(Path('business-capacity/review.json').read_text())
+          assert report['functional_checks_verified'] and report['production_capacity_verified'] is False and report['changes_readiness'] is False
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write('### Referencia de capacidad: laboratorio\n\n')
+              f.write('La validez de la medición y el cumplimiento de la referencia se informan por separado.\n\n')
+              f.write('Referencia de1segundo cumplida: **'+str(report['reference_met'])+'**. Capacidad productiva: **sin verificar**.\n\n')
+              for endpoint,value in report['endpoint_p95_ms'].items():f.write('- '+endpoint+': p95 '+str(value)+' ms\n')
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && hashFiles('business-capacity/**') != '' }}
+        with:
+          name: business-capacity-reference
+          path: business-capacity
+          if-no-files-found: error
+      - name: Stop only this capacity laboratory and retain its volumes
+        if: always()
+        run: python scripts/local_test.py down
+
   release-readiness:
     if: always()
-    needs: [backend-test, frontend-test, frontend-security, backend-security, backend-container, backend-arm64-runtime, release-contract, frontend-container, local-functional-test, security-scan]
+    needs: [backend-test, frontend-test, frontend-security, backend-security, backend-container, backend-arm64-runtime, release-contract, frontend-container, local-functional-test, security-scan, business-capacity]
     runs-on: ubuntu-latest
     steps:
       - name: Require every release check to pass

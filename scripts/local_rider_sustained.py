@@ -17,10 +17,14 @@ class ProbeFailure(ValueError):
     pass
 
 
-def validate_options(duration_seconds, interval_seconds, max_p95_ms):
+def validate_options(
+    duration_seconds, interval_seconds, max_p95_ms, *, duration_limit_seconds=300
+):
     if (
-        type(duration_seconds) is not int
-        or not 30 <= duration_seconds <= 300
+        type(duration_limit_seconds) is not int
+        or not 300 <= duration_limit_seconds <= 3600
+        or type(duration_seconds) is not int
+        or not 30 <= duration_seconds <= duration_limit_seconds
         or type(interval_seconds) is not int
         or not 5 <= interval_seconds <= 30
         or duration_seconds % interval_seconds

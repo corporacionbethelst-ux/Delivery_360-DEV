@@ -13,7 +13,7 @@ from fastapi import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, update
-from sqlalchemy.orm import joinedload, load_only
+from sqlalchemy.orm import joinedload, load_only, raiseload
 from pydantic import BaseModel, Field
 from typing import Optional, Any, List, Literal
 from datetime import datetime, timezone, timedelta
@@ -1355,7 +1355,9 @@ async def update_heartbeat(
                 Rider.status,
                 Rider.is_online,
                 Rider.approved_at,
-            )
+            ),
+            # GPS does not read the assigned vehicle or its related user graph.
+            raiseload(Rider.assigned_vehicle),
         )
         .where(Rider.id == _parse_uuid(rider_id, "rider_id"))
     )
