@@ -84,7 +84,17 @@ class _RecordingDB:
         self.added.append(obj)
 
     async def execute(self, *a, **k):
-        return _exec_result(scalar_one=self._rider, scalars_list=[self._rider])
+        result = _exec_result(scalar_one=self._rider, scalars_list=[self._rider])
+        columns = list(getattr(a[0], "selected_columns", ())) if a else []
+        if columns and all(
+            getattr(getattr(column, "table", None), "name", None) == "rider_documents"
+            for column in columns
+        ):
+            result.all.return_value = [
+                tuple(getattr(doc, column.key) for column in columns)
+                for doc in self.documents
+            ]
+        return result
 
     async def commit(self):
         self.commits += 1

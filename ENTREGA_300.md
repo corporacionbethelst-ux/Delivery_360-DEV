@@ -38,3 +38,11 @@ La primera medición 300 registró GPS p95 de 1.295,763 ms y no cumplió el segu
 Se conserva completa; el ajuste del pool requiere un nuevo ensayo independiente.
 La reproducción de su ciclo de conexiones no demuestra por sí sola causalidad
 sobre la latencia HTTP.
+
+La revisión del pool obtuvo GPS p95 de 696,201 ms/global de 595,095 ms y cumplió
+la referencia. La batería completa detectó dos fallos del doble de persistencia
+Fase8, que no devolvía filas para la consulta documental proyectada. Se actualiza
+solo ese doble y se incluye su archivo en el control temprano; se conservan las
+comprobaciones de persistencia y HTTP429 en la petición21. El código del producto
+no cambia por esta corrección de pruebas. Se conserva el registro del fallo y
+se exige de nuevo todo el CI y un ensayo vinculado a la fuente final.

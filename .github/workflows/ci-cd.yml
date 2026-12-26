@@ -164,7 +164,7 @@ jobs:
           DEBUG: "true"
         run: |
           cd backend
-          pytest tests/test_rider_reporting_eligibility.py tests/test_rider_reporting_postgresql.py tests/test_document_readiness_projection.py tests/test_database_pool.py tests/test_database_pool_postgresql.py -q --junitxml=rider-reporting-lock-tests.xml
+          pytest tests/test_rider_reporting_eligibility.py tests/test_rider_reporting_postgresql.py tests/test_document_readiness_projection.py tests/test_database_pool.py tests/test_database_pool_postgresql.py tests/test_fase8_integration.py -q --junitxml=rider-reporting-lock-tests.xml
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         if: ${{ !cancelled() && hashFiles('backend/rider-reporting-lock-tests.xml') != '' }}
         with:
