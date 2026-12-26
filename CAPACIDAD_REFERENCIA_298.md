@@ -90,3 +90,9 @@ laboratorio recién creado, tras comprobar entorno y marcador de base de datos.
 La preparación ocurre antes de las huellas de conservación; no adopta vínculos ni
 archivos, conserva el directorio y todos sus contenidos existentes y deja el volumen
 preparado al finalizar. No modifica datos de producción ni reduce las guardas.
+
+La primera medición completa de esta entrega queda conservada: GPS1.001,84ms,
+perfil557,268ms, órdenes398,238ms y global918,804ms. La referencia estricta por
+operación no se cumplió y no se descarta ese resultado. Se elimina una carga
+automática innecesaria de vehículo en heartbeat y se repite la medición completa;
+no se cambia el umbral, la duración ni la cadencia para aprobarla.

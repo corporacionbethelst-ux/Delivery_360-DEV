@@ -22,3 +22,8 @@ definitivo ni la aceptación de responsables. Ver CAPACIDAD_REFERENCIA_298.md.
 Cumplir la referencia local no certifica capacidad productiva. Un resultado que
 incumple el segundo queda visible, sin aprobarlo ni cambiar el porcentaje.
 El número de entregas restantes no equivale al número de criterios pendientes.
+
+La primera medición GPS quedó en1.001,84ms y se conserva como incumplimiento
+por operación; global918,804ms. Se acota una carga innecesaria de vehículo sin
+cambiar reglas de entrega o permisos. El resultado final requiere repetir la
+referencia y nunca sustituye la mezcla completa y el hardware definitivo.
