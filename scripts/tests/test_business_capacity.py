@@ -490,7 +490,8 @@ class CapacityWorkflowTests(unittest.TestCase):
             "business-capacity", workflow["jobs"]["release-readiness"]["needs"]
         )
         commands = "\n".join(step.get("run", "") for step in job["steps"])
-        self.assertIn("business_capacity.py run", commands)
+        self.assertIn("capacity_resources.py run", commands)
+        self.assertIn("capacity_resources.py review", commands)
         self.assertIn("business_capacity.py review", commands)
         self.assertIn("--expected-image", commands)
         self.assertIn("--expected-revision", commands)

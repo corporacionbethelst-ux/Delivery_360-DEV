@@ -1,3 +1,10 @@
+## Entrega299: lectura de estado bloqueada y observación de recursos
+
+Una consulta padre FOR UPDATE conserva estado fresco y campos pendientes. Se
+observan recursos durante50repartidores/15minutos con el mismo umbral1000ms.
+No hay caché de elegibilidad ni protecciones relajadas. Ver ENTREGA_299.md,
+CAPACIDAD_RECURSOS_299.md y AVANCE_299.md. Preparación22/35(63%);R3/R4pendientes.
+
 ## Entrega 298: referencia de capacidad y ensayo sostenido
 
 Cincuenta repartidores y p95 máximo de un segundo indicados por el usuario;

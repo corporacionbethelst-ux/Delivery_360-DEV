@@ -165,3 +165,49 @@ async def test_suspension_waits_for_inflight_report_then_forces_offline(
             )
         ).one() == (RiderStatus.SUSPENDIDO, False)
         assert await db.scalar(select(func.count()).select_from(RiderLiveLocation)) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [RiderStatus.ACTIVO, RiderStatus.OCUPADO])
+async def test_reporting_state_refresh_is_one_real_locked_parent_read(
+    reporting, status
+):
+    from sqlalchemy import event, inspect
+    from sqlalchemy.orm import load_only, raiseload
+    from app.services.document_review import ensure_rider_can_report_online
+
+    sessions, rider_id, _ = reporting
+    async with sessions() as reader:
+        rider = await reader.scalar(
+            select(Rider)
+            .options(
+                load_only(Rider.id, Rider.status, Rider.is_online, Rider.approved_at),
+                raiseload("*"),
+            )
+            .where(Rider.id == rider_id)
+        )
+        async with sessions() as writer:
+            await writer.execute(
+                update(Rider)
+                .where(Rider.id == rider_id)
+                .values(status=status, is_online=True)
+            )
+            await writer.commit()
+        statements = []
+
+        def capture(conn, cursor, statement, parameters, context, executemany):
+            statements.append(" ".join(statement.lower().split()))
+
+        engine = reader.sync_session.bind
+        event.listen(engine, "before_cursor_execute", capture)
+        try:
+            await ensure_rider_can_report_online(reader, rider, allow_busy=True)
+        finally:
+            event.remove(engine, "before_cursor_execute", capture)
+        parent = [
+            q for q in statements if q.startswith("select ") and " from riders " in q
+        ]
+        assert len(parent) == 1 and "for update" in parent[0]
+        assert rider.status == status and rider.is_online is True
+        assert not inspect(rider).attrs.status.history.has_changes()
+        await reader.rollback()

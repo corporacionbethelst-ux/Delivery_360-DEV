@@ -9,6 +9,7 @@ import anyio
 from fastapi import HTTPException
 from sqlalchemy import case, literal, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import set_committed_value
 
 from app.core.document_files import (
     document_revision,
@@ -27,6 +28,21 @@ async def lock_rider(db: AsyncSession, rider_id: UUID) -> None:
         is None
     ):
         raise HTTPException(status_code=404, detail="Repartidor no encontrado")
+
+
+async def lock_reporting_state(db: AsyncSession, rider: Rider) -> None:
+    """Refresh only availability fields from one locked row, retaining caller state."""
+    row = (
+        await db.execute(
+            select(Rider.status, Rider.is_online, Rider.approved_at)
+            .where(Rider.id == rider.id)
+            .with_for_update()
+        )
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Repartidor no encontrado")
+    for name, value in zip(("status", "is_online", "approved_at"), row):
+        set_committed_value(rider, name, value)
 
 
 async def lock_document(db: AsyncSession, document_id: UUID) -> RiderDocument:
@@ -196,8 +212,7 @@ async def ensure_rider_can_report_online(
     Denials persist the safety restriction before raising. Call before adding
     location rows or other changes: a denied report must not commit its payload.
     """
-    await lock_rider(db, rider.id)
-    await db.refresh(rider, attribute_names=["status", "is_online", "approved_at"])
+    await lock_reporting_state(db, rider)
     permitted = (
         (RiderStatus.ACTIVO, RiderStatus.OCUPADO)
         if allow_busy

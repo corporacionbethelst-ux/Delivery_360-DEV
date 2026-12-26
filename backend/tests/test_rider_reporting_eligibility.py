@@ -318,3 +318,103 @@ async def test_legacy_heartbeat_avoids_vehicle_graph_and_preserves_assignment_mo
         "vehicles." in q or "join vehicles" in q or "from vehicles" in q
         for q in statements
     ), statements
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [RiderStatus.ACTIVO, RiderStatus.OCUPADO])
+@pytest.mark.parametrize("online", [None, False, True])
+async def test_reporting_refresh_uses_one_parent_select_and_preserves_pending_fields(
+    submissions, status, online
+):
+    from sqlalchemy import event, inspect
+    from sqlalchemy.orm import raiseload
+
+    _, db, ctx = submissions
+    await ready_set(db, ctx, rider_status=status, online=online)
+    await db.execute(
+        update(RiderDocument).values(
+            status=DocumentStatus.APROBADO, updated_at=datetime.utcnow()
+        )
+    )
+    await db.commit()
+    rider = await db.scalar(
+        select(Rider)
+        .options(
+            load_only(
+                Rider.id, Rider.status, Rider.is_online, Rider.approved_at, Rider.notes
+            ),
+            raiseload("*"),
+        )
+        .where(Rider.id == ctx["rider_id"])
+    )
+    rider.notes = "pending-caller-note"
+    statements = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        statements.append(" ".join(statement.lower().split()))
+
+    engine = db.sync_session.bind
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        with db.no_autoflush:
+            await ensure_rider_can_report_online(db, rider, allow_busy=True)
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    parent = [q for q in statements if q.startswith("select ") and " from riders " in q]
+    assert len(parent) == 1, parent
+    assert rider.status == status and rider.is_online is online
+    assert (
+        rider.notes == "pending-caller-note"
+        and inspect(rider).attrs.notes.history.has_changes()
+    )
+    assert not inspect(rider).attrs.status.history.has_changes()
+    assert not inspect(rider).attrs.is_online.history.has_changes()
+    await db.rollback()
+
+
+@pytest.mark.asyncio
+async def test_reporting_refresh_rejects_stale_suspension_without_committing_payload(
+    submissions,
+):
+    from sqlalchemy.orm import raiseload
+
+    _, db, ctx = submissions
+    await ready_set(db, ctx, rider_status=RiderStatus.ACTIVO, online=True)
+    rider = await db.scalar(
+        select(Rider)
+        .options(
+            load_only(
+                Rider.id, Rider.status, Rider.is_online, Rider.approved_at, Rider.notes
+            ),
+            raiseload("*"),
+        )
+        .where(Rider.id == ctx["rider_id"])
+    )
+    await db.execute(
+        update(Rider)
+        .where(Rider.id == rider.id)
+        .values(status=RiderStatus.SUSPENDIDO)
+        .execution_options(synchronize_session=False)
+    )
+    await db.commit()
+    assert rider.status == RiderStatus.ACTIVO
+    with pytest.raises(HTTPException) as error:
+        await ensure_rider_can_report_online(db, rider, allow_busy=True)
+    assert error.value.status_code == 403 and rider.status == RiderStatus.SUSPENDIDO
+    assert await state(db, ctx) == (RiderStatus.SUSPENDIDO, False)
+    assert await db.scalar(select(Rider.last_lat).where(Rider.id == rider.id)) is None
+
+
+@pytest.mark.asyncio
+async def test_reporting_refresh_missing_parent_preserves_404_without_commit(
+    submissions,
+):
+    from unittest.mock import patch
+
+    _, db, ctx = submissions
+    rider = Rider(id=uuid4(), user_id=ctx["current"][0].id, status=RiderStatus.ACTIVO)
+    with patch.object(db, "commit", wraps=db.commit) as commit:
+        with pytest.raises(HTTPException) as error:
+            await ensure_rider_can_report_online(db, rider, allow_busy=True)
+        assert error.value.status_code == 404
+        commit.assert_not_awaited()
