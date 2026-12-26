@@ -132,8 +132,8 @@ def main():
     after = tool.source_tables()
     assert all(after[k] == v for k, v in before.items())
     assert (
-        len(checks) == 32
-        and len(screens) == 12
+        len(checks) == 36
+        and len(screens) == 16
         and len(downloads) == 4
         and not errors
         and not writes
@@ -166,7 +166,7 @@ def main():
         + "\n"
     )
     print(
-        "PASS33 real functional guide checks,12captures,4partial declarations,30protected tables unchanged"
+        "PASS37 real functional guide checks,16captures,4partial declarations,30protected tables unchanged"
     )
 
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { FunctionalAcceptanceGuide } from '@/components/acceptance/FunctionalAcceptanceGuide';
 import { FUNCTIONAL_STEPS, functionalAcceptance } from '@/lib/functional-acceptance';
 import { baseline, catalog, initialResults, makeReport } from '@/lib/local-acceptance';
@@ -42,4 +42,30 @@ it('lets the reviewer navigate to a specific financial case without declaring it
   const select = jest.fn(); const rows = initialResults(); render(<FunctionalAcceptanceGuide results={rows} onSelect={select} />);
   fireEvent.click(screen.getByRole('button', { name: 'Revisar caso: Devolución con tasa original' }));
   expect(select).toHaveBeenCalledWith('fin.refund'); expect(functionalAcceptance(rows).passed).toBe(0);
+});
+
+it('explains recipient delivery and local private mail without generating or declaring a code', () => {
+  const rows = initialResults().map(r => Object.freeze({ ...r, note: 'PRIVATE-OTP-NOTE' })); Object.freeze(rows);
+  const select = jest.fn(); render(<FunctionalAcceptanceGuide results={rows} onSelect={select} />);
+  fireEvent.click(screen.getByRole('button', { name: '¿Dónde recibo el OTP de prueba?' }));
+  const dialog = screen.getByRole('dialog', { name: 'Recibir el OTP autorizado' });
+  expect(dialog).toHaveTextContent('Gerente o Superadmin'); expect(dialog).toHaveTextContent('buzón local privado');
+  expect(dialog).toHaveTextContent('registra Bloqueado'); expect(dialog).toHaveTextContent('no cambies la base de datos');
+  expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument(); expect(dialog).not.toHaveTextContent('PRIVATE-OTP-NOTE');
+  expect(select).not.toHaveBeenCalled(); expect(rows.every(r => r.status === 'not_run')).toBe(true);
+});
+it('closes OTP guidance with Escape and returns keyboard focus to its trigger', async () => {
+  render(<FunctionalAcceptanceGuide results={initialResults()} onSelect={jest.fn()} />);
+  const trigger = screen.getByRole('button', { name: '¿Dónde recibo el OTP de prueba?' }); fireEvent.click(trigger);
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await waitFor(() => expect(trigger).toHaveFocus());
+});
+it('closes explanatory guidance without clearing an existing failed declaration', () => {
+  const rows = initialResults().map(r => ({ ...r, status: r.id === 'op.create' ? 'failed' as const : r.status, note: r.id === 'op.create' ? 'Incidencia conservada' : '' }));
+  const before = JSON.stringify(rows); render(<FunctionalAcceptanceGuide results={rows} onSelect={jest.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: '¿Dónde recibo el OTP de prueba?' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Entendido' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); expect(JSON.stringify(rows)).toBe(before);
+  expect(screen.getByTestId('functional-declared-count')).toHaveTextContent('0/8');
 });

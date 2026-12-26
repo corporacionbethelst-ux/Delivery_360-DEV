@@ -122,3 +122,16 @@ it.each(['storage', 'focus', 'visibility'])('withdraws the private round through
     expect(mockReplace).toHaveBeenCalledWith('/login');
   } finally { window.removeEventListener('delivery360-session-expired', logout); }
 });
+
+it('retires an open OTP help portal with the private round on credential withdrawal', () => {
+  render(<Page />); start(); click('¿Dónde recibo el OTP de prueba?');
+  expect(screen.getByRole('dialog', { name: 'Recibir el OTP autorizado' })).toBeVisible();
+  const logout = () => { mockAuth = { ...mockAuth, isAuthenticated: false }; };
+  window.addEventListener('delivery360-session-expired', logout);
+  try {
+    act(() => { localStorage.removeItem('access_token'); localStorage.removeItem('refresh_token'); window.dispatchEvent(new StorageEvent('storage', { key: 'access_token' })); });
+    expect(screen.queryByRole('dialog', { name: 'Recibir el OTP autorizado' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Guía de validación funcional' })).not.toBeInTheDocument();
+    expect(URL.createObjectURL).not.toHaveBeenCalled(); expect(mockReplace).toHaveBeenCalledWith('/login');
+  } finally { window.removeEventListener('delivery360-session-expired', logout); }
+});

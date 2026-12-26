@@ -48,6 +48,21 @@ def _exercise(page, base, out, role, width, actor, revision):
     checks.append(
         tag + ":separate delivery and refund tracks retain the complete15case round"
     )
+    click(page, "¿Dónde recibo el OTP de prueba?")
+    help_dialog = page.get_by_role(
+        "dialog", name="Recibir el OTP autorizado", exact=True
+    )
+    expect(help_dialog).to_be_visible()
+    expect(help_dialog).to_contain_text("buzón local privado")
+    expect(help_dialog).to_contain_text("registra Bloqueado")
+    assert help_dialog.get_by_role("textbox").count() == 0
+    box = help_dialog.bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= width
+    name = "otp-help-" + tag + ".png"
+    page.screenshot(path=str(out / name), animations="disabled")
+    screens.append(name)
+    click(page, "Entendido")
+    expect(help_dialog).to_have_count(0)
     click(page, "Revisar próximo caso prioritario")
     page.wait_for_function("document.activeElement?.id === 'acceptance-case-fin.bcv'")
     assert page.get_by_role("combobox").count() == 15
@@ -145,6 +160,8 @@ def _exercise(page, base, out, role, width, actor, revision):
     checks.append(
         tag + ":cancelling a reset preserves the priority states and complete round"
     )
+    click(page, "¿Dónde recibo el OTP de prueba?")
+    expect(help_dialog).to_be_visible()
     page.evaluate(
         "localStorage.removeItem('refresh_token');localStorage.removeItem('access_token');window.dispatchEvent(new StorageEvent('storage',{key:'access_token',newValue:null}));"
     )
@@ -157,6 +174,11 @@ def _exercise(page, base, out, role, width, actor, revision):
     checks.append(
         tag
         + ":credential withdrawal retires the complete private guide and export controls"
+    )
+    expect(help_dialog).to_have_count(0)
+    checks.append(
+        tag
+        + ":OTP guidance opens and closes without declarations and its private portal retires with credentials"
     )
     return dict(checks=checks, screenshots=screens, downloads=downloads)
 
@@ -265,8 +287,8 @@ def main():
                 c.close()
         browser.close()
     assert (
-        len(checks) == 32
-        and len(screens) == 12
+        len(checks) == 36
+        and len(screens) == 16
         and len(downloads) == 4
         and not errors
         and not writes
@@ -288,7 +310,7 @@ def main():
         + "\n"
     )
     print(
-        "PASS32 functional guide checks,12captures,4partial declarations,no business writes"
+        "PASS36 functional guide checks,16captures,4partial declarations,no business writes"
     )
 
 

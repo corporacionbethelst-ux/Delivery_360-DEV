@@ -150,6 +150,15 @@ def compose(data, docker, ca=None):
         "-f",
         str(ROOT / "compose.testing.yml"),
     ]
+    mail_config = STATE / "mail" / "config.json"
+    if mail_config.exists() or mail_config.is_symlink():
+        if __package__:
+            from .local_mail import overlay_path
+        else:
+            from local_mail import overlay_path
+        mailbox = overlay_path(data)
+        if mailbox is not None:
+            command += ["-f", str(mailbox)]
     if ca:
         certificate = Path(ca).resolve()
         if not certificate.is_file():
@@ -265,6 +274,8 @@ def main():
             run(["build", "api", "web"])
         wait = ["up", "--no-build", "--detach", "--wait", "--wait-timeout", "180"]
         run(wait + ["test-db", "test-redis"])
+        if str(STATE / "mail" / "compose.json") in command:
+            run(wait + ["--no-deps", "test-mail"])
         # Releasing the initializer before creating the API saves a runtime rootfs.
         # Stop an existing API before migrations; volumes and credentials survive.
         run(["rm", "--stop", "--force", "web", "api"])
