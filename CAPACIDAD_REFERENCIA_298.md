@@ -84,3 +84,9 @@ pero los manifiestos de conservación pueden contener rutas de documentos de pru
 No uses datos personales ni subas paquetes reales a Git. El resumen de revisión no
 incluye esas rutas ni identidades. La preparación permanece en22/35(63%): el ensayo
 no concede aceptación humana ni cierra automáticamente R3/R4.
+
+El ejecutor prepara únicamente el directorio `uploads/documents` si falta en un
+laboratorio recién creado, tras comprobar entorno y marcador de base de datos.
+La preparación ocurre antes de las huellas de conservación; no adopta vínculos ni
+archivos, conserva el directorio y todos sus contenidos existentes y deja el volumen
+preparado al finalizar. No modifica datos de producción ni reduce las guardas.

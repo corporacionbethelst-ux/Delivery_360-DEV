@@ -63,6 +63,9 @@ class BusinessCapacityTests(unittest.TestCase):
             )
             for index in business.maintenance_indices(count)
         ]
+        d["laboratory_preparation"] = dict(
+            documents_directory_ready=True, existed_before=True
+        )
         cls.report = d
 
     def setUp(self):
@@ -495,3 +498,104 @@ class CapacityWorkflowTests(unittest.TestCase):
         self.assertNotIn("--require-reference", commands)
         self.assertIn("report['reference_met']", commands)
         self.assertIn("business-capacity-reference", str(job))
+
+
+class FreshLaboratoryPreparationTests(unittest.TestCase):
+    def test_fresh_volume_prepares_only_documents_before_measurement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "sentinel").write_bytes(b"preserve")
+            self.assertFalse(business.prepare_document_directory(root))
+            self.assertEqual((root / "sentinel").read_bytes(), b"preserve")
+            self.assertTrue((root / "documents").is_dir())
+            self.assertEqual(list((root / "documents").iterdir()), [])
+            self.assertEqual(
+                set(p.name for p in root.iterdir()), {"sentinel", "documents"}
+            )
+
+    def test_existing_documents_and_contents_are_retained(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            documents = root / "documents"
+            documents.mkdir()
+            sentinel = documents / "existing.pdf"
+            sentinel.write_bytes(b"keep-exact")
+            self.assertTrue(business.prepare_document_directory(root))
+            self.assertEqual(sentinel.read_bytes(), b"keep-exact")
+            self.assertEqual(list(documents.iterdir()), [sentinel])
+
+    def test_links_files_and_missing_volume_never_adopt_or_mutate_external_paths(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            outside = root / "outside"
+            outside.mkdir()
+            link = root / "link"
+            link.symlink_to(outside, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                business.prepare_document_directory(link)
+            self.assertFalse((outside / "documents").exists())
+            uploads = root / "uploads"
+            uploads.mkdir()
+            (uploads / "documents").symlink_to(outside, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                business.prepare_document_directory(uploads)
+            self.assertFalse(list(outside.iterdir()))
+            (uploads / "documents").unlink()
+            (uploads / "documents").write_bytes(b"keep-file")
+            with self.assertRaises(ValueError):
+                business.prepare_document_directory(uploads)
+            self.assertEqual((uploads / "documents").read_bytes(), b"keep-file")
+            with self.assertRaises(ValueError):
+                business.prepare_document_directory(root / "missing")
+
+    def test_cli_prepares_volume_before_runner_snapshots_and_retains_private_result(
+        self,
+    ):
+        from unittest.mock import Mock
+
+        BusinessCapacityTests.setUpClass()
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            events = []
+            tool = Mock()
+            report = copy.deepcopy(BusinessCapacityTests.report)
+            report["session_maintenance"] = []
+
+            def verify(value):
+                events.append("verify")
+
+            def prepare(value):
+                events.append("prepare")
+                return dict(documents_directory_ready=True, existed_before=False)
+
+            def run(*args, **kwargs):
+                events.append("measure")
+                return report
+
+            with patch(
+                "sys.argv",
+                [
+                    "business_capacity",
+                    "run",
+                    "--output-dir",
+                    str(root / "bundle"),
+                    "--revision",
+                    REVISION,
+                ],
+            ), patch.object(
+                business.mixed.cap.bench.recovery, "Recovery", return_value=tool
+            ), patch.object(
+                business.mixed.cap.bench, "verify_target", side_effect=verify
+            ), patch.object(
+                business, "prepare_laboratory_documents", side_effect=prepare
+            ), patch.object(
+                business.mixed, "run", side_effect=run
+            ):
+                business.main()
+            self.assertEqual(events, ["verify", "prepare", "measure"])
+            manifest = json.loads((root / "bundle/manifest.json").read_text())
+            self.assertEqual(
+                manifest["report_header"]["laboratory_preparation"],
+                dict(documents_directory_ready=True, existed_before=False),
+            )
+            self.assertNotIn("token", json.dumps(manifest))

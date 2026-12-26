@@ -3,6 +3,7 @@
 import argparse
 import copy
 import hashlib
+import inspect
 import json
 import math
 from pathlib import Path
@@ -81,6 +82,69 @@ def read_profile(path=PROFILE):
 
 def encoded(data):
     return (json.dumps(data, indent=2, allow_nan=False) + "\n").encode("utf-8")
+
+
+def prepare_document_directory(uploads):
+    """Prepare only a missing child in an existing volume; retain every existing byte."""
+    if uploads.is_symlink() or not uploads.is_dir():
+        raise ValueError("Existing uploads volume required")
+    documents = uploads / "documents"
+    if documents.is_symlink():
+        raise ValueError("Document directory cannot be a link")
+    if documents.exists():
+        if not documents.is_dir():
+            raise ValueError("Document directory required")
+        return True
+    documents.mkdir(mode=0o700)
+    return False
+
+
+DOCUMENT_PREPARATION = inspect.getsource(prepare_document_directory) + r"""
+import asyncio, json, re, sys
+from pathlib import Path
+from sqlalchemy import text
+from app.core.config import settings
+from app.core.database import AsyncSessionLocal, engine
+
+async def main():
+    data=json.load(sys.stdin)
+    if settings.ENVIRONMENT != 'testing' or type(data) is not dict or set(data) != {'instance'} or type(data['instance']) is not str or not re.fullmatch('[a-f0-9]{16}',data['instance']):
+        raise ValueError('Marked testing context required')
+    async with AsyncSessionLocal() as db:
+        if await db.scalar(text('SELECT id FROM local_test_instance')) != data['instance']:
+            raise ValueError('Laboratory marker mismatch')
+    existed=prepare_document_directory(Path('uploads'))
+    await engine.dispose()
+    return dict(documents_directory_ready=True, existed_before=existed)
+
+try:
+    result=asyncio.run(main())
+except Exception:
+    result=dict(preparation_error='document_directory_not_ready')
+print('CAPACITY298:'+json.dumps(result))
+"""
+
+
+def prepare_laboratory_documents(tool):
+    raw = tool.run(
+        tool.compose[len(tool.docker) :]
+        + ["exec", "-T", "api", "python", "-c", DOCUMENT_PREPARATION],
+        data=json.dumps(dict(instance=tool.source["instance"])).encode(),
+    )
+    frames = [
+        line[len(b"CAPACITY298:") :]
+        for line in raw.splitlines()
+        if line.startswith(b"CAPACITY298:")
+    ]
+    require(len(frames) == 1)
+    result = json.loads(frames[0])
+    require(
+        type(result) is dict
+        and set(result) == {"documents_directory_ready", "existed_before"}
+        and result["documents_directory_ready"] is True
+        and type(result["existed_before"]) is bool
+    )
+    return result
 
 
 def maintenance_indices(round_count):
@@ -249,6 +313,13 @@ def nearest_rank(values):
 
 def review(data, reference, expected_image):
     reference = profile(reference)
+    preparation = data.get("laboratory_preparation")
+    require(
+        type(preparation) is dict
+        and set(preparation) == {"documents_directory_ready", "existed_before"}
+        and preparation["documents_directory_ready"] is True
+        and type(preparation["existed_before"]) is bool
+    )
     # Recompute every sample, identity slot, round, cadence, preservation and duration.
     checked = capacity_review.review(
         data,
@@ -352,6 +423,8 @@ def review(data, reference, expected_image):
         functional_checks_verified=True,
         reference_met=not breaches,
         violations=breaches,
+        laboratory_documents_directory_preexisting=preparation["existed_before"],
+        preparation_before_protected_snapshot=True,
         original_data_unchanged=True,
         original_uploads_unchanged=True,
         fixtures_removed=True,
@@ -474,6 +547,10 @@ def main():
         )
         tool = mixed.cap.bench.recovery.Recovery()
         mixed.cap.bench.verify_target(tool)
+        preparation = prepare_laboratory_documents(tool)
+        print(
+            "Verified laboratory document directory ready before protected snapshots."
+        )
         if args.wait_request_window:
             mixed.paced.wait_until(time.monotonic() + 61, time.monotonic, time.sleep)
         maintenance = []
@@ -485,6 +562,7 @@ def main():
             duration_limit_seconds=3600,
             session_hook=session_hook(maintenance),
         )
+        data["laboratory_preparation"] = preparation
         data["session_maintenance"] = maintenance
         write_bundle(args.output_dir, data, reference, reference_digest, args.revision)
         if not data["passed"]:

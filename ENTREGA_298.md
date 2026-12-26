@@ -24,3 +24,9 @@ integrar; el CI de la nueva fuente y sus artefactos se revisan primero.
 Ver CAPACIDAD_REFERENCIA_298.md y AVANCE_298.md. Persisten22/35criterios(63%): faltan
 mezcla representativa con operación/workers, aprobación responsable y entorno real;
 no se certifica R3/R4 automáticamente por aprobar una medición del laboratorio.
+
+El ejecutor prepara únicamente el directorio `uploads/documents` si falta en un
+laboratorio recién creado, tras comprobar entorno y marcador de base de datos.
+La preparación ocurre antes de las huellas de conservación; no adopta vínculos ni
+archivos, conserva el directorio y todos sus contenidos existentes y deja el volumen
+preparado al finalizar. No modifica datos de producción ni reduce las guardas.
