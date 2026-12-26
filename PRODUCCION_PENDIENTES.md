@@ -1,3 +1,13 @@
+## Entrega 298: referencia de capacidad y ensayo sostenido
+
+Cincuenta repartidores y p95 máximo de un segundo indicados por el usuario;
+quince minutos continuos confirmados por el usuario. Ensayo continuo con renovación real de
+sesiones, paquetes acotados, revisión independiente y tarjeta de referencia en
+aceptación. CI adicional en paralelo; controles anteriores conservados. La medición
+puede incumplir la referencia sin certificar producción ni ocultar el resultado.
+Ver ENTREGA_298.md, CAPACIDAD_REFERENCIA_298.md y AVANCE_298.md. Preparación22/35(63%):
+los trece cierres de responsables e infraestructura continúan pendientes.
+
 ## Entrega 297: correo OTP local privado
 
 Canal opcional del laboratorio con TLS verificado, autenticación y buzón en loopback;

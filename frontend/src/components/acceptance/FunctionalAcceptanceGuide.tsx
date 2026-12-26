@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from 'react';
+import capacityReference from '@/data/capacity-reference.json';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Route, ArrowDownRight } from 'lucide-react';
 import { operationStyles as styles, SectionHeading } from '@/components/operations/OperationsUI';
@@ -21,6 +22,16 @@ export function FunctionalAcceptanceGuide({ results, onSelect }: {
       <p className="mt-2 font-semibold text-blue-900" data-testid="functional-declared-count">{plan.passed}/{plan.total} recorridos prioritarios conformes declarados</p>
       <p className="mt-1 text-slate-700">La ronda completa conserva {plan.completeRoundTotal} casos. También debes revisar interfaz, incidencias y turnos. Estas declaraciones no cierran criterios ni modifican la preparación productiva.</p>
     </div>
+    <aside aria-label="Referencia de capacidad" className="rounded-xl border border-indigo-200 bg-gradient-to-br from-indigo-50 via-blue-50 to-cyan-50 p-4 text-sm">
+      <h3 className="font-semibold text-indigo-950">Referencia para la prueba de capacidad</h3>
+      <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+        <div className="min-w-0 rounded-lg border border-white bg-white/80 p-3"><dt className="text-slate-600">Sesiones de prueba</dt><dd className="mt-1 text-lg font-bold text-blue-800">{capacityReference.riders} repartidores</dd></div>
+        <div className="min-w-0 rounded-lg border border-white bg-white/80 p-3"><dt className="text-slate-600">Respuesta acordada</dt><dd className="mt-1 text-lg font-bold text-indigo-800">p95 ≤ {capacityReference.maximum_p95_ms / 1000} segundo</dd></div>
+        <div className="min-w-0 rounded-lg border border-white bg-white/80 p-3"><dt className="text-slate-600">{capacityReference.duration_source === 'user_request' ? 'Duración acordada' : 'Duración propuesta'}</dt><dd className="mt-1 text-lg font-bold text-cyan-800">{capacityReference.minimum_duration_seconds / 60} minutos</dd></div>
+      </dl>
+      <p className="mt-3 leading-relaxed text-slate-700">Se mide ubicación GPS, perfil, órdenes propias y renovación de sesiones. El 95% se calcula por tipo de consulta usando todas las rondas; también se informa la peor ráfaga. No cubre todavía el ciclo completo del negocio ni sus procesos en segundo plano.</p>
+      <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-950">Una medición válida puede incumplir el segundo acordado: conserva la incidencia y revisa el resultado. La capacidad productiva requiere repetir la carga representativa en el servidor definitivo; esta referencia no cambia los criterios verificados.</p>
+    </aside>
     <Dialog open={otpHelp} onOpenChange={setOtpHelp}>
       <DialogTrigger asChild><button type="button" className={styles.button + ' max-w-full whitespace-normal'}>¿Dónde recibo el OTP de prueba?</button></DialogTrigger>
       <DialogContent className="max-h-[85vh] overflow-y-auto">

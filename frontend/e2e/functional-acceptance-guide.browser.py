@@ -48,6 +48,30 @@ def _exercise(page, base, out, role, width, actor, revision):
     checks.append(
         tag + ":separate delivery and refund tracks retain the complete15case round"
     )
+    reference = guide.get_by_role(
+        "complementary", name="Referencia de capacidad", exact=True
+    )
+    expect(reference).to_contain_text("50 repartidores")
+    expect(reference).to_contain_text("p95 ≤ 1 segundo")
+    expect(reference).to_contain_text(
+        str(
+            json.loads(
+                (
+                    Path(__file__).resolve().parents[1]
+                    / "src/data/capacity-reference.json"
+                ).read_text()
+            )["minimum_duration_seconds"]
+            // 60
+        )
+        + " minutos"
+    )
+    expect(reference).to_contain_text("servidor definitivo")
+    assert reference.get_by_role("textbox").count() == 0
+    reference.scroll_into_view_if_needed()
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+    name = "capacity-reference-" + tag + ".png"
+    page.screenshot(path=str(out / name), animations="disabled")
+    screens.append(name)
     click(page, "¿Dónde recibo el OTP de prueba?")
     help_dialog = page.get_by_role(
         "dialog", name="Recibir el OTP autorizado", exact=True
@@ -180,6 +204,10 @@ def _exercise(page, base, out, role, width, actor, revision):
         tag
         + ":OTP guidance opens and closes without declarations and its private portal retires with credentials"
     )
+    checks.append(
+        tag
+        + ":approved one-second reference retains the full round and cannot grant production capacity"
+    )
     return dict(checks=checks, screenshots=screens, downloads=downloads)
 
 
@@ -287,8 +315,8 @@ def main():
                 c.close()
         browser.close()
     assert (
-        len(checks) == 36
-        and len(screens) == 16
+        len(checks) == 40
+        and len(screens) == 20
         and len(downloads) == 4
         and not errors
         and not writes
@@ -310,7 +338,7 @@ def main():
         + "\n"
     )
     print(
-        "PASS36 functional guide checks,16captures,4partial declarations,no business writes"
+        "PASS40 functional guide checks,20captures,4partial declarations,no business writes"
     )
 
 

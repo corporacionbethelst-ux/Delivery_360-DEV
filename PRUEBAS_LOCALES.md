@@ -300,3 +300,8 @@ habilita el canal local opcional con TLS y autenticación. Consulta
 CORREO_LOCAL_297.md para obtener credenciales privadas, recibir el OTP de una orden
 en ruta y desactivar el canal conservando datos. No usa proveedores de correo ni
 sustituye la aceptación humana o la configuración SMTP productiva.
+
+
+Para el ensayo sostenido de cincuenta repartidores y la referencia de p95≤1segundo,
+consulta CAPACIDAD_REFERENCIA_298.md. Usa una salida privada nueva y comprueba el
+resultado de la referencia por separado de la validez funcional de la medición.

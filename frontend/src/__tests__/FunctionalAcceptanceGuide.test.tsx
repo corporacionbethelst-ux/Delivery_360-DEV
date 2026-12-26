@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { FunctionalAcceptanceGuide } from '@/components/acceptance/FunctionalAcceptanceGuide';
 import { FUNCTIONAL_STEPS, functionalAcceptance } from '@/lib/functional-acceptance';
+import capacityReference from '@/data/capacity-reference.json';
 import { baseline, catalog, initialResults, makeReport } from '@/lib/local-acceptance';
 
 it('links eight existing priorities in operational order without duplicating or changing the fifteen cases', () => {
@@ -68,4 +69,23 @@ it('closes explanatory guidance without clearing an existing failed declaration'
   fireEvent.click(screen.getByRole('button', { name: 'Entendido' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); expect(JSON.stringify(rows)).toBe(before);
   expect(screen.getByTestId('functional-declared-count')).toHaveTextContent('0/8');
+});
+
+
+it('shows the agreed one-second reference without mutating declarations or granting production capacity', () => {
+  const rows = initialResults().map(row => Object.freeze({ ...row })); Object.freeze(rows);
+  const before = JSON.stringify(rows); const select = jest.fn(); render(<FunctionalAcceptanceGuide results={rows} onSelect={select} />);
+  const reference = screen.getByRole('complementary', { name: 'Referencia de capacidad' });
+  expect(reference).toHaveTextContent('50 repartidores'); expect(reference).toHaveTextContent('p95 ≤ 1 segundo');
+  expect(reference).toHaveTextContent(`${capacityReference.minimum_duration_seconds / 60} minutos`); expect(reference).toHaveTextContent('puede incumplir');
+  expect(reference).toHaveTextContent('servidor definitivo'); expect(reference).toHaveTextContent('no cambia los criterios verificados');
+  expect(within(reference).queryByRole('textbox')).not.toBeInTheDocument(); expect(select).not.toHaveBeenCalled();
+  expect(JSON.stringify(rows)).toBe(before); expect(functionalAcceptance(rows).passed).toBe(0);
+});
+it('keeps the approved response goal visible while OTP guidance closes without replacing existing incidents', () => {
+  const rows = initialResults().map(row => ({ ...row, status: row.id === 'op.create' ? 'failed' as const : row.status, note: row.id === 'op.create' ? 'Incidencia conservada' : '' }));
+  const before = JSON.stringify(rows); render(<FunctionalAcceptanceGuide results={rows} onSelect={jest.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: '¿Dónde recibo el OTP de prueba?' })); fireEvent.click(screen.getByRole('button', { name: 'Entendido' }));
+  expect(screen.getByRole('complementary', { name: 'Referencia de capacidad' })).toBeVisible();
+  expect(JSON.stringify(rows)).toBe(before); expect(screen.getByTestId('functional-declared-count')).toHaveTextContent('0/8');
 });
