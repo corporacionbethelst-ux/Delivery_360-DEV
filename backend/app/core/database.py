@@ -23,8 +23,10 @@ engine = create_async_engine(
     db_url,
     echo=settings.DEBUG,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    # Preserve the ceiling of 30 while reusing connections between GPS bursts.
+    # Overflow connections would be discarded on return and recreated next round.
+    pool_size=30,
+    max_overflow=0,
 )
 
 # Crear fábrica de sesiones asíncronas
