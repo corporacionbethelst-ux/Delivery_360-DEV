@@ -27,3 +27,15 @@ La 299 mostró GPS p95 de 968,582 ms en PR y 1.200,378 ms en main, con el mismo
 código. No elegir únicamente el favorable. Los runners no forman una comparación
 controlada. R3 requiere estabilidad y carga completa con escrituras y workers;
 R4 requiere el servidor definitivo. Ningún ensayo aislado cierra esos criterios.
+
+El pool conserva hasta 30 conexiones para reutilizarlas entre ráfagas, en lugar de
+conservar 10 y descartar las 20 adicionales. Mantiene el máximo anterior de 30,
+pre-ping, transacciones, timeouts y autenticación. Las pruebas cuentan conexiones
+reales abiertas/cerradas, verifican rollback e invalidación y comprueban 50
+solicitudes con PostgreSQL sin superar 30 conexiones. Mantener más conexiones
+ociosas tiene coste de memoria que deberá evaluarse por proceso en producción.
+
+La primera medición 300 registró GPS p95 de 1.295,763 ms y no cumplió el segundo.
+Se conserva completa; el ajuste del pool requiere un nuevo ensayo independiente.
+La reproducción de su ciclo de conexiones no demuestra por sí sola causalidad
+sobre la latencia HTTP.

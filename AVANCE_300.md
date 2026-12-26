@@ -20,3 +20,7 @@ no se presume el cumplimiento del segundo ni capacidad productiva.
 La publicación 299 quedó verificada con 18 trabajos aprobados. Su medición main
 incumplió la referencia (GPS p95 1.200,378 ms); la del PR había cumplido
 (968,582 ms). Se conservan ambas y se mantiene pendiente la estabilidad.
+
+Se añade reutilización del pool con el mismo máximo de 30 conexiones. La primera
+medición 300 incumplió un segundo (GPS p95 1.295,763 ms) y se conserva. La siguiente
+revisión debe informar el nuevo resultado real, sin cerrar R3/R4 por un ensayo.

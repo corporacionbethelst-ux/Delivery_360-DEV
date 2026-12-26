@@ -321,3 +321,10 @@ lector administrativo completo. El CI incluye también las carreras y cambios
 documentales de `tests/test_rider_reporting_postgresql.py` con PostgreSQL real.
 El ensayo y la observación de recursos conservan 50 cuentas, 900 segundos y
 p95 máximo de 1.000 ms; revisar cada resultado sin presumir estabilidad.
+
+Las pruebas `test_database_pool.py` y `test_database_pool_postgresql.py` verifican
+reutilización entre ráfagas, rollback, invalidación y 50 solicitudes dentro del
+límite de 30 conexiones. PostgreSQL requiere TEST_DATABASE_URL explícita y base
+test_*. Solo ejecutan SELECT 1; no modifican tablas del negocio. El pool ahora
+puede conservar 30 conexiones ociosas por proceso: evaluar el presupuesto de
+conexiones y memoria en el servidor definitivo antes de escalar procesos.
