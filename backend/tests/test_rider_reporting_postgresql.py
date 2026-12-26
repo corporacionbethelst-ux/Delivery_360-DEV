@@ -211,3 +211,75 @@ async def test_reporting_state_refresh_is_one_real_locked_parent_read(
         assert rider.status == status and rider.is_online is True
         assert not inspect(rider).attrs.status.history.has_changes()
         await reader.rollback()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["status", "file_url"])
+async def test_committed_document_change_uses_narrow_fresh_read_and_blocks_gps(
+    reporting, change
+):
+    from sqlalchemy import event
+    from sqlalchemy.orm import load_only, raiseload
+    from app.models.rider_document import RiderDocument, DocumentStatus
+    from app.services.document_review import ensure_rider_can_report_online
+
+    sessions, rider_id, doc_id = reporting
+    async with sessions() as reader:
+        rider = await reader.scalar(
+            select(Rider)
+            .options(
+                load_only(Rider.id, Rider.status, Rider.is_online, Rider.approved_at),
+                raiseload("*"),
+            )
+            .where(Rider.id == rider_id)
+        )
+        doc = await reader.get(RiderDocument, doc_id)
+        old_url = doc.file_url
+        assert doc.status == DocumentStatus.APROBADO and old_url
+        async with sessions() as writer:
+            await lock_rider(writer, rider_id)
+            values = (
+                {"status": DocumentStatus.RECHAZADO}
+                if change == "status"
+                else {"file_url": None}
+            )
+            await writer.execute(
+                update(RiderDocument).where(RiderDocument.id == doc_id).values(**values)
+            )
+            await writer.commit()
+        assert doc.status == DocumentStatus.APROBADO and doc.file_url == old_url
+        statements = []
+
+        def observe(conn, cursor, statement, parameters, context, executemany):
+            statements.append(" ".join(statement.lower().split()))
+
+        engine = reader.sync_session.bind
+        event.listen(engine, "before_cursor_execute", observe)
+        try:
+            with pytest.raises(HTTPException) as error:
+                await ensure_rider_can_report_online(reader, rider, allow_busy=True)
+            assert error.value.status_code == 403
+        finally:
+            event.remove(engine, "before_cursor_execute", observe)
+        reads = [
+            q
+            for q in statements
+            if q.startswith("select ") and " from rider_documents " in q
+        ]
+        assert len(reads) == 1
+        assert reads[0].split(" from ")[0].removeprefix("select ").split(", ") == [
+            "rider_documents.rider_id",
+            "rider_documents.type",
+            "rider_documents.status",
+            "rider_documents.file_url",
+        ]
+    async with sessions() as verify:
+        assert (
+            await verify.execute(
+                select(Rider.status, Rider.is_online).where(Rider.id == rider_id)
+            )
+        ).one() == (RiderStatus.PENDIENTE, False)
+        assert (
+            await verify.scalar(select(func.count()).select_from(RiderLiveLocation))
+            == 0
+        )
