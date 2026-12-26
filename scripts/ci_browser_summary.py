@@ -8,54 +8,67 @@ from pathlib import Path
 import re
 
 SCENARIOS = (
-    ('sessions', 'Sesiones, permisos y reinicio'),
-    ('lifecycle', 'Ciclo de órdenes'),
-    ('currency', 'Tasas USD/VES'),
-    ('order_pricing', 'Precios y comprobantes de creación'),
-    ('order_creation_lookup', 'Consulta del precio original de creación'),
-    ('order_creation_evidence', 'Copias operativas del comprobante de creación'),
-    ('order_creation_lookup_files', 'Archivos de clave y consulta desde una sesión nueva'),
-    ('order_creation_local_copy', 'Claves locales entre pestañas y retirada explícita'),
-    ('order_currency', 'Moneda de órdenes'),
-    ('collections', 'Cobros de clientes'),
-    ('refunds', 'Devoluciones de clientes'),
-    ('cashbook', 'Libro de caja'),
-    ('financial_exact', 'Transacciones exactas'),
-    ('rider_exact', 'Saldos de repartidores'),
-    ('manager_orders', 'Órdenes y exportaciones de Gerencia'),
-    ('rider_audit', 'Auditoría de repartidores'),
-    ('transactions', 'Lecturas de transacciones'),
-    ('payouts', 'Liquidaciones'),
-    ('bonuses', 'Bonos'),
-    ('order_prices', 'Precios por rol'),
-    ('profile_balance', 'Saldos del perfil'),
-    ('zone_tariffs', 'Tarifas de zonas'),
-    ('zone_factors', 'Factores de bonos de zonas'),
-    ('inbox', 'Bandeja personal'),
-    ('preferences', 'Preferencias y recuperación'),
-    ('rider_profile', 'Perfil del repartidor'),
-    ('operator_settings', 'Preferencias del operador'),
-    ('maps', 'Mapas operativos'),
-    ('shifts', 'Turnos y asistencia'),
-    ('delivery_reads', 'Lecturas de órdenes y entregas'),
-    ('zone_receipts', 'Comprobantes de eliminación de zonas'),
-    ('zone_receipt_evidence', 'Copias operativas y repetición del comprobante'),
-    ('local_acceptance', 'Declaraciones de aceptación local'),
-    ('acceptance_resume', 'Continuidad y matriz de aceptación local'),
-    ('dashboard_export', 'CSV diarios del panel operativo'),
-    ('dashboard_report', 'Resumen agregado del panel operativo'),
-    ('evidence_review', 'Matrices y comparación de evidencias locales'),
-    ('vehicle_registration', 'Registro y recuperación de vehículos'),
-    ('vehicle_copy', 'Claves de vehículo entre sesiones sin escrituras de negocio'),
-    ('vehicle_change', 'Cambios administrativos y comprobantes originales recuperables'),
-    ('vehicle_inventory', 'Inventario completo, páginas y resúmenes privados'),
-    ('rider_directory', 'Directorio paginado de repartidores y datos sin informar'),
-    ('fleet_read_cancellation', 'Consultas de flota cancelables y reintento con API real'),
-    ('zone_directory', 'Zonas completas, métricas coherentes y resúmenes privados'),
-    ('fleet_catalog_reads', 'Catálogos de flota cancelables, sesión y permisos de consulta'),
-    ('functional_guide', 'Guía del ciclo funcional y navegación de aceptación'),
-    ('benchmark', 'Lecturas acotadas'),
-    ('recovery', 'Restauración aislada'),
+    ("sessions", "Sesiones, permisos y reinicio"),
+    ("mail_otp", "Correo OTP local con TLS y buzón privado"),
+    ("lifecycle", "Ciclo de órdenes"),
+    ("currency", "Tasas USD/VES"),
+    ("order_pricing", "Precios y comprobantes de creación"),
+    ("order_creation_lookup", "Consulta del precio original de creación"),
+    ("order_creation_evidence", "Copias operativas del comprobante de creación"),
+    (
+        "order_creation_lookup_files",
+        "Archivos de clave y consulta desde una sesión nueva",
+    ),
+    ("order_creation_local_copy", "Claves locales entre pestañas y retirada explícita"),
+    ("order_currency", "Moneda de órdenes"),
+    ("collections", "Cobros de clientes"),
+    ("refunds", "Devoluciones de clientes"),
+    ("cashbook", "Libro de caja"),
+    ("financial_exact", "Transacciones exactas"),
+    ("rider_exact", "Saldos de repartidores"),
+    ("manager_orders", "Órdenes y exportaciones de Gerencia"),
+    ("rider_audit", "Auditoría de repartidores"),
+    ("transactions", "Lecturas de transacciones"),
+    ("payouts", "Liquidaciones"),
+    ("bonuses", "Bonos"),
+    ("order_prices", "Precios por rol"),
+    ("profile_balance", "Saldos del perfil"),
+    ("zone_tariffs", "Tarifas de zonas"),
+    ("zone_factors", "Factores de bonos de zonas"),
+    ("inbox", "Bandeja personal"),
+    ("preferences", "Preferencias y recuperación"),
+    ("rider_profile", "Perfil del repartidor"),
+    ("operator_settings", "Preferencias del operador"),
+    ("maps", "Mapas operativos"),
+    ("shifts", "Turnos y asistencia"),
+    ("delivery_reads", "Lecturas de órdenes y entregas"),
+    ("zone_receipts", "Comprobantes de eliminación de zonas"),
+    ("zone_receipt_evidence", "Copias operativas y repetición del comprobante"),
+    ("local_acceptance", "Declaraciones de aceptación local"),
+    ("acceptance_resume", "Continuidad y matriz de aceptación local"),
+    ("dashboard_export", "CSV diarios del panel operativo"),
+    ("dashboard_report", "Resumen agregado del panel operativo"),
+    ("evidence_review", "Matrices y comparación de evidencias locales"),
+    ("vehicle_registration", "Registro y recuperación de vehículos"),
+    ("vehicle_copy", "Claves de vehículo entre sesiones sin escrituras de negocio"),
+    (
+        "vehicle_change",
+        "Cambios administrativos y comprobantes originales recuperables",
+    ),
+    ("vehicle_inventory", "Inventario completo, páginas y resúmenes privados"),
+    ("rider_directory", "Directorio paginado de repartidores y datos sin informar"),
+    (
+        "fleet_read_cancellation",
+        "Consultas de flota cancelables y reintento con API real",
+    ),
+    ("zone_directory", "Zonas completas, métricas coherentes y resúmenes privados"),
+    (
+        "fleet_catalog_reads",
+        "Catálogos de flota cancelables, sesión y permisos de consulta",
+    ),
+    ("functional_guide", "Guía del ciclo funcional y navegación de aceptación"),
+    ("benchmark", "Lecturas acotadas"),
+    ("recovery", "Restauración aislada"),
 )
 STATES = {
     "success": "Aprobado",
@@ -83,17 +96,25 @@ def report(outcomes, revision, run_id):
     counts = {key: 0 for key in STATES}
     counts.update(Counter(normalized.values()))
     data = {
-        "schema": 1, "source_revision": revision, "run_id": int(run_id),
-        "outcomes": normalized, "counts": counts,
-        "total": len(allowed), "all_scenarios_succeeded": counts["success"] == len(allowed),
+        "schema": 1,
+        "source_revision": revision,
+        "run_id": int(run_id),
+        "outcomes": normalized,
+        "counts": counts,
+        "total": len(allowed),
+        "all_scenarios_succeeded": counts["success"] == len(allowed),
     }
     lines = [
-        "### Recorridos del laboratorio", "",
-        f"Fuente: `{revision}` · CI `{run_id}`", "",
+        "### Recorridos del laboratorio",
+        "",
+        f"Fuente: `{revision}` · CI `{run_id}`",
+        "",
         f"Aprobados: {counts['success']}/{len(allowed)}. Fallidos: {counts['failure']}. "
         f"Cancelados: {counts['cancelled']}. Omitidos: {counts['skipped']}. "
         f"Sin ejecutar: {counts['']}.",
-        "", "| Recorrido | Resultado |", "| --- | --- |",
+        "",
+        "| Recorrido | Resultado |",
+        "| --- | --- |",
     ]
     lines.extend(f"| {label} | {STATES[normalized[key]]} |" for key, label in SCENARIOS)
     return data, "\n".join(lines) + "\n"
@@ -106,7 +127,8 @@ def main():
     try:
         data, markdown = report(
             json.loads(os.environ["SCENARIO_RESULTS"]),
-            os.environ["SOURCE_REVISION"], os.environ["GITHUB_RUN_ID"],
+            os.environ["SOURCE_REVISION"],
+            os.environ["GITHUB_RUN_ID"],
         )
     except (KeyError, ValueError, TypeError):
         raise SystemExit("Invalid CI scenario metadata; payload omitted") from None
@@ -116,7 +138,9 @@ def main():
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(summary).open("a") as output:
             output.write(markdown)
-    print(f"Scenario outcomes recorded: {data['counts']['success']}/{data['total']} succeeded")
+    print(
+        f"Scenario outcomes recorded: {data['counts']['success']}/{data['total']} succeeded"
+    )
 
 
 if __name__ == "__main__":

@@ -1,3 +1,11 @@
+## Entrega 297: correo OTP local privado
+
+Canal opcional del laboratorio con TLS verificado, autenticación y buzón en loopback;
+ayuda modal para obtener el código autorizado, pruebas de conservación de datos y
+auditoría de la imagen fijada. Backend, permisos, moneda y protección OTP conservados.
+Ver ENTREGA_297.md, CORREO_LOCAL_297.md y AVANCE_297.md. Preparación 22/35 (63%): siguen
+pendientes trece cierres de responsables, proveedores e infraestructura definitiva.
+
 ## Entrega 296: validación funcional guiada
 
 Recorrido prioritario de órdenes, OTP, USD/VES y conciliación dentro de los quince

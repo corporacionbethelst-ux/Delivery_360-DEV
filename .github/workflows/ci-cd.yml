@@ -1036,6 +1036,12 @@ jobs:
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
           python frontend/e2e/local-functional.browser.py --chromium "$chromium" --restart --artifacts-dir browser-real
+      - name: Verify authenticated local SMTP OTP capture and preserve original data
+        id: mail_otp
+        timeout-minutes: 10
+        env:
+          SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/local_mail_probe.py --artifacts-dir browser-real/mail-otp --revision "$SOURCE_REVISION" --wait-request-window
       - name: Verify real order lifecycle
         id: lifecycle
         run: |
@@ -1351,6 +1357,7 @@ jobs:
           SCENARIO_RESULTS: >-
             {
               "sessions": "${{ steps.sessions.outcome }}",
+              "mail_otp": "${{ steps.mail_otp.outcome }}",
               "lifecycle": "${{ steps.lifecycle.outcome }}",
               "currency": "${{ steps.currency.outcome }}",
               "order_pricing": "${{ steps.order_pricing.outcome }}",
@@ -1445,11 +1452,26 @@ jobs:
           output: trivy-frontend-results.sarif
           severity: CRITICAL,HIGH
           exit-code: '1'
+      - name: Build minimal local mail runtime from its pinned upstream executable
+        if: ${{ !cancelled() }}
+        run: python scripts/local_mail.py image
+      - name: Scan pinned local mail dependency and fail on high or critical findings
+        if: ${{ !cancelled() }}
+        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec # 38b337fff0a2f984d5be173c99e3f633438167ec
+        with:
+          scan-type: image
+          image-ref: delivery360-local-mail:297-61b8f85e4d6bceec
+          format: json
+          output: trivy-local-mail-results.json
+          severity: CRITICAL,HIGH
+          exit-code: '1'
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('trivy-*-results.sarif') != '' }}
         with:
           name: repository-security-reports
-          path: trivy-*-results.sarif
+          path: |
+            trivy-*-results.sarif
+            trivy-local-mail-results.json
       - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: ${{ !cancelled() && hashFiles('trivy-backend-results.sarif') != '' && (github.event_name != 'pull_request' || !github.event.pull_request.head.repo.fork) }}
         with:

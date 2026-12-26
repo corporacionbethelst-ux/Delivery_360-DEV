@@ -19,11 +19,11 @@ class BrowserSummaryTests(unittest.TestCase):
     def test_complete_success_is_explicit_and_source_bound(self):
         statuses = {key: "success" for key, _ in summary.SCENARIOS}
         data, markdown = summary.report(statuses, REVISION, "123")
-        self.assertEqual(data["total"], 48)
-        self.assertEqual(data["counts"]["success"], 48)
+        self.assertEqual(data["total"], 49)
+        self.assertEqual(data["counts"]["success"], 49)
         self.assertTrue(data["all_scenarios_succeeded"])
         self.assertEqual(data["source_revision"], REVISION)
-        self.assertIn("Aprobados: 48/48", markdown)
+        self.assertIn("Aprobados: 49/49", markdown)
 
     def test_failure_cancellation_and_skip_never_become_success(self):
         for outcome in ("failure", "cancelled", "skipped", ""):
@@ -32,14 +32,14 @@ class BrowserSummaryTests(unittest.TestCase):
                 statuses["sessions"] = outcome
                 data, _ = summary.report(statuses, REVISION, "123")
                 self.assertFalse(data["all_scenarios_succeeded"])
-                self.assertEqual(data["counts"]["success"], 47)
+                self.assertEqual(data["counts"]["success"], 48)
                 self.assertEqual(data["counts"][outcome], 1)
 
     def test_missing_steps_remain_unexecuted(self):
         data, markdown = summary.report({}, REVISION, "123")
-        self.assertEqual(data["counts"][""], 48)
+        self.assertEqual(data["counts"][""], 49)
         self.assertFalse(data["all_scenarios_succeeded"])
-        self.assertIn("Sin ejecutar: 48", markdown)
+        self.assertIn("Sin ejecutar: 49", markdown)
 
     def test_unreviewed_metadata_is_rejected_without_echoing_payloads(self):
         for outcomes, revision, run in (
@@ -83,7 +83,7 @@ class BrowserSummaryTests(unittest.TestCase):
         statuses["fleet_catalog_reads"] = "failure"
         data, _ = summary.report(statuses, REVISION, "123")
         self.assertFalse(data["all_scenarios_succeeded"])
-        self.assertEqual(data["counts"]["success"], 47)
+        self.assertEqual(data["counts"]["success"], 48)
         workflow = yaml.load(
             (ROOT / ".github/workflows/ci-cd.yml").read_text(), Loader=yaml.BaseLoader
         )
@@ -109,18 +109,73 @@ class BrowserSummaryTests(unittest.TestCase):
         statuses["functional_guide"] = "failure"
         data, _ = summary.report(statuses, REVISION, "123")
         self.assertFalse(data["all_scenarios_succeeded"])
-        self.assertEqual(data["counts"]["success"], 47)
-        workflow = yaml.load((ROOT / ".github/workflows/ci-cd.yml").read_text(), Loader=yaml.BaseLoader)
-        step = next(s for s in workflow["jobs"]["local-functional-test"]["steps"] if s.get("id") == "functional_guide")
+        self.assertEqual(data["counts"]["success"], 48)
+        workflow = yaml.load(
+            (ROOT / ".github/workflows/ci-cd.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        step = next(
+            s
+            for s in workflow["jobs"]["local-functional-test"]["steps"]
+            if s.get("id") == "functional_guide"
+        )
         self.assertEqual(step["timeout-minutes"], "5")
         self.assertIn("local-functional-acceptance-guide.browser.py", step["run"])
         self.assertIn("--wait-request-window", step["run"])
         self.assertIn("--artifacts-dir browser-real/functional-guide", step["run"])
         self.assertIn('--revision "$SOURCE_REVISION"', step["run"])
-        self.assertEqual(step["env"]["SOURCE_REVISION"], "${{ github.event.pull_request.head.sha || github.sha }}")
-        production = next(s for s in workflow["jobs"]["frontend-container"]["steps"] if s.get("name") == "Verify functional acceptance guide without business writes")
+        self.assertEqual(
+            step["env"]["SOURCE_REVISION"],
+            "${{ github.event.pull_request.head.sha || github.sha }}",
+        )
+        production = next(
+            s
+            for s in workflow["jobs"]["frontend-container"]["steps"]
+            if s.get("name")
+            == "Verify functional acceptance guide without business writes"
+        )
         self.assertEqual(production["timeout-minutes"], "5")
-        self.assertIn("--artifacts-dir browser-artifacts/functional-guide", production["run"])
+        self.assertIn(
+            "--artifacts-dir browser-artifacts/functional-guide", production["run"]
+        )
+
+    def test_local_smtp_scenario_is_required_and_source_bound(self):
+        statuses = {key: "success" for key, _ in summary.SCENARIOS}
+        statuses["mail_otp"] = "failure"
+        data, _ = summary.report(statuses, REVISION, "123")
+        self.assertFalse(data["all_scenarios_succeeded"])
+        workflow = yaml.load(
+            (ROOT / ".github/workflows/ci-cd.yml").read_text(), Loader=yaml.BaseLoader
+        )
+        step = next(
+            s
+            for s in workflow["jobs"]["local-functional-test"]["steps"]
+            if s.get("id") == "mail_otp"
+        )
+        self.assertEqual(step["timeout-minutes"], "10")
+        self.assertIn("local_mail_probe.py", step["run"])
+        self.assertIn("browser-real/mail-otp", step["run"])
+        self.assertIn('--revision "$SOURCE_REVISION"', step["run"])
+        self.assertEqual(
+            step["env"]["SOURCE_REVISION"],
+            "${{ github.event.pull_request.head.sha || github.sha }}",
+        )
+
+        from scripts.local_mail import RUNTIME_IMAGE
+
+        security = workflow["jobs"]["security-scan"]["steps"]
+        mail = next(
+            s for s in security if s.get("with", {}).get("scan-type") == "image"
+        )
+        self.assertEqual(mail["with"]["image-ref"], RUNTIME_IMAGE)
+        self.assertEqual(mail["with"]["exit-code"], "1")
+        self.assertEqual(set(mail["with"]["severity"].split(",")), {"HIGH", "CRITICAL"})
+        upload = next(
+            s
+            for s in security
+            if s.get("with", {}).get("name") == "repository-security-reports"
+        )
+        self.assertIn("trivy-local-mail-results.json", upload["with"]["path"])
+        self.assertIn("trivy-*-results.sarif", upload["with"]["path"])
 
     def test_cli_writes_only_sanitized_summary_and_appends_existing_notes(self):
         with tempfile.TemporaryDirectory() as directory:

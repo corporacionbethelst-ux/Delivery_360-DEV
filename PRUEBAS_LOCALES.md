@@ -291,3 +291,12 @@ sus volúmenes.
 Esta rama incorpora la entrega 94. Mientras su PR336 siga abierto, el nuevo PR
 se apoya en esa rama para revisar solamente las devoluciones. La rama de pruebas
 contiene ambas entregas y puede probarse directamente sin fusionar PRs.
+
+
+## Buzón privado para el OTP (297)
+
+Después de arrancar y comprobar el laboratorio, `python scripts/local_mail.py up`
+habilita el canal local opcional con TLS y autenticación. Consulta
+CORREO_LOCAL_297.md para obtener credenciales privadas, recibir el OTP de una orden
+en ruta y desactivar el canal conservando datos. No usa proveedores de correo ni
+sustituye la aceptación humana o la configuración SMTP productiva.
