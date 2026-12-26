@@ -156,6 +156,21 @@ jobs:
           name: zone-directory-tests
           path: backend/zone-directory-tests.xml
           if-no-files-found: error
+      - name: Verify one locked reporting-state read and real suspension races
+        env:
+          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
+          DEBUG: "true"
+        run: |
+          cd backend
+          pytest tests/test_rider_reporting_eligibility.py tests/test_rider_reporting_postgresql.py -q --junitxml=rider-reporting-lock-tests.xml
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ !cancelled() && hashFiles('backend/rider-reporting-lock-tests.xml') != '' }}
+        with:
+          name: rider-reporting-lock-tests
+          path: backend/rider-reporting-lock-tests.xml
+          if-no-files-found: error
       - name: Run linting
         run: |
           cd backend
@@ -1503,11 +1518,12 @@ jobs:
         timeout-minutes: 70
         run: |
           mkdir -p business-capacity
-          python scripts/business_capacity.py run --output-dir business-capacity/bundle --revision "$SOURCE_REVISION" --wait-request-window
+          python scripts/capacity_resources.py run --output-dir business-capacity/bundle --resources-out business-capacity/resources.json --revision "$SOURCE_REVISION" --wait-request-window
       - name: Independently review measurements and report reference breaches
         run: |
           image=$(python -c "from scripts.recovery import Recovery; from scripts.local_read_benchmark import verify_target; print(verify_target(Recovery()))")
           python scripts/business_capacity.py review business-capacity/bundle --expected-revision "$SOURCE_REVISION" --expected-image "$image" --output business-capacity/review.json
+          python scripts/capacity_resources.py review business-capacity/resources.json --expected-revision "$SOURCE_REVISION" --expected-image "$image" --output business-capacity/resource-review.json
           python - <<'PY'
           import json, os
           from pathlib import Path

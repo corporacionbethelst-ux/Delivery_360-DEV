@@ -305,3 +305,9 @@ sustituye la aceptación humana o la configuración SMTP productiva.
 Para el ensayo sostenido de cincuenta repartidores y la referencia de p95≤1segundo,
 consulta CAPACIDAD_REFERENCIA_298.md. Usa una salida privada nueva y comprueba el
 resultado de la referencia por separado de la validez funcional de la medición.
+
+
+## Recursos del ensayo sostenido299
+
+Ver CAPACIDAD_RECURSOS_299.md para medir CPU/memoria/actividad agregada mientras
+se ejecuta la misma referencia de50repartidores/900segundos/p95≤1000ms.
