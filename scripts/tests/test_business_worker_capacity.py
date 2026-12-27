@@ -98,6 +98,56 @@ def evidence():
 
 
 class BusinessWorkerTests(unittest.TestCase):
+    def test_approved_profile_and_exported_plan_keep_the_same_workload(self):
+        data, digest = load.reference()
+        before = copy.deepcopy(data)
+        load.validate_reference(data)
+        self.assertEqual(data, before)
+        self.assertEqual(
+            data["order_cycles"] * data["order_cycle_interval_seconds"],
+            data["minimum_duration_seconds"],
+        )
+        self.assertEqual(data["order_cycles"] * data["sla_tasks_per_cycle"], 30)
+        self.assertRegex(digest, r"^sha256:[a-f0-9]{64}$")
+
+    def test_modified_cadence_scope_or_worker_cannot_relabel_the_approved_load(self):
+        data, _ = load.reference()
+        for name, value in [
+            ("schema", True),
+            ("riders", 50.0),
+            ("order_cycle_interval_seconds", 15),
+            ("order_completion_offset_seconds", 60),
+            ("worker_concurrency", 2),
+            ("worker_queue", "celery"),
+            ("latency_basis", "fast_rounds"),
+            ("approval_basis", "engineering_proposal"),
+            ("production_capacity_verified", True),
+            ("sla_clock_fixture", "real_customer"),
+            ("latency_endpoints", ["heartbeat"]),
+            ("unknown", 1),
+        ]:
+            changed = copy.deepcopy(data)
+            changed[name] = value
+            with self.subTest(field=name), self.assertRaises(ValueError):
+                load.validate_reference(changed)
+        for bad in [
+            None,
+            [],
+            {key: value for key, value in data.items() if key != "order_cycles"},
+        ]:
+            with self.assertRaises(ValueError):
+                load.validate_reference(bad)
+
+    def test_mixed_and_read_profiles_cannot_disagree_silently(self):
+        reads, digest = load.business.read_profile()
+        with patch.object(
+            load.business,
+            "read_profile",
+            return_value=({**reads, "riders": 49}, digest),
+        ):
+            with self.assertRaises(ValueError):
+                load.reference()
+
     def test_restore_starts_only_the_identified_api_without_setup_dependencies(self):
         import hashlib
 
