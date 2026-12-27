@@ -182,7 +182,7 @@ def _exercise(page, base, out, role, width, actor, revision):
     assert "/manager/admin/review" in content
     dismiss_info(
         page,
-        "Informe preparado para descargar. Comprueba que guardaste el archivo; sigue pendiente de revisión.",
+        "Recorrido preparado para descargar. Incluye los 15 casos sin observaciones ni cuentas; la aceptación sigue pendiente.",
     )
     checks.append(
         tag

@@ -114,7 +114,7 @@ function AcceptanceCenter() {
       anchor.download = `delivery360-${handoff ? 'recorrido' : 'aceptacion'}-${context.revision.slice(0, 12)}.${handoff ? 'md' : 'json'}`;
       document.body.appendChild(anchor);
       try { task.assertCurrent(); anchor.click(); } finally { anchor.remove(); }
-      toast.info('Informe preparado para descargar. Comprueba que guardaste el archivo; sigue pendiente de revisión.');
+      toast.info(handoff ? 'Recorrido preparado para descargar. Incluye los 15 casos sin observaciones ni cuentas; la aceptación sigue pendiente.' : 'Informe preparado para descargar. Comprueba que guardaste el archivo; sigue pendiente de revisión.');
     } catch { setError('No se pudo descargar el informe. Revisa la sesión y las observaciones de los casos fallidos o bloqueados; después vuelve a intentarlo.'); }
     finally { if (url) { const captured = url; window.setTimeout(() => URL.revokeObjectURL(captured), 1000); } }
   };

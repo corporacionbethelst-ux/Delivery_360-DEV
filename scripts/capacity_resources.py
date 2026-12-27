@@ -256,7 +256,7 @@ class Sampler:
         )
 
 
-def review(data, revision, image):
+def review(data, revision, image, *, window="driver_startup_through_cleanup"):
     business.valid_revision(revision)
     require(
         type(data) is dict
@@ -287,7 +287,9 @@ def review(data, revision, image):
     require(
         data.get("driver_succeeded") is True
         and data.get("container_identity_stable") is True
-        and data.get("window") == "driver_startup_through_cleanup"
+        and window
+        in {"driver_startup_through_cleanup", "driver_startup_through_measurement"}
+        and data.get("window") == window
         and data.get("includes_profiler_overhead") is True
         and data.get("sampler_database_queries_included") is True
     )

@@ -1580,7 +1580,7 @@ jobs:
         timeout-minutes: 70
         run: |
           mkdir -p business-worker-capacity
-          python scripts/business_worker_capacity.py run --output-dir business-worker-capacity/measurement --revision "$SOURCE_REVISION" --wait-request-window
+          python scripts/business_worker_capacity.py run --output-dir business-worker-capacity/measurement --revision "$SOURCE_REVISION" --wait-request-window --restore-laboratory
       - name: Independently require the agreed one-second business reference
         run: |
           image=$(python -c "from scripts.recovery import Recovery; from scripts.local_read_benchmark import verify_target; print(verify_target(Recovery()))")

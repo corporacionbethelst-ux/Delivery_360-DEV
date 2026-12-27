@@ -185,6 +185,7 @@ async def test_business_fixture_real_order_otp_scope_and_cleanup_preserve_origin
             }
 
     original = await snapshot()
+    baseline = await execute(worker, "baseline", slot=0)
     seeded = await execute(rider, "seed")
     actor = await execute(worker, "seed", slot=0)
     headers = {"Authorization": "Bearer " + actor["access_token"]}
@@ -253,11 +254,27 @@ async def test_business_fixture_real_order_otp_scope_and_cleanup_preserve_origin
             select(Financial).where(Financial.source_id == str(did))
         )
         assert earned is not None and earned.amount == Decimal("2.50")
-    # Redis cleanup is the only mocked I/O here; all ownership/FK/row checks are real PG.
-    from unittest.mock import MagicMock
+    assert await execute(worker, "verify", slot=0) == baseline
+    # Install the actual historical guard: a completed bonus cannot be deleted.
+    from tests.test_bonus_currency_postgresql import migrate
+    from sqlalchemy.exc import DBAPIError
 
-    monkeypatch.setattr(worker["Redis"], "from_url", MagicMock())
-    monkeypatch.setattr(worker["celery_app"], "AsyncResult", MagicMock())
-    assert await execute(worker, "cleanup", slot=0) == {"remaining_business_rows": 0}
-    assert await execute(rider, "cleanup") == {"remaining_fixture_rows": 0}
-    assert await snapshot() == original
+    await migrate(engine, "install_guards")
+    with pytest.raises(DBAPIError):
+        async with sessions() as db:
+            await db.execute(text("DELETE FROM deliveries WHERE id=:id"), {"id": did})
+            await db.commit()
+    async with sessions() as db:
+        assert await db.get(Delivery, did) is not None
+    assert await execute(worker, "verify", slot=0) == baseline
+    # An unrelated write must remain visible in the recovery preflight.
+    async with sessions() as db:
+        await db.execute(
+            text(
+                "UPDATE orders SET customer_name='Foreign change' WHERE id<>:own AND external_id IS NULL"
+            ),
+            {"own": UUID(oid)},
+        )
+        await db.commit()
+    assert await execute(worker, "verify", slot=0) != baseline
+    assert await snapshot() != original

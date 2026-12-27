@@ -357,7 +357,7 @@ En un laboratorio exclusivo y marcado, ya iniciado con `local_test.py`, ejecutar
 
 ```bash
 mkdir -p evidencia-302
-python scripts/business_worker_capacity.py run --output-dir evidencia-302/medicion --revision "$SOURCE_REVISION" --wait-request-window
+python scripts/business_worker_capacity.py run --output-dir evidencia-302/medicion --revision "$SOURCE_REVISION" --wait-request-window --restore-laboratory
 image=$(python -c "from scripts.recovery import Recovery; from scripts.local_read_benchmark import verify_target; print(verify_target(Recovery()))")
 python scripts/business_worker_capacity.py review evidencia-302/medicion --expected-revision "$SOURCE_REVISION" --expected-image "$image" --output evidencia-302/revision.json
 ```
@@ -374,3 +374,5 @@ En `/manager/admin/acceptance`, iniciar una ronda por responsable, dispositivo y
 navegador. Descargar el recorrido para coordinar los 15 casos y conservar los
 JSON originales para consolidarlos en `/manager/admin/review`. Ninguna descarga,
 importación ni declaración acredita aprobación humana o capacidad productiva.
+
+La carga combinada requiere uso exclusivo del laboratorio marcado: conserva un dump privado, rechaza cambios ajenos y restaura la base inicial sin desactivar triggers históricos. No se ejecuta sobre producción.

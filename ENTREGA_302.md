@@ -40,6 +40,17 @@ exigen el marcador de testing y propiedad de cada orden, entrega y asiento.
 Se detiene el consumidor antes de retirar sus datos. La conservación se compara
 contra todas las tablas del laboratorio y los archivos originales.
 
+El modo requiere `--restore-laboratory` y un laboratorio exclusivo de testing.
+Antes de sembrar guarda un dump privado de PostgreSQL con SHA256 y permisos 0600.
+Tras medir detiene el muestreo de recursos y el consumidor, retira los documentos
+propios y compara las 55 tablas, excluyendo únicamente registros cuya propiedad
+del ensayo se validó. Un cambio ajeno impide restaurar. Cierra las conexiones de
+la API, confirma que no quedan clientes y restaura el respaldo en una transacción;
+reinicia la misma API y verifica todas las filas y los dos triggers históricos.
+No desactiva las protecciones de bonos ni intenta borrar entregas congeladas.
+La ventana de recursos incluye la medición completa; la recuperación posterior
+se acredita por separado, sin descartar muestras fallidas del periodo medido.
+
 ## Aceptación funcional
 
 La pantalla `/manager/admin/acceptance` permite descargar el recorrido conjunto

@@ -4,6 +4,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import select
@@ -11,7 +12,7 @@ import subprocess
 import time
 from types import MethodType
 from urllib.request import Request, ProxyHandler, build_opener
-from uuid import UUID
+from uuid import UUID, uuid4
 
 if __package__:
     from . import (
@@ -125,6 +126,121 @@ class PrivateChannel:
             self.diagnostic.close()
 
 
+class LaboratoryBaseline:
+    """Explicit exclusive-lab recovery, without disabling historical guards."""
+
+    def __init__(self, tool):
+        self.tool = tool
+        self.image = mixed.cap.bench.verify_target(tool)
+        self.rows = command(tool, "baseline", str(uuid4()))
+        self.guards = tool.source_sql(
+            "SELECT count(*) FROM pg_trigger WHERE tgrelid='public.deliveries'::regclass AND tgname IN ('preserve_delivery_bonus','preserve_delivery_bonus_factors') AND tgenabled='O'"
+        )
+        require(self.guards == "2")
+        self.tables = tool.source_tables()
+        require(set(self.rows) == set(self.tables))
+        self.path = tool.root / ("business-baseline-" + str(uuid4()) + ".private")
+        raw = tool.source_exec(
+            "pg_dump", "-U", "local_test", "-d", "test_delivery360_manual", "-Fc"
+        )
+        require(raw.startswith(b"PGDMP") and len(raw) <= mixed.cap.bench.recovery.LIMIT)
+        with os.fdopen(
+            os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb"
+        ) as stream:
+            stream.write(raw)
+            stream.flush()
+            os.fsync(stream.fileno())
+        self.digest = hashlib.sha256(raw).hexdigest()
+        require(tool.source_tables() == self.tables)
+        require(command(tool, "baseline", str(uuid4())) == self.rows)
+        self.restored = False
+
+    def restore(self, workload, run_id):
+        tool = self.tool
+        require(mixed.cap.bench.verify_target(tool) == self.image)
+        docs = mixed.document_command(tool, "cleanup", run_id)
+        require(docs == {"remaining_document_rows": 0, "remaining_document_folders": 0})
+        self.unowned = workload.channel.command("verify")
+        require(self.unowned == self.rows)
+        checkpoint = tool.source_tables()
+        workload.channel.close()
+        workload.channel = None
+        compose = tool.compose[len(tool.docker) :]
+        tool.run(compose + ["stop", "-t", "10", "api"])
+        # Refuse recovery if another client changed the lab during shutdown.
+        require(
+            tool.source_sql("SELECT id FROM local_test_instance")
+            == tool.source["instance"]
+        )
+        require(
+            tool.source_sql(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND backend_type='client backend'"
+            )
+            == "0"
+        )
+        require(tool.source_tables() == checkpoint)
+        raw = self.path.read_bytes()
+        require(
+            hashlib.sha256(raw).hexdigest() == self.digest and raw.startswith(b"PGDMP")
+        )
+        tool.run(
+            compose
+            + [
+                "exec",
+                "-T",
+                "test-db",
+                "pg_restore",
+                "--clean",
+                "--if-exists",
+                "--exit-on-error",
+                "--single-transaction",
+                "-U",
+                "local_test",
+                "-d",
+                "test_delivery360_manual",
+            ],
+            data=raw,
+        )
+        require(tool.source_tables() == self.tables)
+        tool.run(compose + ["start", "api"])
+        ready = False
+        for _ in range(30):
+            try:
+                status, value = mixed.cap.bench.recovery.local_test.api_request(
+                    "http://127.0.0.1:" + str(tool.source["api_port"]), "/health/ready"
+                )
+                ready = status == 200 and value.get("checks") == {
+                    "database": True,
+                    "redis": True,
+                }
+                if ready:
+                    break
+            except Exception:
+                pass
+            time.sleep(1)
+        require(ready and mixed.cap.bench.verify_target(tool) == self.image)
+        require(tool.source_tables() == self.tables)
+        require(
+            tool.source_sql(
+                "SELECT count(*) FROM pg_trigger WHERE tgrelid='public.deliveries'::regclass AND tgname IN ('preserve_delivery_bonus','preserve_delivery_bonus_factors') AND tgenabled='O'"
+            )
+            == self.guards
+        )
+        require(command(tool, "forget", run_id) == {"own_task_keys_removed": True})
+        self.restored = True
+
+    def report(self):
+        return dict(
+            schema=1,
+            mode="exclusive_marked_testing_baseline",
+            backup_sha256=self.digest,
+            baseline=self.rows,
+            unowned_before_restore=getattr(self, "unowned", None),
+            restored=self.restored,
+            historical_guards_preserved=self.restored and self.guards == "2",
+        )
+
+
 def request(port, token, method, path, body=None, expected=200):
     require(type(port) is int and 1024 <= port <= 65535)
     require(path.startswith("/orders") or path.startswith("/deliveries/"))
@@ -174,7 +290,8 @@ def owned_sample(client, name):
 
 
 class Workload:
-    def __init__(self):
+    def __init__(self, baseline=None):
+        self.baseline = baseline
         self.cycles, self.tasks, self.windows, self.api_samples = [], [], [], []
         self.pool = ThreadPoolExecutor(max_workers=1)
         self.worker_started = self.fixtures_attempted = False
@@ -404,9 +521,12 @@ class Workload:
 
     def cleanup(self, tool, run_id):
         try:
+            if hasattr(self, "sampler"):
+                self.resources = self.sampler.finish(False)
+                self.resources["window"] = "driver_startup_through_measurement"
             self.cleanup_owned(tool, run_id)
         finally:
-            if hasattr(self, "channel"):
+            if getattr(self, "channel", None) is not None:
                 self.channel.close()
             if hasattr(self, "previous_run"):
                 if self.previous_run is None:
@@ -432,8 +552,9 @@ class Workload:
             self.worker_stopped = True
         if self.fixtures_attempted:
             require(self.fixtures_owned)
-            result = self.channel.command("cleanup")
-            require(result == {"remaining_business_rows": 0})
+            require(self.baseline is not None)
+            self.baseline.restore(self, run_id)
+            require(self.baseline.restored)
             self.cleaned = True
 
     def report(self):
@@ -647,6 +768,39 @@ def review_database_snapshots(extra):
     return len(before)
 
 
+def review_laboratory_recovery(extra):
+    recovery = extra.get("laboratory_recovery")
+    require(
+        type(recovery) is dict
+        and set(recovery)
+        == {
+            "schema",
+            "mode",
+            "backup_sha256",
+            "baseline",
+            "unowned_before_restore",
+            "restored",
+            "historical_guards_preserved",
+        }
+    )
+    require(type(recovery["schema"]) is int and recovery["schema"] == 1)
+    require(recovery["mode"] == "exclusive_marked_testing_baseline")
+    require(
+        type(recovery["backup_sha256"]) is str
+        and re.fullmatch(r"[a-f0-9]{64}", recovery["backup_sha256"]) is not None
+    )
+    require(recovery["restored"] is recovery["historical_guards_preserved"] is True)
+    return review_database_snapshots(
+        dict(
+            database_snapshots=dict(
+                before=recovery["baseline"], after=recovery["unowned_before_restore"]
+            ),
+            original_tables=extra["original_tables"],
+            original_database_unchanged=True,
+        )
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -654,6 +808,11 @@ def main():
     run.add_argument("--output-dir", type=Path, required=True)
     run.add_argument("--revision", required=True)
     run.add_argument("--wait-request-window", action="store_true")
+    run.add_argument(
+        "--restore-laboratory",
+        action="store_true",
+        help="Exclusive marked testing lab only: restore verified private baseline after the measured run",
+    )
     check = sub.add_parser("review")
     check.add_argument("directory", type=Path)
     check.add_argument("--expected-revision", required=True)
@@ -663,6 +822,7 @@ def main():
     profile, digest = reference()
     limited, limited_digest = business.read_profile()
     if args.action == "run":
+        require(args.restore_laboratory)
         business.valid_revision(args.revision)
         require(
             args.output_dir.parent.is_dir()
@@ -676,9 +836,11 @@ def main():
         if args.wait_request_window:
             mixed.paced.wait_until(time.monotonic() + 61, time.monotonic, time.sleep)
         maintenance = []
-        workload = Workload()
+        baseline = LaboratoryBaseline(tool)
+        workload = Workload(baseline)
         image = mixed.cap.bench.verify_target(tool)
         sampler = capacity_resources.Sampler(tool, image, args.revision)
+        workload.sampler = sampler
         args.output_dir.mkdir(mode=0o700)
         sampler.thread.start()
         data = {"passed": False}
@@ -693,9 +855,12 @@ def main():
                 workload=workload,
             )
         finally:
-            report_io.write_report(
-                args.output_dir / "resources.json", sampler.finish(data["passed"])
-            )
+            resources = getattr(workload, "resources", None)
+            if resources is None:
+                resources = sampler.finish(False)
+                resources["window"] = "driver_startup_through_measurement"
+            resources["driver_succeeded"] = data["passed"]
+            report_io.write_report(args.output_dir / "resources.json", resources)
         data["laboratory_preparation"] = preparation
         data["session_maintenance"] = maintenance
         business.write_bundle(
@@ -708,6 +873,7 @@ def main():
                 source_revision=args.revision,
                 profile_sha256=digest,
                 workload=workload.report(),
+                laboratory_recovery=baseline.report(),
                 original_tables=sorted(original),
                 database_snapshots=dict(before=original, after=after),
                 original_database_unchanged=original == after,
@@ -734,11 +900,15 @@ def main():
             and extra["changes_readiness"] is False
         )
         result.update(review_workload(extra["workload"], args.expected_image))
+        require(review_laboratory_recovery(extra) == table_count)
         resource_data, resource_digest = report_io.read_report(
             args.directory / "resources.json"
         )
         resource_review = capacity_resources.review(
-            resource_data, args.expected_revision, args.expected_image
+            resource_data,
+            args.expected_revision,
+            args.expected_image,
+            window="driver_startup_through_measurement",
         )
         result.update(
             scope=profile["scope"],

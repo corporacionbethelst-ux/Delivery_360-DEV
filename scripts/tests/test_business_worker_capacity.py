@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+import tempfile
 from unittest.mock import Mock, patch
 
 import yaml
@@ -97,6 +98,88 @@ def evidence():
 
 
 class BusinessWorkerTests(unittest.TestCase):
+    def test_recovery_evidence_recomputes_all_unowned_rows_and_keeps_guards(self):
+        before = {"table_" + str(i): dict(rows=i, sha256="a" * 64) for i in range(55)}
+        extra = dict(
+            original_tables=sorted(before),
+            laboratory_recovery=dict(
+                schema=1,
+                mode="exclusive_marked_testing_baseline",
+                backup_sha256="b" * 64,
+                baseline=before,
+                unowned_before_restore=copy.deepcopy(before),
+                restored=True,
+                historical_guards_preserved=True,
+            ),
+        )
+        self.assertEqual(load.review_laboratory_recovery(extra), 55)
+        for field, value in [
+            ("historical_guards_preserved", False),
+            ("restored", False),
+            ("backup_sha256", "invalid"),
+            ("schema", True),
+            ("unowned_before_restore", {}),
+        ]:
+            data = copy.deepcopy(extra)
+            data["laboratory_recovery"][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                load.review_laboratory_recovery(data)
+
+    def test_foreign_change_refuses_restore_before_stopping_api(self):
+        baseline = object.__new__(load.LaboratoryBaseline)
+        baseline.image, baseline.rows = IMAGE, {
+            "users": {"rows": 1, "sha256": "a" * 64}
+        }
+        tool = baseline.tool = Mock()
+        workload = Mock()
+        workload.channel.command.return_value = {
+            "users": {"rows": 2, "sha256": "b" * 64}
+        }
+        with patch.object(
+            load.mixed.cap.bench, "verify_target", return_value=IMAGE
+        ), patch.object(
+            load.mixed,
+            "document_command",
+            return_value={
+                "remaining_document_rows": 0,
+                "remaining_document_folders": 0,
+            },
+        ):
+            with self.assertRaises(ValueError):
+                baseline.restore(workload, "00000000-0000-4000-8000-000000000001")
+        tool.run.assert_not_called()
+        workload.channel.close.assert_not_called()
+
+    def test_tampered_backup_cannot_be_restored(self):
+        baseline = object.__new__(load.LaboratoryBaseline)
+        baseline.image, baseline.rows, baseline.tables = IMAGE, {}, {}
+        tool = baseline.tool = Mock()
+        tool.source = {"instance": "a" * 16}
+        tool.compose, tool.docker = ["docker", "compose"], ["docker"]
+        tool.source_tables.return_value = {}
+        tool.source_sql.side_effect = ["a" * 16, "0"]
+        workload = Mock()
+        workload.channel.command.return_value = {}
+        with tempfile.TemporaryDirectory() as folder:
+            baseline.path = Path(folder) / "baseline.private"
+            baseline.path.write_bytes(b"PGDMPtampered")
+            baseline.digest = "a" * 64
+            with patch.object(
+                load.mixed.cap.bench, "verify_target", return_value=IMAGE
+            ), patch.object(
+                load.mixed,
+                "document_command",
+                return_value={
+                    "remaining_document_rows": 0,
+                    "remaining_document_folders": 0,
+                },
+            ):
+                with self.assertRaises(ValueError):
+                    baseline.restore(workload, "00000000-0000-4000-8000-000000000001")
+        self.assertFalse(
+            any("pg_restore" in call.args[0] for call in tool.run.call_args_list)
+        )
+
     def test_database_preservation_is_recomputed_from_all_table_hashes(self):
         before = {"table_" + str(i): dict(rows=i, sha256="a" * 64) for i in range(55)}
         extra = dict(

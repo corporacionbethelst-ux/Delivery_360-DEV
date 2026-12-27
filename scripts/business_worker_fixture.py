@@ -38,8 +38,10 @@ def validate_context(data, environment):
         "prepare",
         "dispatch",
         "result",
-        "cleanup",
         "worker",
+        "baseline",
+        "verify",
+        "forget",
     }:
         raise ValueError("Testing worker fixture required")
     if type(data["instance"]) is not str or not re.fullmatch(
@@ -55,7 +57,7 @@ def validate_context(data, environment):
 
 
 SCRIPT = inspect.getsource(validate_context) + r"""
-import asyncio, json, os, secrets, sys, time
+import asyncio, hashlib, json, os, re, secrets, sys, time
 from datetime import datetime, timedelta
 from uuid import UUID, uuid5
 from sqlalchemy import select, delete, text
@@ -70,6 +72,21 @@ from app.workers.celery_app import celery_app
 from redis import Redis
 
 TASK = "app.workers.alert_worker.generate_operational_alert"
+
+async def fingerprints(db, excluded=None):
+    excluded=excluded or {}
+    names=list(await db.scalars(text("SELECT tablename FROM pg_tables WHERE schemaname=current_schema() ORDER BY tablename")))
+    result={}
+    for name in names:
+        if not re.fullmatch(r'[a-z_0-9]+',name): raise ValueError("Invalid public table")
+        rows=[]
+        for raw in await db.scalars(text('SELECT row_to_json(t)::text FROM "'+name+'" t')):
+            row=json.loads(raw)
+            identity=(row.get('actor_id'),row.get('request_key')) if name=='order_creation_receipts' else row.get('id')
+            if identity not in excluded.get(name,set()):
+                rows.append(json.dumps(row,sort_keys=True,separators=(',',':')))
+        result[name]={'rows':len(rows),'sha256':hashlib.sha256(json.dumps(sorted(rows)).encode()).hexdigest()}
+    return result
 
 async def main(data=None):
     if data is None:
@@ -89,7 +106,16 @@ async def main(data=None):
             raise ValueError("Laboratory marker mismatch")
         if settings.NOTIFICATIONS_ENABLED or settings.EMAILS_ENABLED:
             raise ValueError("External channels must be disabled")
-        if data["action"] == "seed":
+        if data["action"] == "baseline":
+            result=await fingerprints(db)
+        elif data["action"] == "forget":
+            with Redis.from_url(settings.CELERY_RESULT_BACKEND,socket_timeout=5) as redis:
+                for tid in task_ids:
+                    celery_app.AsyncResult(tid).forget()
+                    redis.delete("capacity302:"+instance+":"+tid)
+                redis.delete(queue)
+            result={"own_task_keys_removed":True}
+        elif data["action"] == "seed":
             if await db.scalar(select(User.id).where(User.id==staff)) or await db.scalar(select(OrderCreation.order_id).where(OrderCreation.actor_id==staff,OrderCreation.request_key.in_(keys)).limit(1)):
                 raise ValueError("Business fixture collision")
             found=list((await db.scalars(select(Rider.id).where(Rider.id.in_(riders),Rider.user_id.in_(users)))).all())
@@ -158,24 +184,30 @@ async def main(data=None):
             ledger=list((await db.scalars(select(Financial).where(Financial.rider_id.in_(riders)))).all())
             if any(row.rider_id not in riders[:15] or row.reference_id not in {str(oid) for oid in order_ids} or row.source_type!="delivery" or row.source_id not in {str(did) for did in delivery_ids} or row.transaction_type!=TransactionType.PAGO_ENTREGA or row.idempotency_key!="pago_entrega_"+row.reference_id for row in ledger):
                 raise ValueError("Business ledger ownership changed")
-            await db.execute(delete(Financial).where(Financial.id.in_([row.id for row in ledger])))
-            await db.execute(delete(Alert).where(Alert.order_id.in_(order_ids),Alert.delivery_id.in_(delivery_ids),Alert.rider_id.in_(riders[:15])))
-            await db.execute(delete(NotificationLog).where(NotificationLog.delivery_id.in_(delivery_ids),NotificationLog.user_id.in_(users[:15])))
-            owned_audits=select(AuditLog.id).where(AuditLog.user_id.in_([staff]+users))
-            await db.execute(delete(AuditAction).where(AuditAction.audit_log_id.in_(owned_audits)))
-            await db.execute(delete(AuditLog).where(AuditLog.user_id.in_([staff]+users)))
-            await db.execute(delete(OrderCreation).where(OrderCreation.actor_id==staff,OrderCreation.order_id.in_(order_ids)))
-            await db.execute(delete(Order).where(Order.id.in_(order_ids),Order.customer_name=="Capacity302 "+str(namespace)))
-            if actor is not None:
-                await db.execute(delete(User).where(User.id==staff,User.email==email))
-            await db.commit()
-            remaining=(await db.scalar(select(text("count(*)")).select_from(Order).where(Order.id.in_(order_ids))))+(await db.scalar(select(text("count(*)")).select_from(User).where(User.id==staff)))
-            with Redis.from_url(settings.CELERY_RESULT_BACKEND,socket_timeout=5) as redis:
-                for tid in task_ids:
-                    celery_app.AsyncResult(tid).forget()
-                    redis.delete("capacity302:"+instance+":"+tid)
-                redis.delete(queue)
-            result={"remaining_business_rows":remaining}
+            if data['action']=='verify':
+                owned={}
+                def allow(model,ids): owned[model.__tablename__]={str(i) for i in ids}
+                found_users=list(await db.scalars(select(User).where(User.id.in_(users+[staff]))))
+                if any(u.email!=(email if u.id==staff else str(u.id)+'@capacity174.invalid') for u in found_users):
+                    raise ValueError('Rider identity collision')
+                found_riders=list(await db.scalars(select(Rider).where(Rider.id.in_(riders))))
+                if any(r.user_id!=users[riders.index(r.id)] for r in found_riders):
+                    raise ValueError('Rider owner changed')
+                seed_ids=[uuid5(namespace,'order:'+str(i)) for i in range(50)]
+                seeds=list(await db.scalars(select(Order).where(Order.id.in_(seed_ids))))
+                if any(o.external_id!='capacity174:'+str(namespace)+':'+str(seed_ids.index(o.id)) or o.assigned_rider_id!=riders[seed_ids.index(o.id)] for o in seeds):
+                    raise ValueError('Seed order owner changed')
+                allow(User,[u.id for u in found_users]); allow(Rider,[r.id for r in found_riders])
+                allow(Order,order_ids+[o.id for o in seeds]); allow(Delivery,delivery_ids)
+                allow(Financial,[r.id for r in ledger])
+                allow(Alert,list(await db.scalars(select(Alert.id).where(Alert.order_id.in_(order_ids),Alert.delivery_id.in_(delivery_ids),Alert.rider_id.in_(riders[:15]),Alert.alert_type=='SLA_BREACH'))))
+                allow(NotificationLog,list(await db.scalars(select(NotificationLog.id).where(NotificationLog.delivery_id.in_(delivery_ids),NotificationLog.user_id.in_(users[:15]),NotificationLog.payout_id.is_(None)))))
+                audit_ids=list(await db.scalars(select(AuditLog.id).where(AuditLog.user_id.in_([staff]+users))))
+                allow(AuditLog,audit_ids)
+                allow(AuditAction,list(await db.scalars(select(AuditAction.id).where(AuditAction.audit_log_id.in_(audit_ids)))))
+                owned['order_creation_receipts']={(str(r.actor_id),str(r.request_key)) for r in receipts}
+                result=await fingerprints(db,owned)
+                return result
     await engine.dispose()
     return result
 

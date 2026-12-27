@@ -43,6 +43,18 @@ it('downloads a partial declaration without changing baseline or business data',
   render(<Page />); start(); click('Descargar informe JSON'); expect(URL.createObjectURL).toHaveBeenCalledTimes(1); expect(downloaded).toBeInstanceOf(Blob);
   expect(screen.getByLabelText('Avance verificado')).toHaveTextContent('66%'); expect(screen.getByTestId('declared-count')).toHaveTextContent('0/15');
 });
+it('distinguishes the shared route from the private declaration when both are downloaded', () => {
+  render(<Page />); start(); click('Descargar informe JSON');
+  expect(downloaded?.type).toBe('application/json');
+  const first = jest.mocked(toast.info).mock.calls.at(-1)?.[0];
+  click('Descargar recorrido de aceptación');
+  expect(downloaded?.type).toBe('text/markdown;charset=utf-8');
+  expect(URL.createObjectURL).toHaveBeenCalledTimes(2);
+  const second = jest.mocked(toast.info).mock.calls.at(-1)?.[0];
+  expect(first).not.toBe(second);
+  expect(second).toContain('sin observaciones ni cuentas');
+  expect(screen.getByTestId('declared-count')).toHaveTextContent('0/15');
+});
 it('requires failed observations before download and permits correction', () => {
   render(<Page />); start(); fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'failed' } }); click('Descargar informe JSON');
   expect(URL.createObjectURL).not.toHaveBeenCalled(); expect(screen.getByRole('dialog')).toHaveTextContent('observaciones'); click('Entendido');
