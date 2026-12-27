@@ -12,7 +12,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import MetaData, select, text
 from app.core.database import Base
 from app.models.notification import Alert
 from app.models.audit_log import AuditLog, AuditAction
@@ -78,11 +78,14 @@ async def test_business_fixture_real_order_otp_scope_and_cleanup_preserve_origin
     client, sessions, _ = payment_db
     engine = sessions.kw["bind"]
     await install(engine)
+    ddl = MetaData()
+    for table in Base.metadata.tables.values():
+        table.to_metadata(ddl)
     async with engine.begin() as connection:
         await connection.run_sync(
-            lambda sync: Base.metadata.create_all(
+            lambda sync: ddl.create_all(
                 sync,
-                tables=[Alert.__table__, AuditLog.__table__, AuditAction.__table__],
+                tables=[ddl.tables[name] for name in ("alerts", "audit_logs", "audit_actions")],
             )
         )
         await connection.execute(
@@ -155,7 +158,7 @@ async def test_business_fixture_real_order_otp_scope_and_cleanup_preserve_origin
         delivery_fee="1.00",
         total="2.00",
     )
-    created = await client.post("/api/v1/orders", headers=headers, json=body)
+    created = client.post("/api/v1/orders", headers=headers, json=body)
     assert created.status_code == 201
     oid = created.json()["id"]
     # Assign only after the existing document fixture would establish eligibility.
@@ -201,7 +204,7 @@ async def test_business_fixture_real_order_otp_scope_and_cleanup_preserve_origin
     with pytest.raises(ValueError):
         await execute(worker, "prepare", slot=0)
     context["instance"] = old
-    completed = await client.patch(
+    completed = client.patch(
         "/api/v1/deliveries/" + str(did) + "/status",
         headers={"Authorization": "Bearer " + seeded["sessions"][0]["access_token"]},
         json={"status": "COMPLETADA", "otp_code": private["otp_code"]},
