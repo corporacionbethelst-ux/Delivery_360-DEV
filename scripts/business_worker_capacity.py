@@ -98,9 +98,9 @@ def public_summary(result):
     def number(value):
         require(type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 10**12)
         return value
-    endpoints = profile["latency_endpoints"]
+    endpoints = profile["latency_endpoints"] + ["session_refresh", "session_identity"]
     latencies = {key: number(result["endpoint_p95_ms"][key]) for key in endpoints}
-    worst = {key: number(result["worst_round_p95_ms"][key]) for key in endpoints}
+    worst = {key: number(result["worst_round_p95_ms"][key]) for key in profile["latency_endpoints"]}
     within = all(value <= profile["maximum_p95_ms"] for value in latencies.values())
     require(type(result.get("reference_met")) is bool and result["reference_met"] == within)
     resources = result["resources"]

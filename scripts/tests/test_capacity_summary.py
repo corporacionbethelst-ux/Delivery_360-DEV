@@ -45,6 +45,14 @@ class CapacitySummaryTests(unittest.TestCase):
         original['reference_met'] = True
         with self.assertRaises(ValueError): public_summary(original)
 
+    def test_slow_session_maintenance_cannot_be_hidden_behind_fast_primary_reads(self):
+        original = reviewed(); original['endpoint_p95_ms']['session_refresh'] = 1001; original['reference_met'] = False
+        result = public_summary(original)
+        self.assertFalse(result['latency']['within_reference'])
+        self.assertEqual(result['latency']['endpoint_p95_ms']['session_refresh'], 1001)
+        original['reference_met'] = True
+        with self.assertRaises(ValueError): public_summary(original)
+
     def test_partial_boolean_nonfinite_and_production_claims_are_rejected(self):
         mutations = [lambda r:r.update(observed_riders=49), lambda r:r.update(worker_concurrency=True),
             lambda r:r.update(agreed_business_mix_verified=False), lambda r:r.update(original_database_unchanged=False),

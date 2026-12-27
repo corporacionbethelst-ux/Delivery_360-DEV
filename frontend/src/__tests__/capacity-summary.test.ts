@@ -14,6 +14,8 @@ test('valid failed SLO remains inspectable and a contradictory green flag is rej
   const d = clone(); d.latency.endpoint_p95_ms.heartbeat = 1001; d.latency.within_reference = false;
   expect(readCapacitySummary(JSON.stringify(d), sha).latency.within_reference).toBe(false);
   d.latency.within_reference = true; expect(() => readCapacitySummary(JSON.stringify(d), sha)).toThrow();
+  const session = clone(); session.latency.endpoint_p95_ms.session_refresh = 1001; session.latency.within_reference = false;
+  expect(readCapacitySummary(JSON.stringify(session), sha).latency.within_reference).toBe(false);
 });
 test('foreign revision, partial workload, private fields and production claims fail closed', () => {
   const mutations = [(d: ReturnType<typeof clone>) => { d.source_revision = 'b'.repeat(40); },

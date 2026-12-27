@@ -4,12 +4,14 @@ import { readLocalEvidence } from '@/lib/local-evidence-file';
 
 const endpoints = ['heartbeat', 'profile', 'owned_orders'] as const;
 export type CapacityEndpoint = typeof endpoints[number];
+const measuredEndpoints = [...endpoints, 'session_refresh', 'session_identity'] as const;
+type MeasuredEndpoint = typeof measuredEndpoints[number];
 export type CapacitySummary = {
   schema: 1; format: 'delivery360.capacity-summary'; evidence_kind: 'local_worker_review';
   source_revision: string; profile_id: string; scope: string;
   observed: { riders: number; duration_seconds: number; rounds: number; requests: number; gps_owned_requests: number;
     order_cycles: number; business_requests: number; sla_tasks: number; alerts: number; deduplicated_tasks: number; worker_concurrency: number; protected_tables: number };
-  latency: { basis: string; limit_ms: number; endpoint_p95_ms: Record<CapacityEndpoint, number>;
+  latency: { basis: string; limit_ms: number; endpoint_p95_ms: Record<MeasuredEndpoint, number>;
     worst_round_p95_ms: Record<CapacityEndpoint, number>; within_reference: boolean };
   preservation: { database: true; uploads: true; fixtures_removed: true; worker_stopped: true };
   resources: { samples: number; seconds: number; affinity_cpus: number; api_cpu_peak_percent: number;
@@ -39,10 +41,10 @@ export function readCapacitySummary(raw: string, revision: string): CapacitySumm
     || !integer(observed.protected_tables) || observed.protected_tables < 55 || observed.protected_tables > 10000) return invalid();
   if (!exact(d.latency, ['basis', 'limit_ms', 'endpoint_p95_ms', 'worst_round_p95_ms', 'within_reference'])
     || d.latency.basis !== profile.latency_basis || d.latency.limit_ms !== profile.maximum_p95_ms
-    || !exact(d.latency.endpoint_p95_ms, endpoints) || !exact(d.latency.worst_round_p95_ms, endpoints)) return invalid();
+    || !exact(d.latency.endpoint_p95_ms, measuredEndpoints) || !exact(d.latency.worst_round_p95_ms, endpoints)) return invalid();
   const latency = d.latency, p95 = latency.endpoint_p95_ms as Record<string, unknown>, worst = latency.worst_round_p95_ms as Record<string, unknown>;
-  if (endpoints.some(key => !finite(p95[key]) || !finite(worst[key]))
-    || latency.within_reference !== endpoints.every(key => (p95[key] as number) <= profile.maximum_p95_ms)) return invalid();
+  if (measuredEndpoints.some(key => !finite(p95[key])) || endpoints.some(key => !finite(worst[key]))
+    || latency.within_reference !== measuredEndpoints.every(key => (p95[key] as number) <= profile.maximum_p95_ms)) return invalid();
   if (!exact(d.preservation, ['database', 'uploads', 'fixtures_removed', 'worker_stopped']) || Object.values(d.preservation).some(v => v !== true)) return invalid();
   if (!exact(d.resources, ['samples', 'seconds', 'affinity_cpus', 'api_cpu_peak_percent', 'api_memory_peak_bytes', 'maximum_database_connections'])) return invalid();
   const resources = d.resources;

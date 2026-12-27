@@ -25,7 +25,9 @@
     "endpoint_p95_ms": {
       "heartbeat": 750,
       "profile": 300,
-      "owned_orders": 500
+      "owned_orders": 500,
+      "session_refresh": 8,
+      "session_identity": 5
     },
     "worst_round_p95_ms": {
       "heartbeat": 1500,
