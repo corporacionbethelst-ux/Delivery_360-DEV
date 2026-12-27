@@ -7,15 +7,15 @@
   ],
   "generator": "uv0.12.23",
   "inputs": {
-    "requirements.txt": "1bc83ad22938d9df184060bd3bb54fab0d9f2d89cbabca492609f7164ee00f2c",
+    "requirements.txt": "9548bfb85d0f56ab2844c5827e91f477c5bd58cb060bbfce23d8af901e72293d",
     "requirements-notifications.txt": "cc5cbeaf6306490f102cd5e8951a38c3284cd155a742f1228a4e5439b130f862"
   },
   "profiles": {
     "base": {
       "lock": "locks/base.txt",
-      "sha256": "098d2cab7a8bee613397af167ef4908ebda0833bd5445aa0a35c5b663b217672",
+      "sha256": "1b9327d11001deb51d5895543f7f675710834f25015059257fdb4951f167ca06",
       "constraints": "locks/base.constraints.txt",
-      "constraints_sha256": "87c469451c2f39dbdfafba6135711bfdb3a87e7ff3d3a88c13aca0ec4142fe9f",
+      "constraints_sha256": "c2d92561a82e059dd7a8a99dc1f2475c5273da6ddeb21d15608b57350bbb1b08",
       "packages": {
         "aiosmtplib": "5.1.3",
         "aiosqlite": "0.20.0",
@@ -71,7 +71,7 @@
         "python-multipart": "0.0.33",
         "pytz": "2024.1",
         "pyyaml": "6.0.4",
-        "redis": "5.0.7",
+        "redis": "6.4.0",
         "requests": "2.34.2",
         "sentry-sdk": "2.73.0",
         "shapely": "2.0.2",
@@ -94,9 +94,9 @@
     },
     "providers": {
       "lock": "locks/providers.txt",
-      "sha256": "97256e9660f482ee38f03ed57a9bc47c0ada163002d53c29d163c89e89c38c0d",
+      "sha256": "3479f6f1f1ca3ec0e53ef47133dd114140bf0d82d8a256761c3e0931ec77561b",
       "constraints": "locks/providers.constraints.txt",
-      "constraints_sha256": "dc8b9f7ae431959aba3c00e86ce866bc2658995de2691ff4746c44e70c9fde79",
+      "constraints_sha256": "0918c30f07929ca4aad44e363bf06ed5f80534982dde21349152e6266bf569cf",
       "packages": {
         "aiohappyeyeballs": "2.7.1",
         "aiohttp": "3.14.5",
@@ -181,7 +181,7 @@
         "python-multipart": "0.0.33",
         "pytz": "2024.1",
         "pyyaml": "6.0.4",
-        "redis": "5.0.7",
+        "redis": "6.4.0",
         "requests": "2.34.2",
         "sentry-sdk": "2.73.0",
         "shapely": "2.0.2",

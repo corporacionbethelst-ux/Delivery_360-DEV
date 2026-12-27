@@ -71,6 +71,15 @@ def test_business_capacity_consumer_refuses_production_process():
     assert result.returncode != 0
 
 
+def test_canonical_celery_redis_transport_accepts_installed_client():
+    from kombu.transport.redis import Channel
+    from redis import Redis
+
+    channel = object.__new__(Channel)
+    client = channel._get_client()
+    assert issubclass(client, Redis)
+
+
 def test_business_order_payload_matches_public_schema_and_scoped_receipt_key():
     from app.api.v1.orders import OrderCreate
 

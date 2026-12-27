@@ -1,5 +1,13 @@
 # Runtime reproducible de Python
 
+La entrega 302 actualiza únicamente redis-py de 5.0.7 a 6.4.0. Kombu 5.7.0,
+ya fijado en ambos perfiles, exige un cliente Redis de al menos 6.1.0 al abrir
+su transporte. El control del resolver no detectaba esta condición de un extra
+no solicitado; una importación de Celery tampoco la ejecutaba. Se comprueban
+ahora el transporte real y el arranque de un consumidor con broker aislado.
+Se resolvieron de nuevo ambos perfiles en las dos arquitecturas; las versiones
+restantes y los recuentos de paquetes se conservan.
+
 Los archivos `base.txt` y `providers.txt` fijan todas las dependencias runtime
 con versiones y hashes SHA-256. Los perfiles contienen respectivamente 73 y
 105 paquetes; los paquetes compartidos conservan la misma versión. Mantienen

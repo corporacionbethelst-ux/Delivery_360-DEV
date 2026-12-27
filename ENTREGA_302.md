@@ -4,6 +4,12 @@ El usuario acordó 50 repartidores simultáneos durante 900 segundos, p95 máxim
 de 1000 ms por GPS, perfil y órdenes propias, y un ciclo completo por minuto:
 15 órdenes. El perfil se conserva en `business-worker-reference.json`.
 
+La ejecución real detectó una incompatibilidad: Kombu 5.7.0 exige redis-py 6.1
+o posterior, mientras el runtime fijaba 5.0.7. Se actualiza a 6.4.0 y se
+regeneran ambos locks con hashes en AMD64/ARM64, conservando todas las demás
+versiones. La regresión verifica que el transporte acepta el cliente instalado;
+el consumidor real y los controles de cuotas/cierre siguen siendo obligatorios.
+
 ## Ensayo con trabajo real
 
 `business_worker_capacity.py` conserva las 61 ráfagas de 50 identidades de la
