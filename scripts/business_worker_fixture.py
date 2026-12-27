@@ -166,7 +166,8 @@ async def main(data=None):
             await db.execute(delete(AuditLog).where(AuditLog.user_id.in_([staff]+users)))
             await db.execute(delete(OrderCreation).where(OrderCreation.actor_id==staff,OrderCreation.order_id.in_(order_ids)))
             await db.execute(delete(Order).where(Order.id.in_(order_ids),Order.customer_name=="Capacity302 "+str(namespace)))
-            if actor is not None: await db.delete(actor)
+            if actor is not None:
+                await db.execute(delete(User).where(User.id==staff,User.email==email))
             await db.commit()
             remaining=(await db.scalar(select(text("count(*)")).select_from(Order).where(Order.id.in_(order_ids))))+(await db.scalar(select(text("count(*)")).select_from(User).where(User.id==staff)))
             with Redis.from_url(settings.CELERY_RESULT_BACKEND,socket_timeout=5) as redis:

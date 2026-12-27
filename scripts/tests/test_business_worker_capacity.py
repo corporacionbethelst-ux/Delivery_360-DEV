@@ -97,6 +97,31 @@ def evidence():
 
 
 class BusinessWorkerTests(unittest.TestCase):
+    def test_database_preservation_is_recomputed_from_all_table_hashes(self):
+        before = {"table_" + str(i): dict(rows=i, sha256="a" * 64) for i in range(55)}
+        extra = dict(
+            database_snapshots=dict(before=before, after=copy.deepcopy(before)),
+            original_tables=sorted(before),
+            original_database_unchanged=True,
+        )
+        self.assertEqual(load.review_database_snapshots(extra), 55)
+        for change in ["changed", "missing", "duplicate", "boolean", "hash"]:
+            data = copy.deepcopy(extra)
+            if change == "changed":
+                data["database_snapshots"]["after"]["table_0"]["rows"] = 1
+            if change == "missing":
+                data.pop("database_snapshots")
+            if change == "duplicate":
+                data["original_tables"] += ["table_0"]
+            if change == "boolean":
+                for side in ("before", "after"):
+                    data["database_snapshots"][side]["table_0"]["rows"] = True
+            if change == "hash":
+                for side in ("before", "after"):
+                    data["database_snapshots"][side]["table_0"]["sha256"] = "bad"
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                load.review_database_snapshots(data)
+
     def test_business_order_payload_uses_required_contact_and_scoped_keys(self):
         run_id = "00000000-0000-4000-8000-000000000001"
         body = fixture.order_payload(run_id, 0)

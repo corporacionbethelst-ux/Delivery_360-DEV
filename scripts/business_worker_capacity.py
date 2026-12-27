@@ -202,7 +202,7 @@ class Workload:
         self.worker_started = True  # Even a partial start must be stopped in finally.
         tool.run(
             tool.compose[len(tool.docker) :]
-            + ["--profile", "capacity", "up", "-d", "capacity-worker"]
+            + ["--profile", "capacity", "up", "-d", "--no-deps", "capacity-worker"]
         )
         self.worker = None
         for _ in range(30):
@@ -630,6 +630,23 @@ def review_workload(data, image):
     )
 
 
+def review_database_snapshots(extra):
+    snapshots = extra.get("database_snapshots")
+    require(type(snapshots) is dict and set(snapshots) == {"before", "after"})
+    before, after = snapshots["before"], snapshots["after"]
+    require(type(before) is dict and type(after) is dict and 55 <= len(before) <= 128)
+    require(before == after and sorted(before) == extra.get("original_tables"))
+    for name, row in before.items():
+        require(type(name) is str and re.fullmatch(r"[a-z_][a-z0-9_]*", name))
+        require(type(row) is dict and set(row) == {"rows", "sha256"})
+        require(type(row["rows"]) is int and row["rows"] >= 0)
+        require(
+            type(row["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", row["sha256"])
+        )
+    require(extra.get("original_database_unchanged") is True)
+    return len(before)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -684,6 +701,7 @@ def main():
         business.write_bundle(
             args.output_dir / "riders", data, limited, limited_digest, args.revision
         )
+        after = tool.source_tables()
         report_io.write_report(
             args.output_dir / "worker-workload.json",
             dict(
@@ -691,7 +709,8 @@ def main():
                 profile_sha256=digest,
                 workload=workload.report(),
                 original_tables=sorted(original),
-                original_database_unchanged=original == tool.source_tables(),
+                database_snapshots=dict(before=original, after=after),
+                original_database_unchanged=original == after,
                 production_capacity_verified=False,
                 changes_readiness=False,
             ),
@@ -709,10 +728,7 @@ def main():
             extra["source_revision"] == args.expected_revision
             and extra["profile_sha256"] == digest
         )
-        require(
-            extra["original_database_unchanged"] is True
-            and len(extra["original_tables"]) >= 55
-        )
+        table_count = review_database_snapshots(extra)
         require(
             extra["production_capacity_verified"] is False
             and extra["changes_readiness"] is False
@@ -732,7 +748,7 @@ def main():
             manifest_sha256=manifest_digest,
             workload_sha256=extra_digest,
             original_database_unchanged=True,
-            protected_table_count=len(extra["original_tables"]),
+            protected_table_count=table_count,
             resources=resource_review,
             resource_sha256=resource_digest,
         )
