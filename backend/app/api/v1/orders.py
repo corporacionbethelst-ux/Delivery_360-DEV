@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, true, or_, cast, String
-from sqlalchemy.orm import joinedload, aliased
+from sqlalchemy.orm import joinedload, aliased, load_only, raiseload
 from sqlalchemy.sql.elements import ColumnElement
 from pydantic import BaseModel, Field
 from typing import Optional, List, Literal
@@ -457,8 +457,33 @@ def _calculate_order_amounts(
 
 
 async def _get_rider_for_user(db: AsyncSession, user_id) -> Optional[Rider]:
-    rider_result = await db.execute(select(Rider).where(Rider.user_id == user_id))
+    # All callers use only the identity to scope read queries; no fleet is needed.
+    rider_result = await db.execute(
+        select(Rider)
+        .options(load_only(Rider.id), raiseload("*"))
+        .where(Rider.user_id == user_id)
+    )
     return rider_result.scalar_one_or_none()
+
+
+def _order_read_options(entity=Order):
+    """Both list readers serialize rider identity/contact, never its fleet graph."""
+    assigned = joinedload(entity.assigned_rider)
+    return (
+        assigned.load_only(
+            Rider.id,
+            Rider.user_id,
+            Rider.vehicle_type,
+            Rider.vehicle_plate,
+            Rider.status,
+            Rider.is_online,
+            Rider.last_location_at,
+        )
+        .joinedload(Rider.user)
+        .load_only(User.id, User.first_name, User.last_name, User.email, User.phone),
+        assigned.raiseload(Rider.assigned_vehicle),
+        joinedload(entity.delivery),
+    )
 
 
 async def _ensure_rider_order_access(
@@ -480,10 +505,7 @@ async def list_orders(
     current_user: User = Depends(get_current_user),
 ):
     ensure_operation_role(current_user)
-    q = select(Order).options(
-        joinedload(Order.assigned_rider).joinedload(Rider.user),
-        joinedload(Order.delivery),
-    )
+    q = select(Order).options(*_order_read_options())
 
     if current_user.role == UserRole.REPARTIDOR:
         rider = await _get_rider_for_user(db, current_user.id)
@@ -592,10 +614,7 @@ async def _read_order_catalog(
         select(count.c.total, row)
         .select_from(count)
         .outerjoin(row, true())
-        .options(
-            joinedload(row.assigned_rider).joinedload(Rider.user),
-            joinedload(row.delivery),
-        )
+        .options(*_order_read_options(row))
         .order_by(row.created_at.desc().nulls_last(), row.id.desc())
     )
     result = await db.execute(statement)

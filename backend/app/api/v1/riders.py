@@ -60,6 +60,7 @@ from app.core.operation_permissions import (
 from app.core.config import settings
 from app.models.rider import Rider, RiderStatus, VehicleType
 from app.models.user import User, UserRole
+from app.models.vehicle import Vehicle
 from app.models.rider_document import RiderDocument, DocumentType, DocumentStatus
 from app.models.order import Order, OrderStatus
 from app.models.delivery import Delivery, DeliveryStatus
@@ -710,10 +711,48 @@ async def get_my_rider_profile(
     [REPARTIDOR] Obtiene el perfil completo del usuario autenticado.
     Carga de forma asíncrona las relaciones user y assigned_vehicle.
     """
-    # Usamos selectinload para carga asíncrona correcta de relaciones
+    # The profile needs the vehicle revision, never its owner's user graph.
     stmt = (
         select(Rider)
-        .options(joinedload(Rider.user), joinedload(Rider.assigned_vehicle))
+        .options(
+            load_only(
+                Rider.id,
+                Rider.user_id,
+                Rider.status,
+                Rider.tier,
+                Rider.vehicle_type,
+                Rider.vehicle_plate,
+                Rider.vehicle_model,
+                Rider.operating_zone,
+                Rider.is_online,
+                Rider.last_lat,
+                Rider.last_lng,
+                Rider.last_location_at,
+                Rider.level,
+                Rider.total_points,
+                Rider.badges,
+                Rider.created_at,
+                Rider.approved_at,
+                Rider.vehicle_ownership_type,
+                Rider.assigned_vehicle_id,
+                Rider.cpf,
+                Rider.cnh,
+            ),
+            joinedload(Rider.user),
+            joinedload(Rider.assigned_vehicle)
+            .load_only(
+                Vehicle.id,
+                Vehicle.type,
+                Vehicle.status,
+                Vehicle.plate,
+                Vehicle.model,
+                Vehicle.color,
+                Vehicle.year,
+                Vehicle.insurance_expiry,
+                Vehicle.rider_id,
+            )
+            .raiseload(Vehicle.rider),
+        )
         .where(Rider.user_id == current_user.id)
         .execution_options(populate_existing=True)
     )

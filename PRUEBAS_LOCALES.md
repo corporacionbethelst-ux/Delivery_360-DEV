@@ -328,3 +328,26 @@ límite de 30 conexiones. PostgreSQL requiere TEST_DATABASE_URL explícita y bas
 test_*. Solo ejecutan SELECT 1; no modifican tablas del negocio. El pool ahora
 puede conservar 30 conexiones ociosas por proceso: evaluar el presupuesto de
 conexiones y memoria en el servidor definitivo antes de escalar procesos.
+
+## Entrega 301: lectura acotada de perfiles y órdenes
+
+Ejecutar desde `backend`:
+
+```sh
+pytest tests/test_rider_read_graphs.py -q
+```
+
+Los 17 casos SQLite comparan las respuestas completas con entidades
+administrativas, precios y bonos congelados; cuentan consultas con y sin
+vehículo, comprueban errores de propietario y verifican que cambios confirmados
+desde otra sesión actualicen las revisiones incluso con entidades antiguas en
+memoria. El lector administrativo de notas y propietario sigue disponible.
+
+Con `TEST_DATABASE_URL` hacia una base PostgreSQL `test_*`, ejecutar también
+`pytest tests/test_rider_read_graphs_postgresql.py -q`. Sus siete casos incluyen
+HTTP con JWT real y esquemas desechables. Sin esa configuración los casos se
+omiten localmente; el CI debe ejecutarlos realmente, sin omisiones.
+
+El ensayo de capacidad mantiene 50 cuentas, 900 segundos y p95 máximo de un
+segundo. No se cambian la cadencia, las cuotas ni la duración de sesiones.
+Ver CAPACIDAD_LECTURAS_301.md para el alcance de los contadores de consultas.
