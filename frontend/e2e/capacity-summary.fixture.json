@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "format": "delivery360.capacity-summary",
+  "evidence_kind": "local_worker_review",
+  "source_revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "profile_id": "fifty-riders-fifteen-orders-sla-worker-v1",
+  "scope": "agreed_local_business_mix",
+  "observed": {
+    "riders": 50,
+    "duration_seconds": 900,
+    "rounds": 61,
+    "requests": 9350,
+    "gps_owned_requests": 9150,
+    "order_cycles": 15,
+    "business_requests": 90,
+    "sla_tasks": 30,
+    "alerts": 15,
+    "deduplicated_tasks": 15,
+    "worker_concurrency": 1,
+    "protected_tables": 55
+  },
+  "latency": {
+    "basis": "each_endpoint_whole_run",
+    "limit_ms": 1000,
+    "endpoint_p95_ms": {
+      "heartbeat": 750,
+      "profile": 300,
+      "owned_orders": 500
+    },
+    "worst_round_p95_ms": {
+      "heartbeat": 1500,
+      "profile": 600,
+      "owned_orders": 650
+    },
+    "within_reference": true
+  },
+  "preservation": {
+    "database": true,
+    "uploads": true,
+    "fixtures_removed": true,
+    "worker_stopped": true
+  },
+  "resources": {
+    "samples": 40,
+    "seconds": 915,
+    "affinity_cpus": 4,
+    "api_cpu_peak_percent": 125,
+    "api_memory_peak_bytes": 536870912,
+    "maximum_database_connections": 32
+  },
+  "authenticity_verified": false,
+  "acceptance_verified": false,
+  "production_capacity_verified": false,
+  "changes_readiness": false
+}

@@ -4,6 +4,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -66,6 +67,60 @@ def validate_reference(data):
     for name, value in expected.items():
         require(type(data[name]) is type(value) and data[name] == value)
     require(all(type(endpoint) is str for endpoint in data["latency_endpoints"]))
+
+
+def public_summary(result):
+    """A bounded projection for local reading; imported summaries are never authenticated."""
+    profile, _ = reference()
+    require(type(result) is dict)
+    revision = result.get("source_revision")
+    business.valid_revision(revision)
+    for key in ["functional_checks_verified", "agreed_business_mix_verified",
+                "access_token_lifetime_unchanged", "original_database_unchanged",
+                "original_uploads_unchanged", "fixtures_removed", "business_fixtures_removed",
+                "worker_stopped", "worker_uses_broker"]:
+        require(result.get(key) is True)
+    for key in ["production_capacity_verified", "authenticity_verified", "changes_readiness", "eager_execution"]:
+        require(result.get(key) is False)
+    require(result.get("scope") == profile["scope"] and result.get("percentile_basis") == profile["latency_basis"])
+    mapping = dict(riders="observed_riders", duration_seconds="observed_duration_seconds",
+                   rounds="observed_rounds", requests="observed_requests",
+                   gps_owned_requests="gps_and_owned_requests", order_cycles="order_cycles_verified",
+                   business_requests="business_api_requests_verified", sla_tasks="worker_tasks_verified",
+                   alerts="persisted_alerts", deduplicated_tasks="repeated_tasks_without_duplicate_alerts",
+                   worker_concurrency="worker_concurrency", protected_tables="protected_table_count")
+    observed = {name: result.get(key) for name, key in mapping.items()}
+    expected = dict(riders=50, duration_seconds=900, rounds=61, requests=9350,
+                    gps_owned_requests=9150, order_cycles=15, business_requests=90,
+                    sla_tasks=30, alerts=15, deduplicated_tasks=15, worker_concurrency=1)
+    for key, value in observed.items():
+        require(type(value) is int and (value == expected[key] if key in expected else 55 <= value <= 10000))
+    def number(value):
+        require(type(value) in (int, float) and math.isfinite(value) and 0 <= value <= 10**12)
+        return value
+    endpoints = profile["latency_endpoints"]
+    latencies = {key: number(result["endpoint_p95_ms"][key]) for key in endpoints}
+    worst = {key: number(result["worst_round_p95_ms"][key]) for key in endpoints}
+    within = all(value <= profile["maximum_p95_ms"] for value in latencies.values())
+    require(type(result.get("reference_met")) is bool and result["reference_met"] == within)
+    resources = result["resources"]
+    require(resources["source_revision"] == revision)
+    require(resources["production_capacity_verified"] is resources["changes_readiness"] is False)
+    require(resources["sampling_window_includes_setup_and_cleanup"] is False and resources["includes_profiler_overhead"] is True)
+    resource = dict(samples=resources["samples"], seconds=number(resources["observed_seconds"]),
+                    affinity_cpus=resources["affinity_cpus"], api_cpu_peak_percent=number(resources["container_peaks"]["api"]["cpu_percent"]),
+                    api_memory_peak_bytes=resources["container_peaks"]["api"]["memory_bytes"],
+                    maximum_database_connections=resources["maximum_database_connections"])
+    for key in ["samples", "affinity_cpus", "api_memory_peak_bytes", "maximum_database_connections"]:
+        require(type(resource[key]) is int and 1 <= resource[key] <= 10**12)
+    require(resource["samples"] >= 30 and resource["seconds"] >= 900 and resource["affinity_cpus"] <= 1024)
+    return dict(schema=1, format="delivery360.capacity-summary", evidence_kind="local_worker_review",
+                source_revision=revision, profile_id=profile["id"], scope=profile["scope"],
+                observed=observed, latency=dict(basis=profile["latency_basis"], limit_ms=profile["maximum_p95_ms"],
+                endpoint_p95_ms=latencies, worst_round_p95_ms=worst, within_reference=within),
+                preservation=dict(database=True, uploads=True, fixtures_removed=True, worker_stopped=True),
+                resources=resource, authenticity_verified=False, acceptance_verified=False,
+                production_capacity_verified=False, changes_readiness=False)
 
 
 def reference():
@@ -952,6 +1007,7 @@ def main():
     check.add_argument("--expected-revision", required=True)
     check.add_argument("--expected-image", required=True)
     check.add_argument("--output", type=Path, required=True)
+    check.add_argument("--public-output", type=Path)
     args = parser.parse_args()
     profile, digest = reference()
     limited, limited_digest = business.read_profile()
@@ -1083,7 +1139,17 @@ def main():
             resources=resource_review,
             resource_sha256=resource_digest,
         )
+        if args.public_output is not None:
+            try:
+                public_path = args.public_output.resolve()
+                require(public_path != args.output.resolve())
+                require(not public_path.is_relative_to(args.directory.resolve()))
+            except RuntimeError:
+                raise ValueError("Invalid public summary output") from None
+            summary = public_summary(result)
         report_io.write_report(args.output, result)
+        if args.public_output is not None:
+            report_io.write_report(args.public_output, summary)
         require(result["reference_met"] is True)
         print(
             "Agreed local workload verified; production hardware and human acceptance remain pending."

@@ -5,6 +5,7 @@ import { ManagerPageBoundary } from '@/components/layout/ManagerPageBoundary';
 import { OperationsHeader, operationStyles } from '@/components/operations/OperationsUI';
 import { AcceptanceMatrixReview } from '@/components/acceptance/AcceptanceMatrixReview';
 import { OperationalReportReview } from '@/components/acceptance/OperationalReportReview';
+import { CapacityEvidenceReview } from '@/components/acceptance/CapacityEvidenceReview';
 import { baseline } from '@/lib/local-acceptance';
 
 export default function LocalReviewPage(){return <ManagerPageBoundary scope="local-evidence-review"><main className={operationStyles.page}>
@@ -13,4 +14,5 @@ export default function LocalReviewPage(){return <ManagerPageBoundary scope="loc
   <Link href="/manager/admin/acceptance" className={operationStyles.link}>Registrar o retomar una ronda de aceptación</Link>
   <AcceptanceMatrixReview />
   <OperationalReportReview />
+  <CapacityEvidenceReview />
 </main></ManagerPageBoundary>;}
