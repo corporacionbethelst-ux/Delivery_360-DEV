@@ -1,7 +1,7 @@
 import { TextEncoder } from 'util';
 Object.assign(global, { TextEncoder });
 import React from 'react';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import fixture from '../../e2e/capacity-summary.fixture.json';
 import { CapacityEvidenceReview } from '@/components/acceptance/CapacityEvidenceReview';
 import { ManagerPageBoundary } from '@/components/layout/ManagerPageBoundary';
@@ -51,4 +51,12 @@ test('credential withdrawal removes the visible report and any retained export g
 test('download failures use a private central modal while retaining the reviewed data', async () => {
   read.mockResolvedValue(value()); download.mockImplementation(() => { throw Error('PRIVATE_DOWNLOAD'); }); render(<CapacityEvidenceReview />); select(); await screen.findByTestId('capacity-evidence'); fireEvent.click(screen.getByRole('button', { name: 'Descargar resumen de capacidad' }));
   const modal = await screen.findByRole('dialog', { name: 'No se pudo revisar la capacidad' }); expect(modal).not.toHaveTextContent('PRIVATE_DOWNLOAD'); expect(screen.getByTestId('capacity-evidence')).toBeInTheDocument();
+});
+
+test('closing either controlled modal restores focus to its initiating control', async () => {
+  read.mockRejectedValue(Error('private')); render(<CapacityEvidenceReview />); select();
+  await screen.findByRole('dialog', { name: 'No se pudo revisar la capacidad' }); fireEvent.click(screen.getByRole('button', { name: 'Entendido' }));
+  await waitFor(() => expect(screen.getByLabelText('Seleccionar resumen de capacidad')).toHaveFocus());
+  const trigger = screen.getByRole('button', { name: 'Retirar resumen de capacidad' }); fireEvent.click(trigger); fireEvent.click(screen.getByRole('button', { name: 'Conservar resumen' }));
+  await waitFor(() => expect(trigger).toHaveFocus());
 });
