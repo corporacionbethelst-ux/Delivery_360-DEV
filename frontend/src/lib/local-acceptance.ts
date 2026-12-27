@@ -1,6 +1,10 @@
 import catalog from '@/data/production-acceptance.json';
 
 export { catalog };
+export const reportBaselines: Readonly<Record<number, { verified: number; total: number }>> = {
+  1: { verified: 22, total: 35 },
+  2: { verified: 23, total: 35 },
+};
 export const STATUSES = ['not_run', 'passed', 'failed', 'blocked'] as const;
 export type CaseStatus = typeof STATUSES[number];
 export type CaseResult = { id: string; status: CaseStatus; note: string };

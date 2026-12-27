@@ -32,7 +32,7 @@ it('previews without applying and resumes only after explicit review', async () 
   render(<Page />); identify(); await select(); expect(screen.getByRole('dialog', { name: 'Revisar ronda guardada' })).toHaveTextContent('Fallos: 1');
   expect(screen.getAllByRole('combobox', { hidden: true })[0]).toBeDisabled(); click('Retomar ronda revisada');
   expect(screen.getAllByRole('combobox')[0]).toHaveValue('failed'); expect(screen.getByLabelText('Observación: Crear una orden USD')).toHaveValue('Incidencia conservada');
-  expect(screen.getByLabelText('Avance verificado')).toHaveTextContent('63%'); click('Descargar informe JSON'); expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Avance verificado')).toHaveTextContent('66%'); click('Descargar informe JSON'); expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
 });
 it('cancel preserves the untouched form and permits reading the same file again', async () => {
   render(<Page />); identify(); await select(); click('Conservar formulario'); expect(screen.getByLabelText('Dispositivo')).toHaveValue('Linux');

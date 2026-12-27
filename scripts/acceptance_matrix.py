@@ -4,9 +4,9 @@ from collections import Counter
 import json
 from pathlib import Path
 try:
-    from scripts.local_acceptance import catalog, read_json, require, review, write_new
+    from scripts.local_acceptance import baseline, catalog, read_json, require, review, write_new
 except ModuleNotFoundError:
-    from local_acceptance import catalog, read_json, require, review, write_new
+    from local_acceptance import baseline, catalog, read_json, require, review, write_new
 
 MAX_REPORTS = 20
 STATES = ('not_run', 'passed', 'failed', 'blocked')
@@ -40,7 +40,7 @@ def matrix(reports, expected_revision):
     return {'schema': 1, 'format': 'delivery360.acceptance-matrix', 'declared_revision': expected_revision,
             'evidence_kind': 'operator_declarations', 'authenticity_verified': False,
             'acceptance_verified': False, 'changes_readiness': False,
-            'baseline': {'verified': 22, 'total': 35, 'percent': 63},
+            'baseline': baseline(),
             'report_count': len(reports), 'declared_operator_count': len({x['context']['operator_id'].lower() for x in origins}),
             'origins': origins, 'criteria': criteria, 'cases': cases,
             'pending': guide['pending']}
@@ -51,7 +51,7 @@ def write_matrix(data, directory):
     labels = {'failed': 'Fallo declarado', 'blocked': 'Bloqueo declarado', 'not_run': 'Sin ejecutar',
               'partial': 'Cobertura declarada parcial', 'declared_conformant': 'Conforme declarado en todos los informes'}
     lines = ['# Matriz de declaraciones de aceptación', '',
-             'Autenticidad y aceptación NO verificadas. Avance conservado: 22/35 (63%).',
+             f"Autenticidad y aceptación NO verificadas. Avance conservado: {data['baseline']['verified']}/{data['baseline']['total']} ({data['baseline']['percent']}%).",
              f"Revisión declarada: {data['declared_revision']}",
              f"Informes: {data['report_count']}. Cuentas declaradas: {data['declared_operator_count']}.",
              'Los índices de origen siguen el orden de los argumentos; las notas privadas se omiten.', '',
@@ -73,6 +73,6 @@ def main():
         write_matrix(result, args.output_dir)
     except (OSError, ValueError, KeyError, TypeError, OverflowError):
         raise SystemExit('Matrix rejected; private payload omitted. Check declarations, unique rounds, revision and a new output directory.') from None
-    print('Declaration matrix prepared; production acceptance remains unverified (22/35).')
+    print('Declaration matrix prepared; production acceptance remains unverified.')
 
 if __name__ == '__main__': main()

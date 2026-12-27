@@ -171,6 +171,21 @@ jobs:
           name: rider-reporting-lock-tests
           path: backend/rider-reporting-lock-tests.xml
           if-no-files-found: error
+      - name: Verify isolated business worker registry and namespaced PostgreSQL cleanup
+        env:
+          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
+          DEBUG: "true"
+        run: |
+          cd backend
+          pytest tests/test_business_capacity_worker.py -q --junitxml=business-worker-contract-tests.xml
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: ${{ !cancelled() && hashFiles('backend/business-worker-contract-tests.xml') != '' }}
+        with:
+          name: business-worker-contract-tests
+          path: backend/business-worker-contract-tests.xml
+          if-no-files-found: error
       - name: Run linting
         run: |
           cd backend
@@ -1545,9 +1560,44 @@ jobs:
         if: always()
         run: python scripts/local_test.py down
 
+  business-worker-capacity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+      - name: Install bounded evidence tooling
+        run: pip install -r scripts/requirements-release.txt
+      - name: Build and start an independent marked business laboratory
+        run: |
+          python scripts/local_test.py init
+          python scripts/local_test.py up
+      - name: Measure fifty riders, fifteen real order cycles and an isolated SLA worker
+        timeout-minutes: 70
+        run: |
+          mkdir -p business-worker-capacity
+          python scripts/business_worker_capacity.py run --output-dir business-worker-capacity/measurement --revision "$SOURCE_REVISION" --wait-request-window --restore-laboratory
+      - name: Independently require the agreed one-second business reference
+        run: |
+          image=$(python -c "from scripts.recovery import Recovery; from scripts.local_read_benchmark import verify_target; print(verify_target(Recovery()))")
+          python scripts/business_worker_capacity.py review business-worker-capacity/measurement --expected-revision "$SOURCE_REVISION" --expected-image "$image" --output business-worker-capacity/review.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && hashFiles('business-worker-capacity/**') != '' }}
+        with:
+          name: business-worker-capacity
+          path: business-worker-capacity
+          if-no-files-found: error
+      - name: Stop only this business laboratory and retain volumes
+        if: always()
+        run: python scripts/local_test.py down
+
   release-readiness:
     if: always()
-    needs: [backend-test, frontend-test, frontend-security, backend-security, backend-container, backend-arm64-runtime, release-contract, frontend-container, local-functional-test, security-scan, business-capacity]
+    needs: [backend-test, frontend-test, frontend-security, backend-security, backend-container, backend-arm64-runtime, release-contract, frontend-container, local-functional-test, security-scan, business-capacity, business-worker-capacity]
     runs-on: ubuntu-latest
     steps:
       - name: Require every release check to pass

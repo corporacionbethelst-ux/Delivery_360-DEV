@@ -1,6 +1,6 @@
 {
-  "schema": 1,
-  "baseline_reference": "AVANCE_211.md",
+  "schema": 2,
+  "baseline_reference": "AVANCE_302.md",
   "fronts": [
     {
       "id": "operations",
@@ -41,7 +41,7 @@
     {
       "id": "capacity",
       "label": "Rendimiento y capacidad",
-      "verified": 2,
+      "verified": 3,
       "total": 4
     },
     {
@@ -92,13 +92,6 @@
       "title": "Recuperación en infraestructura definitiva",
       "owner": "Responsable de infraestructura y negocio",
       "required_evidence": "Acordar RPO/RTO y medir una restauración real aislada sobre el hardware definitivo, conservando el origen."
-    },
-    {
-      "id": "capacity.business-load",
-      "front": "capacity",
-      "title": "R3: carga sostenida del negocio",
-      "owner": "Responsable de operación e infraestructura",
-      "required_evidence": "Acordar mezcla, duración y SLO; ensayar lecturas, GPS, escrituras, workers y sesiones con 50 repartidores."
     },
     {
       "id": "capacity.target-hardware",

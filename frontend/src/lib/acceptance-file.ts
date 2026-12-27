@@ -1,4 +1,4 @@
-import { baseline, catalog, makeReport, type CaseResult, type RoundContext } from '@/lib/local-acceptance';
+import { reportBaselines, makeReport, type CaseResult, type RoundContext } from '@/lib/local-acceptance';
 
 export const ACCEPTANCE_FILE_LIMIT = 65536;
 export type AcceptanceReport = ReturnType<typeof makeReport>;
@@ -54,19 +54,21 @@ export function parseAcceptanceJson(raw: string): unknown {
 export function validateAcceptanceReport(data: unknown): AcceptanceReport {
   try {
     if (!keys(data, ['schema', 'format', 'catalog_schema', 'evidence_kind', 'acceptance_verified', 'changes_readiness', 'context', 'exported_at', 'results', 'counts', 'ready_for_review', 'baseline'])
-        || data.schema !== 1 || data.format !== 'delivery360.local-acceptance' || data.catalog_schema !== catalog.schema
+        || data.schema !== 1 || data.format !== 'delivery360.local-acceptance' || typeof data.catalog_schema !== 'number'
+        || !Object.hasOwn(reportBaselines, data.catalog_schema)
         || data.evidence_kind !== 'operator_declaration' || data.acceptance_verified !== false || data.changes_readiness !== false
         || !keys(data.context, ['revision', 'device', 'browser', 'operator_id', 'operator_role', 'started_at'])
         || Object.values(data.context).some(v => typeof v !== 'string') || typeof data.exported_at !== 'string'
         || !Array.isArray(data.results) || !data.results.every(r => keys(r, ['id', 'status', 'note']) && Object.values(r).every(v => typeof v === 'string')))
       return invalid();
     const normalized = makeReport(data.context as RoundContext, data.results as CaseResult[], data.exported_at);
+    const declaredBaseline = reportBaselines[data.catalog_schema as number];
     if (!keys(data.counts, Object.keys(normalized.counts))) return invalid();
     const counts = data.counts;
     if (Object.entries(normalized.counts).some(([k, v]) => counts[k] !== v)
         || data.ready_for_review !== normalized.ready_for_review || !keys(data.baseline, ['verified', 'total'])
-        || data.baseline.verified !== baseline.verified || data.baseline.total !== baseline.total) return invalid();
-    return normalized;
+        || data.baseline.verified !== declaredBaseline.verified || data.baseline.total !== declaredBaseline.total) return invalid();
+    return { ...normalized, catalog_schema: data.catalog_schema as number, baseline: { ...declaredBaseline } };
   } catch { return invalid(); }
 }
 

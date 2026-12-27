@@ -106,7 +106,7 @@ def _exercise(page, base, out, role, width, actor, revision):
     expect(page.get_by_test_id("functional-declared-count")).to_contain_text("0/8")
     expect(page.get_by_test_id("declared-count")).to_have_text("0/15")
     checks.append(
-        tag + ":starting a round preserves unrun states and verified63percent baseline"
+        tag + ":starting a round preserves unrun states and verified66percent baseline"
     )
     page.get_by_label(
         "Resultado: Referencia BCV y cotización", exact=True
@@ -157,7 +157,7 @@ def _exercise(page, base, out, role, width, actor, revision):
     )
     assert report["context"]["revision"] == revision and len(report["results"]) == 15
     assert report["counts"] == dict(not_run=13, passed=1, failed=1, blocked=0)
-    assert report["baseline"] == dict(verified=22, total=35)
+    assert report["baseline"] == dict(verified=23, total=35)
     assert (
         report["acceptance_verified"]
         is report["changes_readiness"]
@@ -167,6 +167,22 @@ def _exercise(page, base, out, role, width, actor, revision):
     dismiss_info(
         page,
         "Informe preparado para descargar. Comprueba que guardaste el archivo; sigue pendiente de revisión.",
+    )
+    with page.expect_download() as event:
+        click(page, "Descargar recorrido de aceptación")
+    handoff = event.value
+    assert handoff.failure() is None
+    handoff.save_as(out / ("handoff-" + tag + ".md"))
+    content = (out / ("handoff-" + tag + ".md")).read_text()
+    assert content.count("\n### ") == 15
+    assert content.count("\nResponsable: ") == 3
+    assert "1/15 conformes declarados; 1 fallos; 0 bloqueos; 13 sin ejecutar" in content
+    assert actor not in content and "Incidencia controlada sin datos privados" not in content
+    assert "no aprueba producción" in content
+    assert "/manager/admin/review" in content
+    dismiss_info(
+        page,
+        "Recorrido preparado para descargar. Incluye los 15 casos sin observaciones ni cuentas; la aceptación sigue pendiente.",
     )
     checks.append(
         tag

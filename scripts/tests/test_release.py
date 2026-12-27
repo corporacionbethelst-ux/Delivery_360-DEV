@@ -268,6 +268,7 @@ class ReleaseTests(unittest.TestCase):
                 "local-functional-test",
                 "security-scan",
                 "business-capacity",
+                "business-worker-capacity",
             },
         )
         for name in ("build-backend", "build-frontend"):

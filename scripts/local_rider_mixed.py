@@ -181,7 +181,8 @@ def stage(clients, index):
 
 
 def measure(
-    tool, sessions, duration, interval, max_p95_ms, clock, sleep, *, before_round=None
+    tool, sessions, duration, interval, max_p95_ms, clock, sleep, *, before_round=None,
+    workload=None,
 ):
     cap.validate_sessions(sessions)
     clients = [
@@ -201,6 +202,8 @@ def measure(
     denied = [client.request(client.foreign_path)[0] for client in clients]
     if denied != [403] * 50:
         raise paced.ProbeFailure("foreign_owner_not_denied")
+    if workload is not None:
+        workload.bind(clients)
     started = due = clock()
     deadline = started + duration + interval
     rounds = []
@@ -218,7 +221,10 @@ def measure(
         if actual >= deadline:
             error = "time_budget_exceeded"
             break
-        row = stage(clients, index)
+        row = (
+            stage(clients, index) if workload is None
+            else workload.measure_stage(clients, index, stage)
+        )
         ended = clock()
         row.update(
             index=index,
@@ -268,6 +274,7 @@ def run(
     sleep=time.sleep,
     duration_limit_seconds=300,
     session_hook=None,
+    workload=None,
 ):
     paced.validate_options(
         duration_seconds,
@@ -321,6 +328,8 @@ def run(
         }:
             raise cap.FixtureFailure("document_fixture_failed")
         report["document_eligibility"] = eligibility
+        if workload is not None:
+            workload.setup(tool, sessions, run_id)
         before_round = (
             session_hook(tool, sessions, run_id) if session_hook is not None else None
         )
@@ -334,12 +343,15 @@ def run(
                 clock,
                 sleep,
                 before_round=before_round,
+                workload=workload,
             )
         )
     except Exception:
         report.update(passed=False, scenario_error="mixed_probe_failed")
     finally:
         try:
+            if workload is not None:
+                workload.cleanup(tool, run_id)
             result = document_command(tool, "cleanup", run_id)
             clean_docs = (
                 isinstance(result, dict)

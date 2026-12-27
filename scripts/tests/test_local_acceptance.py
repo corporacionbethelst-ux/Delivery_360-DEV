@@ -20,7 +20,7 @@ def fixture():
 class LocalAcceptanceTests(unittest.TestCase):
     def test_catalog_deficits_match_baseline(self):
         guide = acceptance.catalog()
-        self.assertEqual(len(guide['pending']), 13)
+        self.assertEqual(len(guide['pending']), 12)
         for p in guide['pending']:
             self.assertTrue(p['owner'] and p['required_evidence'])
 
@@ -30,6 +30,17 @@ class LocalAcceptanceTests(unittest.TestCase):
         self.assertFalse(result['acceptance_verified'])
         self.assertFalse(result['authenticity_verified'])
         self.assertFalse(result['changes_readiness'])
+
+    def test_historical_and_current_baselines_are_validated_without_raising_approval(self):
+        old = fixture()
+        before = json.dumps(old, sort_keys=True)
+        result = acceptance.review(old, SHA)
+        self.assertEqual(result['declared_baseline'], dict(verified=22, total=35))
+        self.assertEqual(json.dumps(old, sort_keys=True), before)
+        current = {**old, 'catalog_schema': 2, 'baseline': dict(verified=23, total=35)}
+        self.assertEqual(acceptance.review(current, SHA)['declared_baseline'], current['baseline'])
+        for data in [{**old, 'baseline': current['baseline']}, {**current, 'baseline': old['baseline']}, {**current, 'catalog_schema': 3}]:
+            with self.subTest(data=data), self.assertRaises(ValueError): acceptance.review(data, SHA)
 
     def test_guided_routes_exist_in_the_application(self):
         for case in acceptance.catalog()['cases']:
@@ -41,7 +52,7 @@ class LocalAcceptanceTests(unittest.TestCase):
         data.update(counts=dict(not_run=0, passed=15, failed=0, blocked=0), ready_for_review=True)
         result = acceptance.review(data, SHA)
         self.assertTrue(result['ready_for_review']); self.assertFalse(result['acceptance_verified'])
-        self.assertEqual(result['baseline'], dict(verified=22, total=35, percent=63))
+        self.assertEqual(result['baseline'], dict(verified=23, total=35, percent=66))
 
     def test_external_revision_is_required(self):
         for revision in ('b' * 40, 'short', SHA + '\n', None):

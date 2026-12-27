@@ -14,6 +14,7 @@ except ModuleNotFoundError:
 CATALOG = Path(__file__).resolve().parents[1] / 'frontend/src/data/production-acceptance.json'
 STATUSES = ('not_run', 'passed', 'failed', 'blocked')
 MAX_BYTES = 65536
+REPORT_BASELINES = {1: {'verified': 22, 'total': 35}, 2: {'verified': 23, 'total': 35}}
 
 def require(ok):
     if not ok:
@@ -34,12 +35,13 @@ def read_json(path):
 
 def catalog():
     data = read_json(CATALOG)
-    require(type(data) is dict and data['schema'] == 1)
+    require(type(data) is dict and type(data['schema']) is int and data['schema'] == 2)
     fronts, pending, cases = data['fronts'], data['pending'], data['cases']
     require(len(fronts) == 9 and len({f['id'] for f in fronts}) == len(fronts))
     require(all(type(f['verified']) is int and type(f['total']) is int and 0 <= f['verified'] <= f['total'] for f in fronts))
-    require(sum(f['verified'] for f in fronts) == 22 and sum(f['total'] for f in fronts) == 35)
-    require(len(pending) == 13 and len({p['id'] for p in pending}) == 13)
+    require(sum(f['verified'] for f in fronts) == 23 and sum(f['total'] for f in fronts) == 35)
+    require(len(pending) == 12 and len({p['id'] for p in pending}) == 12)
+    require('capacity.business-load' not in {p['id'] for p in pending})
     counts = Counter(p['front'] for p in pending)
     require(set(counts) <= {f['id'] for f in fronts})
     require(all(counts[f['id']] == f['total'] - f['verified'] for f in fronts))
@@ -48,6 +50,12 @@ def catalog():
     require(Counter(c['criterion'] for c in cases) == dict.fromkeys(('operations.acceptance', 'frontend.devices', 'finance.acceptance'), 5))
     require(all((c['route'] in ('/manager', '/operator/shifts') or c['route'].startswith('/manager/')) and c['action'] and c['expected'] for c in cases))
     return data
+
+def baseline():
+    guide = catalog()
+    verified = sum(f['verified'] for f in guide['fronts'])
+    total = sum(f['total'] for f in guide['fronts'])
+    return {'verified': verified, 'total': total, 'percent': round(verified / total * 100)}
 
 def revision(value):
     require(isinstance(value, str) and re.fullmatch('[a-f0-9]{40}', value) is not None)
@@ -63,7 +71,7 @@ def review(data, expected_revision):
     guide = catalog()
     revision(expected_revision)
     require(type(data) is dict and set(data) == {'schema', 'format', 'catalog_schema', 'evidence_kind', 'acceptance_verified', 'changes_readiness', 'context', 'exported_at', 'results', 'counts', 'ready_for_review', 'baseline'})
-    require(type(data['schema']) is int and data['schema'] == 1 and type(data['catalog_schema']) is int and data['catalog_schema'] == guide['schema'])
+    require(type(data['schema']) is int and data['schema'] == 1 and type(data['catalog_schema']) is int and data['catalog_schema'] in REPORT_BASELINES)
     require(data['format'] == 'delivery360.local-acceptance' and data['evidence_kind'] == 'operator_declaration')
     require(data['acceptance_verified'] is False and data['changes_readiness'] is False)
     c = data['context']
@@ -81,12 +89,12 @@ def review(data, expected_revision):
     counts = {s: sum(r['status'] == s for r in rows) for s in STATUSES}
     require(type(data['counts']) is dict and set(data['counts']) == set(STATUSES) and all(type(data['counts'][s]) is int and data['counts'][s] == counts[s] for s in STATUSES))
     require(type(data['ready_for_review']) is bool and data['ready_for_review'] == (counts['passed'] == len(rows)))
-    require(type(data['baseline']) is dict and set(data['baseline']) == {'verified', 'total'} and all(type(data['baseline'][k]) is int for k in ('verified', 'total')) and data['baseline'] == {'verified': 22, 'total': 35})
+    require(type(data['baseline']) is dict and set(data['baseline']) == {'verified', 'total'} and all(type(data['baseline'][k]) is int for k in ('verified', 'total')) and data['baseline'] == REPORT_BASELINES[data['catalog_schema']])
     return {
         'schema': 1, 'declared_revision': c['revision'], 'evidence_kind': 'operator_declaration',
         'authenticity_verified': False, 'acceptance_verified': False, 'changes_readiness': False,
         'ready_for_review': counts['passed'] == len(rows), 'counts': counts,
-        'baseline': {'verified': 22, 'total': 35, 'percent': 63},
+        'baseline': baseline(), 'declared_baseline': dict(data['baseline']), 'catalog_schema': data['catalog_schema'],
         'pending': guide['pending'],
     }
 
@@ -110,7 +118,7 @@ def main():
         args.output_dir.mkdir(mode=0o700, parents=False, exist_ok=False)
         write_new(args.output_dir / 'review.json', json.dumps(result, ensure_ascii=False, indent=2) + '\n')
         lines = ['# Revisión local de estructura', '', 'Declaración del probador; autenticidad y aceptación NO verificadas.',
-                 'No modifica el avance: 22/35 (63%). Requiere revisión del responsable.',
+                 f"No modifica el avance: {result['baseline']['verified']}/{result['baseline']['total']} ({result['baseline']['percent']}%). Requiere revisión del responsable.",
                  f"Revisión declarada: {result['declared_revision']}", '',
                  f"Conformes declarados: {result['counts']['passed']}/15. Listo para revisión: {result['ready_for_review']}.", '',
                  '| Criterio pendiente | Responsable | Evidencia requerida |', '| --- | --- | --- |']
@@ -118,7 +126,7 @@ def main():
         write_new(args.output_dir / 'review.md', '\n'.join(lines) + '\n')
     except (OSError, ValueError, KeyError, TypeError, OverflowError):
         raise SystemExit('Review rejected; private payload omitted. Use a valid report, expected revision and new output directory.') from None
-    print('Declaration structure reviewed; production acceptance remains unverified (22/35).')
+    print('Declaration structure reviewed; production acceptance remains unverified.')
 
 if __name__ == '__main__':
     main()

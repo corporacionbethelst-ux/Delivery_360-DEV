@@ -20,7 +20,7 @@ describe('joint acceptance declarations', () => {
     const m = acceptanceMatrix([report('passed')], sha);
     expect(m.criteria.every(c => c.ready_for_responsible_review)).toBe(true);
     expect(m.acceptance_verified || m.authenticity_verified || m.changes_readiness).toBe(false);
-    expect(m.baseline).toEqual({verified: 22, total: 35});
+    expect(m.baseline).toEqual({verified: 23, total: 35});
   });
   test('rejects resumed snapshots of the same round', () => {
     const one = report(); const two = report('passed'); two.exported_at = '2026-12-23T00:02:00.000Z';
