@@ -1584,7 +1584,7 @@ jobs:
       - name: Independently require the agreed one-second business reference
         run: |
           image=$(python -c "from scripts.recovery import Recovery; from scripts.local_read_benchmark import verify_target; print(verify_target(Recovery()))")
-          python scripts/business_worker_capacity.py review business-worker-capacity/measurement --expected-revision "$SOURCE_REVISION" --expected-image "$image" --output business-worker-capacity/review.json
+          python scripts/business_worker_capacity.py review business-worker-capacity/measurement --expected-revision "$SOURCE_REVISION" --expected-image "$image" --output business-worker-capacity/review.json --public-output business-worker-capacity/public-summary.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('business-worker-capacity/**') != '' }}
         with:

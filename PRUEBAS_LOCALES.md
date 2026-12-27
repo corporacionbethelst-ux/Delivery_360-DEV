@@ -380,3 +380,12 @@ La carga combinada requiere uso exclusivo del laboratorio marcado: conserva un d
 ## Plan de capacidad compartido (303)
 
 En `/manager/admin/acceptance`, «Preparar prueba de capacidad» abre el modal del plan. La descarga Markdown describe las dos referencias y la repetición pendiente en el servidor definitivo; no incluye datos de la ronda ni resultados medidos. Conserva el JSON privado de aceptación para revisar incidencias por separado. La mezcla acordada y la referencia de lecturas deben conservar participantes, duración, cadencia GPS y objetivo compatibles.
+
+
+### Entrega 304: revisar el resumen de capacidad
+
+En `/manager/admin/review`, Gerente o Superadmin puede leer `public-summary.json` del artefacto **business-worker-capacity** del CI de la revisión probada. Indica ese SHA completo antes de seleccionar el archivo. El panel no carga el archivo al servidor, no autentica su procedencia ni recalcula las muestras; conserva el resultado desfavorable y la peor ráfaga cuando existan.
+
+Para generar el resumen junto al informe completo en un laboratorio autorizado, usa el verificador habitual con `--public-output ruta/public-summary.json`. Conserva `--expected-revision`, `--expected-image` y `--output` del informe completo. El destino adicional debe ser distinto y estar fuera del directorio de mediciones. Si la referencia no se cumple, el resumen se conserva y el comando sigue rechazando la aprobación.
+
+Comprueba lectura y descarga, comparación con SHA conocido, resultado desfavorable, retirada confirmada y cambio de cuenta. Los errores aparecen en un modal central, sin mostrar el nombre ni el contenido privado del archivo. La descarga comparte solo el agregado permitido y muestra un aviso informativo inferior derecho. No uses los agregados sintéticos de las pruebas de interfaz como si fueran mediciones reales: los resultados del navegador los identifican expresamente.

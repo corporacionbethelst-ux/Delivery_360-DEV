@@ -7,6 +7,7 @@ from playwright.sync_api import sync_playwright,expect
 OWNER='11111111-1111-4111-8111-111111111111'
 OTHER='22222222-2222-4222-8222-222222222222'
 ROOT=Path(__file__).resolve().parents[2]
+CAPACITY=json.loads((ROOT/'frontend/e2e/capacity-summary.fixture.json').read_text())
 CATALOG=json.loads((ROOT/'frontend/src/data/production-acceptance.json').read_text())
 
 def declaration(revision,actor,state):
@@ -27,7 +28,7 @@ def bounded(page):
             control.scroll_into_view_if_needed();assert control.evaluate('e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}')
 
 def exercise(page,directory,revision,operational,role,width):
-    prefix=f'{role}-{width}';checks=[];downloads=[];screens=[]
+    prefix=f'{role}-{width}';checks=[];downloads=[];screens=[];capacity_downloads=[]
     page.get_by_label('Revisión Git de los informes',exact=True).fill(revision)
     field=page.get_by_label('Seleccionar informes de aceptación',exact=True)
     field.set_input_files([upload(declaration(revision,OWNER,'passed')),upload(declaration(revision,OTHER,'failed'))])
@@ -52,14 +53,27 @@ def exercise(page,directory,revision,operational,role,width):
     else:mismatch['period']['timezone']='Etc/UTC' if mismatch['period']['timezone']=='UTC' else mismatch['period']['timezone']
     page.get_by_label('Resumen posterior JSON',exact=True).set_input_files(upload(mismatch));expect(result).to_have_count(0);expect(compare).to_be_enabled();compare.click();error=page.get_by_role('dialog',name='Revisa los resúmenes operativos',exact=True);expect(error).to_be_visible();error.get_by_role('button',name='Entendido',exact=True).click();checks.append('replacement removes old comparison and rejects different context')
     page.get_by_label('Resumen posterior JSON',exact=True).set_input_files(upload(operational));expect(compare).to_be_enabled();compare.click();expect(result).to_be_visible();page.get_by_role('button',name='Retirar resúmenes operativos',exact=True).click();page.get_by_role('button',name='Retirar datos operativos',exact=True).click();expect(result).to_have_count(0);expect(compare).to_be_disabled();checks.append('explicit recovery and confirmed clear retain original files')
+    # Aggregates are explicitly synthetic UI fixtures; actual load evidence is reviewed separately.
+    capacity=copy.deepcopy(CAPACITY);capacity['source_revision']=revision
+    revision_field=page.get_by_label('Revisión Git del ensayo',exact=True);revision_field.fill(revision)
+    capacity_field=page.get_by_label('Seleccionar resumen de capacidad',exact=True);capacity_field.set_input_files(upload(capacity))
+    capacity_view=page.get_by_test_id('capacity-evidence');expect(capacity_view).to_contain_text('El agregado declarado cumple');expect(capacity_view).to_contain_text('1.500 ms');bounded(page)
+    path=save(page,'Descargar resumen de capacidad',directory,f'capacity-summary-{prefix}.json');assert json.loads(path.read_text())==capacity;capacity_downloads.append(path.name)
+    capacity_view.get_by_role('status').scroll_into_view_if_needed();name=f'capacity-{prefix}.png';page.screenshot(path=str(directory/name),animations='disabled');screens.append(name);checks.append('capacity: whole-run and slower burst retained with guarded public export')
+    failed=copy.deepcopy(capacity);failed['latency']['endpoint_p95_ms']['heartbeat']=1001;failed['latency']['within_reference']=False;capacity_field.set_input_files(upload(failed));expect(capacity_view).to_contain_text('El agregado declarado incumple');expect(capacity_view).to_contain_text('capacidad productiva sigue pendiente')
+    capacity_view.get_by_role('status').scroll_into_view_if_needed();name=f'capacity-failed-{prefix}.png';page.screenshot(path=str(directory/name),animations='disabled');screens.append(name);checks.append('capacity: failed one-second reference remains visible without approval')
+    private=copy.deepcopy(capacity);private['otp_code']='PRIVATE-CAPACITY';capacity_field.set_input_files(upload(private));error=page.get_by_role('dialog',name='No se pudo revisar la capacidad',exact=True);expect(error).to_be_visible();expect(error).not_to_contain_text('PRIVATE-CAPACITY');expect(capacity_view).to_have_count(0);bounded(page)
+    name=f'capacity-error-{prefix}.png';page.screenshot(path=str(directory/name),animations='disabled');screens.append(name);error.get_by_role('button',name='Entendido',exact=True).click();checks.append('capacity: private extra fields reject whole replacement and retire stale data')
+    foreign=copy.deepcopy(capacity);foreign['source_revision']='b'*40;capacity_field.set_input_files(upload(foreign));error=page.get_by_role('dialog',name='No se pudo revisar la capacidad',exact=True);expect(error).to_be_visible();expect(capacity_view).to_have_count(0);error.get_by_role('button',name='Entendido',exact=True).click();checks.append('capacity: foreign revision cannot publish partial or stale results')
+    capacity_field.set_input_files(upload(capacity));expect(capacity_view).to_be_visible()
     field.set_input_files(upload(declaration(revision,OWNER,'passed')));page.get_by_role('button',name='Mostrar matriz revisada',exact=True).click();expect(page.get_by_test_id('acceptance-matrix')).to_be_visible();page.evaluate("localStorage.removeItem('refresh_token');localStorage.removeItem('access_token');window.dispatchEvent(new StorageEvent('storage',{key:'access_token',newValue:null}));")
-    expect(page.get_by_test_id('acceptance-matrix')).to_have_count(0);expect(page.get_by_test_id('operational-comparison')).to_have_count(0);checks.append('credential withdrawal removes local private review')
-    return dict(checks=[f'{prefix}:{x}' for x in checks],downloads=downloads,screenshots=screens)
+    expect(page.get_by_test_id('acceptance-matrix')).to_have_count(0);expect(page.get_by_test_id('operational-comparison')).to_have_count(0);expect(capacity_view).to_have_count(0);checks.append('credential withdrawal removes local private review')
+    return dict(checks=[f'{prefix}:{x}' for x in checks],downloads=downloads,capacity_downloads=capacity_downloads,screenshots=screens)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--base-url',default='http://127.0.0.1:3072');p.add_argument('--chromium',default='/usr/bin/chromium');p.add_argument('--artifacts-dir',type=Path,required=True);a=p.parse_args();base=a.base_url.rstrip('/');assert urlparse(base).hostname in ('localhost','127.0.0.1');a.artifacts_dir.mkdir(parents=True,exist_ok=True)
     spec=importlib.util.spec_from_file_location('report_ui',Path(__file__).with_name('dashboard-report.browser.py'));ui=importlib.util.module_from_spec(spec);spec.loader.exec_module(ui);operational=ui.expected(ui.fixture())
-    checks,errors,writes,downloads,screens=[],[],[],[],[]
+    checks,errors,writes,downloads,screens,capacity_downloads=[],[],[],[],[],[]
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=a.chromium,args=['--no-sandbox','--disable-dev-shm-usage'])
         for role in ('SUPERADMIN','GERENTE'):
@@ -72,8 +86,8 @@ def main():
                     elif path.endswith(('/auth/me','/users/me')):r.fulfill(json=dict(id=OWNER,role=role,is_active=True,email='review@example.test',first_name='Prueba',last_name='Revisión'),headers=headers)
                     elif path.startswith('/api/v1/') or u.netloc!=urlparse(base).netloc:r.fulfill(json=dict(items=[],unread_count=0),headers=headers)
                     else:r.continue_()
-                context.route('**/*',route);page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(base+'/manager/admin/review',wait_until='domcontentloaded');expect(page.get_by_role('heading',name='Revisión de evidencias locales',exact=True)).to_be_visible();out=exercise(page,a.artifacts_dir,'a'*40,operational,role,width);checks+=out['checks'];downloads+=out['downloads'];screens+=out['screenshots'];context.close()
+                context.route('**/*',route);page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(base+'/manager/admin/review',wait_until='domcontentloaded');expect(page.get_by_role('heading',name='Revisión de evidencias locales',exact=True)).to_be_visible();out=exercise(page,a.artifacts_dir,'a'*40,operational,role,width);checks+=out['checks'];downloads+=out['downloads'];screens+=out['screenshots'];capacity_downloads+=out['capacity_downloads'];context.close()
         browser.close()
-    assert len(checks)==48 and len(downloads)==24 and len(screens)==18 and not errors and not writes
-    (a.artifacts_dir/'results.json').write_text(json.dumps(dict(checks=checks,downloads=downloads,screenshots=screens,page_errors=errors,business_writes=writes,synthetic_api=True),indent=2)+'\n');print('PASS48 local evidence review checks;24complete downloads;18captures')
+    assert len(checks)==72 and len(downloads)==24 and len(capacity_downloads)==6 and len(screens)==36 and not errors and not writes
+    (a.artifacts_dir/'results.json').write_text(json.dumps(dict(checks=checks,downloads=downloads,capacity_downloads=capacity_downloads,capacity_summary_source='synthetic_aggregate_ui_fixture',capacity_measurement_performed=False,screenshots=screens,page_errors=errors,business_writes=writes,synthetic_api=True),indent=2)+'\n');print('PASS72 local evidence review checks;24prior+6capacity downloads;36captures')
 if __name__=='__main__':main()
