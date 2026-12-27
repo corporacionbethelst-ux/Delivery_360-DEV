@@ -351,3 +351,26 @@ omiten localmente; el CI debe ejecutarlos realmente, sin omisiones.
 El ensayo de capacidad mantiene 50 cuentas, 900 segundos y p95 máximo de un
 segundo. No se cambian la cadencia, las cuotas ni la duración de sesiones.
 Ver CAPACIDAD_LECTURAS_301.md para el alcance de los contadores de consultas.
+# Ensayo combinado de la entrega 302
+
+En un laboratorio exclusivo y marcado, ya iniciado con `local_test.py`, ejecutar:
+
+```bash
+mkdir -p evidencia-302
+python scripts/business_worker_capacity.py run --output-dir evidencia-302/medicion --revision "$SOURCE_REVISION" --wait-request-window
+image=$(python -c "from scripts.recovery import Recovery; from scripts.local_read_benchmark import verify_target; print(verify_target(Recovery()))")
+python scripts/business_worker_capacity.py review evidencia-302/medicion --expected-revision "$SOURCE_REVISION" --expected-image "$image" --output evidencia-302/revision.json
+```
+
+`SOURCE_REVISION` debe ser el SHA completo que se está ejecutando. El resultado
+se vincula también a la imagen inspeccionada y al hash del perfil acordado.
+Se necesitan al menos 15 minutos de medición, además de preparación y limpieza.
+El ensayo anterior `business_capacity.py` se mantiene separado para comparar.
+No iniciar otro consumidor `capacity-worker` en el mismo laboratorio durante
+la prueba. Los diagnósticos `.private` permanecen fuera de los artefactos públicos.
+Ante una limpieza incierta, conservar el laboratorio y la evidencia para revisar.
+
+En `/manager/admin/acceptance`, iniciar una ronda por responsable, dispositivo y
+navegador. Descargar el recorrido para coordinar los 15 casos y conservar los
+JSON originales para consolidarlos en `/manager/admin/review`. Ninguna descarga,
+importación ni declaración acredita aprobación humana o capacidad productiva.

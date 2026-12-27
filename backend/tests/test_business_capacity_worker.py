@@ -1,0 +1,225 @@
+"""The real, clean Celery process must import its registry without ASGI startup."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import importlib.util
+import io
+import json
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select, text
+from app.core.database import Base
+from app.models.notification import Alert
+from app.models.audit_log import AuditLog, AuditAction
+from app.models.delivery import Delivery, ProofType
+from tests.test_delivery_financial_postgresql import payment_db
+from tests.test_order_pricing_exact import install
+
+
+def test_business_capacity_consumer_has_real_canonical_sla_registry():
+    code = """
+from scripts.business_capacity_worker import celery_app, TASK, QUEUE
+celery_app.loader.import_default_modules()
+from sqlalchemy.orm import configure_mappers
+configure_mappers()
+assert TASK in celery_app.tasks
+assert celery_app.conf.task_always_eager is False
+assert QUEUE == 'capacity302-'+'a'*16+'-00000000-0000-4000-8000-000000000001'
+print('BUSINESS_WORKER_READY')
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).parents[1],
+        env={
+            **os.environ,
+            "ENVIRONMENT": "testing",
+            "APP_ENV": "testing",
+            "LOCAL_TEST_ID": "a" * 16,
+            "CAPACITY_RUN_ID": "00000000-0000-4000-8000-000000000001",
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert (
+        result.returncode == 0
+    ), "Clean canonical business worker registry could not initialize"
+    assert result.stdout.strip() == "BUSINESS_WORKER_READY"
+
+
+def test_business_capacity_consumer_refuses_production_process():
+    result = subprocess.run(
+        [sys.executable, "-c", "import scripts.business_capacity_worker"],
+        cwd=Path(__file__).parents[1],
+        env={
+            **os.environ,
+            "ENVIRONMENT": "production",
+            "APP_ENV": "production",
+            "LOCAL_TEST_ID": "a" * 16,
+            "PYTHONDONTWRITEBYTECODE": "1",
+        },
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode != 0
+
+
+@pytest.mark.asyncio
+async def test_business_fixture_real_order_otp_scope_and_cleanup_preserve_original_rows(
+    payment_db, monkeypatch
+):
+    client, sessions, _ = payment_db
+    engine = sessions.kw["bind"]
+    await install(engine)
+    async with engine.begin() as connection:
+        await connection.run_sync(
+            lambda sync: Base.metadata.create_all(
+                sync,
+                tables=[Alert.__table__, AuditLog.__table__, AuditAction.__table__],
+            )
+        )
+        await connection.execute(
+            text("CREATE TABLE local_test_instance(id TEXT PRIMARY KEY)")
+        )
+        await connection.execute(
+            text("INSERT INTO local_test_instance VALUES ('aaaaaaaaaaaaaaaa')")
+        )
+    root = Path(__file__).resolve().parents[2]
+
+    def load(name):
+        spec = importlib.util.spec_from_file_location(
+            name, root / "scripts" / (name + ".py")
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        namespace = {}
+        exec(module.SCRIPT.split("# Private framed protocol")[0], namespace)
+        namespace["AsyncSessionLocal"] = sessions
+        namespace["engine"] = SimpleNamespace(dispose=AsyncMock())
+        return namespace
+
+    rider = load("rider_capacity_fixture")
+    worker = load("business_worker_fixture")
+    monkeypatch.setattr(worker["settings"], "ENVIRONMENT", "testing")
+    monkeypatch.setattr(worker["settings"], "NOTIFICATIONS_ENABLED", False)
+    monkeypatch.setattr(worker["settings"], "EMAILS_ENABLED", False)
+    context = dict(instance="a" * 16, run_id=str(uuid4()))
+
+    async def execute(namespace, action, **extra):
+        monkeypatch.setattr(
+            sys,
+            "stdin",
+            io.StringIO(json.dumps(dict(**context, action=action, **extra))),
+        )
+        return await namespace["main"]()
+
+    async def snapshot():
+        async with sessions() as db:
+            return {
+                table: list(
+                    await db.scalars(
+                        text(f"SELECT row_to_json(t)::text FROM {table} t ORDER BY id")
+                    )
+                )
+                for table in [
+                    "users",
+                    "riders",
+                    "orders",
+                    "deliveries",
+                    "alerts",
+                    "audit_logs",
+                    "notification_logs",
+                    "financials",
+                ]
+            }
+
+    original = await snapshot()
+    seeded = await execute(rider, "seed")
+    actor = await execute(worker, "seed", slot=0)
+    headers = {"Authorization": "Bearer " + actor["access_token"]}
+    body = dict(
+        external_id="capacity302:" + context["run_id"] + ":0",
+        customer_name="Capacity302 " + context["run_id"],
+        customer_phone="0000000000",
+        pickup_address="Lab",
+        delivery_address="Lab",
+        items=[dict(product_name="Fixture", quantity=1, unit_price="1.00")],
+        subtotal="1.00",
+        delivery_fee="1.00",
+        total="2.00",
+    )
+    created = await client.post("/api/v1/orders", headers=headers, json=body)
+    assert created.status_code == 201
+    oid = created.json()["id"]
+    # Assign only after the existing document fixture would establish eligibility.
+    # The API assignment itself is independently exercised in the measured CI run.
+    from app.models.order import Order, OrderStatus
+    from app.models.delivery import DeliveryStatus
+    from uuid import UUID
+
+    async with sessions() as db:
+        order = await db.get(Order, UUID(oid))
+        order.assigned_rider_id = UUID(seeded["sessions"][0]["rider_id"])
+        order.status = OrderStatus.EN_RUTA
+        delivery = Delivery(
+            order_id=order.id,
+            rider_id=order.assigned_rider_id,
+            status=DeliveryStatus.EN_ROUTE,
+        )
+        db.add(delivery)
+        await db.commit()
+        did = delivery.id
+    private = await execute(worker, "prepare", slot=0)
+    assert len(private["otp_code"]) == 6
+    async with sessions() as db:
+        delivery = await db.get(Delivery, did)
+        assert (
+            delivery.proof_type == ProofType.OTP
+            and delivery.proof_otp == private["otp_code"]
+        )
+        assert delivery.sla_expected_minutes == 1
+        db.add(
+            Alert(
+                alert_type="SLA_BREACH",
+                order_id=delivery.order_id,
+                delivery_id=did,
+                rider_id=delivery.rider_id,
+                title="Synthetic workload",
+            )
+        )
+        await db.commit()
+    # A foreign marker cannot disclose a code or mutate a fixture.
+    old = context["instance"]
+    context["instance"] = "b" * 16
+    with pytest.raises(ValueError):
+        await execute(worker, "prepare", slot=0)
+    context["instance"] = old
+    completed = await client.patch(
+        "/api/v1/deliveries/" + str(did) + "/status",
+        headers={"Authorization": "Bearer " + seeded["sessions"][0]["access_token"]},
+        json={"status": "COMPLETADA", "otp_code": private["otp_code"]},
+    )
+    assert completed.status_code == 200
+    from app.models.financial import Financial
+    from decimal import Decimal
+
+    async with sessions() as db:
+        earned = await db.scalar(
+            select(Financial).where(Financial.source_id == str(did))
+        )
+        assert earned is not None and earned.amount == Decimal("2.50")
+    # Redis cleanup is the only mocked I/O here; all ownership/FK/row checks are real PG.
+    from unittest.mock import MagicMock
+
+    monkeypatch.setattr(worker["Redis"], "from_url", MagicMock())
+    monkeypatch.setattr(worker["celery_app"], "AsyncResult", MagicMock())
+    assert await execute(worker, "cleanup", slot=0) == {"remaining_business_rows": 0}
+    assert await execute(rider, "cleanup") == {"remaining_fixture_rows": 0}
+    assert await snapshot() == original

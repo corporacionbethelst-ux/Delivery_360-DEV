@@ -1,3 +1,11 @@
+## Entrega 302: mezcla acordada con órdenes y worker
+
+Se incorpora el ensayo de 50 repartidores, 15 órdenes y Celery SLA aislado durante
+15 minutos. El cierre R3 y el catálogo 23/35 (66%) requieren evidencia válida y
+p95 por endpoint de un segundo antes de integrar. R4 y las aceptaciones humanas
+siguen pendientes. Los informes históricos se conservan; el recorrido conjunto
+descargable reúne 15 casos sin notas privadas. Ver ENTREGA_302.md y AVANCE_302.md.
+
 ## Entrega 301: perfil y órdenes sin cargar flota innecesaria
 
 Se acotan las relaciones de lectura sin cambiar la respuesta, dinero ni revisiones.

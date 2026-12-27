@@ -10,6 +10,20 @@ it('round trips a previous v1 declaration without approving it', () => {
   expect(result).toEqual(input); expect(result.acceptance_verified).toBe(false); expect(result.changes_readiness).toBe(false);
   result.results[0].note = 'changed'; expect(input.results[0].note).toBe('');
 });
+it('preserves historical catalog-v1 reports and requires the matching baseline for each version', () => {
+  const old = { ...report(), catalog_schema: 1, baseline: { verified: 22, total: 35 } };
+  const result = validateAcceptanceReport(old);
+  expect(result.catalog_schema).toBe(1);
+  expect(result.baseline).toEqual(old.baseline);
+  expect(result.acceptance_verified).toBe(false);
+  expect(validateAcceptanceReport(report()).catalog_schema).toBe(2);
+  for (const data of [
+    { ...old, baseline: { verified: 23, total: 35 } },
+    { ...report(), baseline: { verified: 22, total: 35 } },
+    { ...report(), catalog_schema: 3 },
+    { ...old, catalog_schema: true },
+  ]) expect(() => validateAcceptanceReport(data)).toThrow();
+});
 it.each(['operator_id', 'operator_role', 'revision', 'device', 'browser'] as const)('refuses a different %s', key => {
   expect(() => readAcceptanceReport(JSON.stringify(report()), { ...identity, [key]: 'different' })).toThrow();
 });

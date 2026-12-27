@@ -41,7 +41,7 @@ it('shows invalid metadata in a central modal', () => {
 });
 it('downloads a partial declaration without changing baseline or business data', () => {
   render(<Page />); start(); click('Descargar informe JSON'); expect(URL.createObjectURL).toHaveBeenCalledTimes(1); expect(downloaded).toBeInstanceOf(Blob);
-  expect(screen.getByLabelText('Avance verificado')).toHaveTextContent('63%'); expect(screen.getByTestId('declared-count')).toHaveTextContent('0/15');
+  expect(screen.getByLabelText('Avance verificado')).toHaveTextContent('66%'); expect(screen.getByTestId('declared-count')).toHaveTextContent('0/15');
 });
 it('requires failed observations before download and permits correction', () => {
   render(<Page />); start(); fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'failed' } }); click('Descargar informe JSON');
@@ -93,7 +93,7 @@ it('guide restores the full case list from a filter and focuses the requested ar
   expect(screen.getByLabelText('Resultado: Crear una orden USD')).toHaveValue('failed');
   expect(screen.getByLabelText('Observación: Crear una orden USD')).toHaveValue('Incidencia local');
   expect(screen.getByTestId('declared-count')).toHaveTextContent('0/15');
-  expect(screen.getByLabelText('Avance verificado')).toHaveTextContent('63%');
+  expect(screen.getByLabelText('Avance verificado')).toHaveTextContent('66%');
 });
 it('guide derives priority declarations from the same round and clears them on an explicit reset', () => {
   render(<Page />); start();

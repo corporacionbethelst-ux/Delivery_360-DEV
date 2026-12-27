@@ -23,7 +23,7 @@ def download(page, directory, name, revision=SHA):
     path = directory / name; item.save_as(path)
     data = json.loads(path.read_text()); result = review(data, revision)
     assert not result['acceptance_verified'] and not result['authenticity_verified'] and not result['changes_readiness']
-    assert result['baseline'] == dict(verified=22, total=35, percent=63)
+    assert result['baseline'] == dict(verified=23, total=35, percent=66)
     return data
 
 def inside(locator):
@@ -80,7 +80,7 @@ def main():
                         page.get_by_role('button', name='Descargar informe JSON', exact=True).click(); d = page.get_by_role('dialog'); expect(d).to_contain_text('No se pudo descargar'); expect(d).not_to_contain_text('private212'); inside(d.get_by_role('button', name='Entendido')); d.get_by_role('button', name='Entendido').click()
                     else:
                         inside(page.get_by_role('button', name='Descargar informe JSON', exact=True)); data = download(page, a.artifacts_dir, f'{case}-{role}-{width}.json'); assert data['counts']['not_run'] == 15; files.append(f'{case}-{role}-{width}.json'); capture('form')
-                    expect(page.get_by_role('region', name='Avance verificado')).to_contain_text('63%')
+                    expect(page.get_by_role('region', name='Avance verificado')).to_contain_text('66%')
                     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
                     page.get_by_role('heading', name='Aceptación local', exact=True, level=1).scroll_into_view_if_needed(); name = f'{case}-{role}-{width}.png'; page.screenshot(path=str(a.artifacts_dir / name), animations='disabled'); screens.append(name)
                     checks.append(f'{width}:{role}:{case}; declaration isolated, baseline unchanged, no business writes'); c.close()

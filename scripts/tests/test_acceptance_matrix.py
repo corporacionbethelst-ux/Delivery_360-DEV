@@ -21,7 +21,7 @@ OTHER='22222222-2222-4222-8222-222222222222'
 class AcceptanceMatrixTests(unittest.TestCase):
     def test_incomplete_declarations_keep_all_pending(self):
         result=tool.matrix([report()],SHA)
-        self.assertEqual(len(result['cases']),15);self.assertEqual(len(result['criteria']),3);self.assertEqual(len(result['pending']),13)
+        self.assertEqual(len(result['cases']),15);self.assertEqual(len(result['criteria']),3);self.assertEqual(len(result['pending']),12)
         self.assertTrue(all(c['state']=='not_run' for c in result['cases']))
         self.assertTrue(all(not c['ready_for_responsible_review'] for c in result['criteria']))
 
@@ -29,7 +29,7 @@ class AcceptanceMatrixTests(unittest.TestCase):
         result=tool.matrix([report(state='passed'),report(OTHER,'passed')],SHA)
         self.assertTrue(all(c['ready_for_responsible_review'] for c in result['criteria']))
         for key in ('authenticity_verified','acceptance_verified','changes_readiness'):self.assertFalse(result[key])
-        self.assertEqual(result['baseline'],dict(verified=22,total=35,percent=63))
+        self.assertEqual(result['baseline'],dict(verified=23,total=35,percent=66))
 
     def test_failure_or_block_is_not_hidden_by_a_pass(self):
         for status in ('failed','blocked'):

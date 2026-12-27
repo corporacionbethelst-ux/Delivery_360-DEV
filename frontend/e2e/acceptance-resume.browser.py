@@ -65,7 +65,7 @@ def main():
                             page.get_by_role('combobox').first.select_option('failed');page.get_by_role('button',name='Fallos y bloqueos',exact=True).click();expect(page.get_by_role('combobox')).to_have_count(1)
                         name=f'resumed-{case}-{role}-{width}.json';report=save(page,a.artifacts_dir,name);assert report['context']==identity and report['counts']['not_run']==14;assert report['counts']['failed' if case=='filter' else 'blocked']==1;downloads.append(name)
                         if case=='filter':page.get_by_role('button',name='Todos los casos',exact=True).click();expect(page.get_by_role('combobox')).to_have_count(15)
-                    assert path.read_bytes()==before and page.evaluate('document.documentElement.scrollWidth<=innerWidth');expect(page.get_by_role('region',name='Avance verificado')).to_contain_text('63%')
+                    assert path.read_bytes()==before and page.evaluate('document.documentElement.scrollWidth<=innerWidth');expect(page.get_by_role('region',name='Avance verificado')).to_contain_text('66%')
                     page.get_by_role('region',name='Resultados por criterio').scroll_into_view_if_needed();name=f'triage-{case}-{role}-{width}.png';page.screenshot(path=str(a.artifacts_dir/name),animations='disabled');screens.append(name)
                     checks.append(f'{width}:{role}:{case}; explicit file review, original identity preserved, full export and unchanged readiness');c.close()
         browser.close()

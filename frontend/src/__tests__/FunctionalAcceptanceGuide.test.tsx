@@ -9,7 +9,7 @@ it('links eight existing priorities in operational order without duplicating or 
   expect(plan.steps.map(s => s.id)).toEqual(['fin.bcv', 'op.create', 'op.assign', 'op.deliver', 'fin.cash', 'fin.mobile', 'fin.refund', 'fin.reconcile']);
   expect(new Set(plan.steps.map(s => s.id)).size).toBe(8); expect(plan.completeRoundTotal).toBe(15);
   plan.steps.forEach(s => expect(catalog.cases.find(c => c.id === s.id)?.title).toBe(s.caseTitle));
-  expect(plan.next).toBe('fin.bcv'); expect(baseline).toEqual({ verified: 22, total: 35 });
+  expect(plan.next).toBe('fin.bcv'); expect(baseline).toEqual({ verified: 23, total: 35 });
 });
 it('navigation reports a case id and cannot mutate frozen results or disclose observations', () => {
   const rows = initialResults().map(r => Object.freeze({ ...r, note: 'PRIVATE-NOTE' })); Object.freeze(rows);
@@ -31,7 +31,7 @@ it('eight priority declarations leave the other seven cases unrun and cannot gra
   expect(screen.getByRole('status')).toHaveTextContent('no acreditan aceptación');
   const report = makeReport({ revision: 'a'.repeat(40), device: 'Test', browser: 'Chromium', operator_id: '11111111-1111-4111-8111-111111111111', operator_role: 'SUPERADMIN', started_at: '2026-12-25T00:00:00.000Z' }, rows, '2026-12-25T00:01:00.000Z');
   expect(report.counts).toEqual({ not_run: 7, passed: 8, failed: 0, blocked: 0 }); expect(report.ready_for_review).toBe(false);
-  expect(report.acceptance_verified).toBe(false); expect(report.changes_readiness).toBe(false); expect(report.baseline).toEqual({ verified: 22, total: 35 });
+  expect(report.acceptance_verified).toBe(false); expect(report.changes_readiness).toBe(false); expect(report.baseline).toEqual({ verified: 23, total: 35 });
 });
 it('distinguishes delivery and refund tracks and never invites bypassing an unavailable OTP', () => {
   render(<FunctionalAcceptanceGuide results={initialResults()} onSelect={jest.fn()} />);

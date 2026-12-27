@@ -1,0 +1,263 @@
+"""A real broker trace is required; partial, eager or foreign work cannot pass."""
+
+import copy
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+import yaml
+from scripts import business_worker_capacity as load, business_worker_fixture as fixture
+from scripts.tests.test_local_rider_capacity import sessions
+
+IMAGE = "sha256:" + "a" * 64
+
+
+def evidence():
+    windows = [
+        dict(index=i, started_at=10000 + i * 15, completed_at=10002 + i * 15)
+        for i in range(61)
+    ]
+    cycles = [
+        dict(
+            slot=i,
+            started_at=10000 + i * 60,
+            opened_at=10001 + i * 60,
+            completed_at=10031 + i * 60,
+            verified=True,
+        )
+        for i in range(15)
+    ]
+    tasks = []
+    for slot in range(30):
+        index = (slot // 2) * 4 + slot % 2
+        tasks.append(
+            dict(
+                slot=slot,
+                round_index=index,
+                alerts_created=1 - slot % 2,
+                persisted_breach_alerts=1,
+                warning_inbox_created=0,
+                timing=dict(
+                    task=load.TASK,
+                    queue="capacity302-"
+                    + "a" * 16
+                    + "-00000000-0000-4000-8000-000000000001",
+                    eager=False,
+                    pid=45,
+                    state="SUCCESS",
+                    started_at=windows[index]["started_at"] + 0.1,
+                    completed_at=windows[index]["started_at"] + 0.2,
+                ),
+            )
+        )
+    samples = []
+    for slot in range(15):
+        for endpoint in [
+            "create",
+            "assign",
+            "pickup",
+            "start",
+            "complete",
+            "order_read",
+        ]:
+            index = slot * 4 + (2 if endpoint in ("complete", "order_read") else 0)
+            start = windows[index]["started_at"] + 0.1
+            samples.append(
+                dict(
+                    slot=slot,
+                    endpoint=endpoint,
+                    started_at=start,
+                    completed_at=start + 0.1,
+                    status=201 if endpoint == "create" else 200,
+                    error=None,
+                    milliseconds=100,
+                )
+            )
+    return dict(
+        schema=1,
+        worker_image=IMAGE,
+        worker_limits=dict(
+            nano_cpus=1000000000, memory_bytes=536870912, published_ports=False
+        ),
+        worker_stopped=True,
+        business_fixtures_removed=True,
+        business_api_samples=samples,
+        worker=dict(
+            pid=45,
+            pool="celery.concurrency.solo:TaskPool",
+            max_concurrency=1,
+            eager=False,
+        ),
+        cycles=cycles,
+        tasks=tasks,
+        windows=windows,
+    )
+
+
+class BusinessWorkerTests(unittest.TestCase):
+    def test_fifteen_committed_cycles_and_thirty_real_worker_tasks(self):
+        r = load.review_workload(evidence(), IMAGE)
+        self.assertEqual(r["order_cycles_verified"], 15)
+        self.assertEqual(r["worker_tasks_verified"], 30)
+        self.assertEqual(r["tasks_overlapping_rider_rounds"], 30)
+        self.assertEqual(r["repeated_tasks_without_duplicate_alerts"], 15)
+
+    def test_eager_different_image_pid_queue_or_partial_results_cannot_pass(self):
+        mutations = [
+            lambda d: d.update(worker_image="sha256:" + "b" * 64),
+            lambda d: d["worker_limits"].update(published_ports=True),
+            lambda d: d["worker_limits"].update(nano_cpus=0),
+            lambda d: d.update(worker_stopped=False),
+            lambda d: d.update(business_fixtures_removed=False),
+            lambda d: d["worker"].update(eager=True),
+            lambda d: d["worker"].update(max_concurrency=2),
+            lambda d: d["worker"].update(pool="mock"),
+            lambda d: d["cycles"].pop(),
+            lambda d: d["tasks"].pop(),
+            lambda d: d["windows"].pop(),
+            lambda d: d["business_api_samples"].pop(),
+            lambda d: d["business_api_samples"][0].update(status=400),
+            lambda d: d["business_api_samples"][0].update(error="request_failed"),
+            lambda d: d["business_api_samples"][0].update(milliseconds=float("nan")),
+            lambda d: d["windows"][0].update(completed_at=float("inf")),
+            lambda d: d["cycles"][0].update(verified=False),
+            lambda d: d["cycles"][0].update(completed_at=None),
+            lambda d: d["cycles"][0].update(otp_code="private"),
+            lambda d: d["tasks"][0]["timing"].update(eager=True),
+            lambda d: d["tasks"][0]["timing"].update(pid=999),
+            lambda d: d["tasks"][0]["timing"].update(queue="celery"),
+            lambda d: d["tasks"][0]["timing"].update(state="FAILURE"),
+            lambda d: d["tasks"][0]["timing"].update(task="app.workers.other"),
+            lambda d: d["tasks"][1]["timing"].update(
+                queue="capacity302-"
+                + "b" * 16
+                + "-00000000-0000-4000-8000-000000000001"
+            ),
+            lambda d: d["tasks"][1].update(alerts_created=1),
+            lambda d: d["tasks"][0].update(persisted_breach_alerts=0),
+            lambda d: d["tasks"][0].update(warning_inbox_created=1),
+            lambda d: d["tasks"][0].update(round_index=3),
+        ]
+        for mutate in mutations:
+            with self.subTest(mutation=mutations.index(mutate)):
+                d = evidence()
+                mutate(d)
+                with self.assertRaises((ValueError, TypeError)):
+                    load.review_workload(d, IMAGE)
+
+    def test_tasks_finished_before_riders_do_not_count_as_concurrent_load(self):
+        d = evidence()
+        for t in d["tasks"]:
+            t["timing"]["started_at"] -= 5
+            t["timing"]["completed_at"] -= 5
+        with self.assertRaises(ValueError):
+            load.review_workload(d, IMAGE)
+
+    def test_fixture_refuses_production_foreign_context_and_unbounded_slots(self):
+        good = dict(
+            action="prepare",
+            run_id="00000000-0000-4000-8000-000000000001",
+            instance="a" * 16,
+            slot=0,
+        )
+        self.assertEqual(str(fixture.validate_context(good, "testing")), good["run_id"])
+        for data, env in [
+            (good, "production"),
+            ({**good, "extra": 1}, "testing"),
+            ({**good, "slot": True}, "testing"),
+            ({**good, "slot": 30}, "testing"),
+            ({**good, "instance": "foreign"}, "testing"),
+            ({**good, "action": "purge_all"}, "testing"),
+        ]:
+            with self.subTest(data=data, env=env), self.assertRaises(ValueError):
+                fixture.validate_context(data, env)
+
+    def test_public_report_never_contains_tokens_otp_or_business_identities(self):
+        w = load.Workload()
+        self.addCleanup(w.pool.shutdown)
+        w.token = "PRIVATE_TOKEN"
+        w.cycles = [
+            dict(
+                slot=0,
+                started_at=1,
+                opened_at=2,
+                completed_at=None,
+                verified=False,
+                order_id="PRIVATE_ORDER",
+                delivery_id="PRIVATE_DELIVERY",
+                otp_code="PRIVATE_OTP",
+            )
+        ]
+        raw = json.dumps(w.report())
+        self.assertNotIn("PRIVATE", raw)
+        self.assertNotIn("otp", raw)
+
+    def test_same_riders_keep_owned_seed_and_reject_foreign_or_excess_orders(self):
+        s = sessions()[0]
+        client = SimpleNamespace(session=s)
+
+        def page(items):
+            return dict(
+                total=len(items),
+                limit=20,
+                offset=0,
+                owner_rider_id=s["rider_id"],
+                items=items,
+            )
+
+        seed = dict(
+            id=s["order_id"], rider_id=s["rider_id"], assigned_rider_id=s["rider_id"]
+        )
+        extra = {**seed, "id": "00000000-0000-4000-8000-000000000077"}
+        for items, valid in [
+            ([seed], True),
+            ([seed, extra], True),
+            ([extra], False),
+            (
+                [seed, {**extra, "rider_id": "00000000-0000-4000-8000-000000000099"}],
+                False,
+            ),
+            ([seed, seed], False),
+        ]:
+            client.request = Mock(return_value=(200, page(items), None))
+            sample = load.owned_sample(client, "owned_orders")
+            self.assertEqual(sample["error"] is None, valid)
+
+    def test_unknown_or_multiple_private_frames_are_rejected(self):
+        tool = Mock(
+            source=dict(instance="a" * 16),
+            compose=["docker", "compose"],
+            docker=["docker"],
+        )
+        for raw in [
+            b"{}",
+            b"BUSINESS302:{}\nBUSINESS302:{}",
+            b'BUSINESS302:{"fixture_error":"private"}',
+        ]:
+            tool.run.return_value = raw
+            with self.assertRaises(ValueError):
+                load.command(tool, "seed", "00000000-0000-4000-8000-000000000001")
+
+    def test_business_capacity_is_a_required_independent_publication_gate(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = yaml.safe_load((root / ".github/workflows/ci-cd.yml").read_text())
+        self.assertIn(
+            "business-worker-capacity", workflow["jobs"]["release-readiness"]["needs"]
+        )
+        job = workflow["jobs"]["business-worker-capacity"]
+        self.assertNotIn("continue-on-error", job)
+        self.assertIn("business_worker_capacity.py review", str(job))
+        compose = yaml.safe_load((root / "compose.testing.yml").read_text())
+        worker = compose["services"]["capacity-worker"]
+        self.assertEqual(worker["profiles"], ["capacity"])
+        self.assertNotIn("ports", worker)
+        self.assertEqual(worker["environment"]["WORKER_SLA_MONITOR_ENABLED"], "true")
+        self.assertEqual(worker["environment"]["NOTIFICATIONS_ENABLED"], "false")
+        self.assertEqual(worker["environment"]["EMAILS_ENABLED"], "false")
+        self.assertIn("--pool=solo", worker["command"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -81,6 +81,22 @@ services:
     depends_on:
       api: {condition: service_healthy}
 
+  capacity-worker:
+    <<: *backend
+    profiles: [capacity]
+    environment:
+      <<: *environment
+      WORKER_SLA_MONITOR_ENABLED: "true"
+      CAPACITY_RUN_ID: ${CAPACITY_RUN_ID:-}
+    command: [celery, -A, scripts.business_capacity_worker:celery_app, worker, --pool=solo, --concurrency=1, --prefetch-multiplier=1, -Q, "capacity302-${LOCAL_TEST_ID}-${CAPACITY_RUN_ID:-unset}", --without-gossip, --without-mingle, --without-heartbeat]
+    cpus: 1
+    mem_limit: 512m
+    healthcheck:
+      disable: true
+    depends_on:
+      api: {condition: service_healthy}
+      test-redis: {condition: service_healthy}
+
 networks:
   laboratory:
 
