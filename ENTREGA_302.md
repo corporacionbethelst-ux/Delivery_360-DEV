@@ -50,6 +50,9 @@ reinicia la misma API y verifica todas las filas y los dos triggers históricos.
 No desactiva las protecciones de bonos ni intenta borrar entregas congeladas.
 La ventana de recursos incluye la medición completa; la recuperación posterior
 se acredita por separado, sin descartar muestras fallidas del periodo medido.
+Antes del ensayo prolongado, un recorrido breve completa una orden real con OTP,
+ejecuta dos tareas SLA y comprueba la recuperación completa. Publica únicamente la
+fase alcanzada y hashes; un fallo detiene la prueba antes de consumir los 15 minutos.
 
 ## Aceptación funcional
 

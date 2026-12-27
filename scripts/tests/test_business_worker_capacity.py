@@ -121,6 +121,7 @@ class BusinessWorkerTests(unittest.TestCase):
             laboratory_recovery=dict(
                 schema=1,
                 mode="exclusive_marked_testing_baseline",
+                phase="recovery_verified",
                 backup_sha256="b" * 64,
                 baseline=before,
                 unowned_before_restore=copy.deepcopy(before),
@@ -134,6 +135,7 @@ class BusinessWorkerTests(unittest.TestCase):
             ("restored", False),
             ("backup_sha256", "invalid"),
             ("schema", True),
+            ("phase", "database_restored"),
             ("unowned_before_restore", {}),
         ]:
             data = copy.deepcopy(extra)

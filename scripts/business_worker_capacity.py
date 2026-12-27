@@ -154,6 +154,7 @@ class LaboratoryBaseline:
         require(tool.source_tables() == self.tables)
         require(command(tool, "baseline", str(uuid4())) == self.rows)
         self.restored = False
+        self.phase = "backup_verified"
 
     def restore(self, workload, run_id):
         tool = self.tool
@@ -162,6 +163,7 @@ class LaboratoryBaseline:
         require(docs == {"remaining_document_rows": 0, "remaining_document_folders": 0})
         self.unowned = workload.channel.command("verify")
         require(self.unowned == self.rows)
+        self.phase = "unowned_rows_verified"
         checkpoint = tool.source_tables()
         workload.channel.close()
         workload.channel = None
@@ -179,6 +181,7 @@ class LaboratoryBaseline:
             == "0"
         )
         require(tool.source_tables() == checkpoint)
+        self.phase = "exclusive_database_verified"
         raw = self.path.read_bytes()
         require(
             hashlib.sha256(raw).hexdigest() == self.digest and raw.startswith(b"PGDMP")
@@ -202,6 +205,7 @@ class LaboratoryBaseline:
             data=raw,
         )
         require(tool.source_tables() == self.tables)
+        self.phase = "database_restored"
         tool.run(compose + ["start", "api"])
         ready = False
         for _ in range(30):
@@ -219,6 +223,7 @@ class LaboratoryBaseline:
                 pass
             time.sleep(1)
         require(ready and mixed.cap.bench.verify_target(tool) == self.image)
+        self.phase = "api_ready"
         require(tool.source_tables() == self.tables)
         require(
             tool.source_sql(
@@ -226,13 +231,17 @@ class LaboratoryBaseline:
             )
             == self.guards
         )
+        self.phase = "historical_guards_verified"
         require(command(tool, "forget", run_id) == {"own_task_keys_removed": True})
+        require(command(tool, "baseline", str(uuid4())) == self.rows)
         self.restored = True
+        self.phase = "recovery_verified"
 
     def report(self):
         return dict(
             schema=1,
             mode="exclusive_marked_testing_baseline",
+            phase=self.phase,
             backup_sha256=self.digest,
             baseline=self.rows,
             unowned_before_restore=getattr(self, "unowned", None),
@@ -776,6 +785,7 @@ def review_laboratory_recovery(extra):
         == {
             "schema",
             "mode",
+            "phase",
             "backup_sha256",
             "baseline",
             "unowned_before_restore",
@@ -785,6 +795,7 @@ def review_laboratory_recovery(extra):
     )
     require(type(recovery["schema"]) is int and recovery["schema"] == 1)
     require(recovery["mode"] == "exclusive_marked_testing_baseline")
+    require(recovery["phase"] == "recovery_verified")
     require(
         type(recovery["backup_sha256"]) is str
         and re.fullmatch(r"[a-f0-9]{64}", recovery["backup_sha256"]) is not None
@@ -799,6 +810,74 @@ def review_laboratory_recovery(extra):
             original_database_unchanged=True,
         )
     )
+
+
+def rehearse_recovery(tool, revision, output):
+    """Close one real order and recover first, before spending fifteen minutes."""
+    before, uploads = tool.source_tables(), mixed.uploads_snapshot(tool)
+    baseline = LaboratoryBaseline(tool)
+    workload = Workload(baseline)
+    run_id = str(uuid4())
+    complete = False
+    cleaned = False
+    try:
+        sessions = mixed.cap.fixture_command(tool, "seed", run_id)["sessions"]
+        require(
+            mixed.document_command(tool, "seed", run_id)
+            == {"approved_documents": 200, "physical_files": 200, "eligible_riders": 50}
+        )
+        workload.setup(tool, sessions, run_id)
+        workload.open_cycle(0)
+        first = workload.channel.command("result", 0)
+        require(first["alerts_created"] == first["persisted_breach_alerts"] == 1)
+        workload.channel.command("dispatch", 1)
+        second = workload.channel.command("result", 1)
+        require(
+            second["alerts_created"] == 0 and second["persisted_breach_alerts"] == 1
+        )
+        workload.close_cycle(0)
+        complete = True
+    except Exception:
+        pass
+    finally:
+        try:
+            workload.cleanup(tool, run_id)
+            require(
+                mixed.document_command(tool, "cleanup", run_id)
+                == {"remaining_document_rows": 0, "remaining_document_folders": 0}
+            )
+            require(
+                mixed.cap.fixture_command(tool, "cleanup", run_id)
+                == {"remaining_fixture_rows": 0}
+            )
+            cleaned = True
+        except Exception:
+            pass
+        after = tool.source_tables()
+        try:
+            uploads_after = mixed.uploads_snapshot(tool)
+        except Exception:
+            uploads_after = None
+        result = dict(
+            schema=1,
+            source_revision=revision,
+            api_image_id=baseline.image,
+            completed_order_cycles=1 if complete else 0,
+            sla_tasks_verified=2 if complete else 0,
+            recovery=baseline.report(),
+            database_snapshots=dict(before=before, after=after),
+            original_tables=sorted(before),
+            original_database_unchanged=before == after,
+            original_uploads_unchanged=uploads == uploads_after,
+            passed=complete
+            and cleaned
+            and before == after
+            and uploads == uploads_after,
+            production_capacity_verified=False,
+            changes_readiness=False,
+        )
+        report_io.write_report(output, result)
+    require(result["passed"])
 
 
 def main():
@@ -833,6 +912,10 @@ def main():
         mixed.cap.bench.verify_target(tool)
         preparation = business.prepare_laboratory_documents(tool)
         original = tool.source_tables()
+        args.output_dir.mkdir(mode=0o700)
+        rehearse_recovery(
+            tool, args.revision, args.output_dir / "recovery-rehearsal.json"
+        )
         if args.wait_request_window:
             mixed.paced.wait_until(time.monotonic() + 61, time.monotonic, time.sleep)
         maintenance = []
@@ -841,7 +924,6 @@ def main():
         image = mixed.cap.bench.verify_target(tool)
         sampler = capacity_resources.Sampler(tool, image, args.revision)
         workload.sampler = sampler
-        args.output_dir.mkdir(mode=0o700)
         sampler.thread.start()
         data = {"passed": False}
         try:
@@ -883,6 +965,30 @@ def main():
         )
         require(data["passed"])
     else:
+        rehearsal, _ = report_io.read_report(args.directory / "recovery-rehearsal.json")
+        require(
+            rehearsal["source_revision"] == args.expected_revision
+            and rehearsal["api_image_id"] == args.expected_image
+        )
+        require(rehearsal["passed"] is rehearsal["original_uploads_unchanged"] is True)
+        require(
+            rehearsal["completed_order_cycles"] == 1
+            and rehearsal["sla_tasks_verified"] == 2
+        )
+        require(
+            rehearsal["production_capacity_verified"]
+            is rehearsal["changes_readiness"]
+            is False
+        )
+        require(
+            review_database_snapshots(rehearsal)
+            == review_laboratory_recovery(
+                dict(
+                    laboratory_recovery=rehearsal["recovery"],
+                    original_tables=rehearsal["original_tables"],
+                )
+            )
+        )
         data, manifest_digest = business.read_bundle(
             args.directory / "riders", limited, limited_digest, args.expected_revision
         )
