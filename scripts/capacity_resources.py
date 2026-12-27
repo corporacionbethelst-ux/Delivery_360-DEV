@@ -370,7 +370,8 @@ def review(data, revision, image, *, window="driver_startup_through_cleanup"):
         driver_cpu_seconds=last["driver"]["cpu_seconds"]
         - first["driver"]["cpu_seconds"],
         driver_maximum_rss_bytes=max(s["driver"]["maximum_rss_bytes"] for s in samples),
-        sampling_window_includes_setup_and_cleanup=True,
+        sampling_window_includes_setup_and_cleanup=window
+        == "driver_startup_through_cleanup",
         includes_profiler_overhead=True,
         performance_gain_demonstrated=False,
         production_capacity_verified=False,

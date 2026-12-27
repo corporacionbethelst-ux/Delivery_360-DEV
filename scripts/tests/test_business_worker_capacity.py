@@ -98,6 +98,22 @@ def evidence():
 
 
 class BusinessWorkerTests(unittest.TestCase):
+    def test_measurement_window_does_not_claim_to_observe_later_recovery(self):
+        from scripts.tests.test_capacity_resources import (
+            report,
+            REVISION,
+            IMAGE as resource_image,
+        )
+
+        data = report()
+        data["window"] = "driver_startup_through_measurement"
+        with self.assertRaises(ValueError):
+            load.capacity_resources.review(data, REVISION, resource_image)
+        result = load.capacity_resources.review(
+            data, REVISION, resource_image, window="driver_startup_through_measurement"
+        )
+        self.assertIs(result["sampling_window_includes_setup_and_cleanup"], False)
+
     def test_recovery_evidence_recomputes_all_unowned_rows_and_keeps_guards(self):
         before = {"table_" + str(i): dict(rows=i, sha256="a" * 64) for i in range(55)}
         extra = dict(
