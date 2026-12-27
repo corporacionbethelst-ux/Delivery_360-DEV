@@ -198,6 +198,7 @@ class Workload:
         private = self.channel.command("seed")
         self.fixtures_owned = True
         self.token = private["access_token"]
+        self.staff_id = private["staff_id"]
         self.worker_started = True  # Even a partial start must be stopped in finally.
         tool.run(
             tool.compose[len(tool.docker) :]
@@ -253,7 +254,7 @@ class Workload:
             if method == "GET"
             else (
                 "create"
-                if path == "/orders"
+                if path.startswith("/orders/creation-requests/")
                 else (
                     "assign"
                     if path.endswith("/assign")
@@ -293,25 +294,27 @@ class Workload:
 
     def open_cycle(self, slot):
         started = time.time()
-        tag = "capacity302:" + self.run_id + ":" + str(slot)
+        key = fixture.order_request_key(self.run_id, slot)
         order = self.call(
             slot,
             "POST",
-            "/orders",
-            dict(
-                external_id=tag,
-                customer_name="Capacity302 " + self.run_id,
-                customer_phone="0000000000",
-                pickup_address="Laboratory origin",
-                delivery_address="Laboratory destination",
-                items=[dict(product_name="Fixture", quantity=1, unit_price="1.00")],
+            "/orders/creation-requests/" + key,
+            fixture.order_payload(self.run_id, slot),
+            201,
+        )
+        require(order["request_key"] == key and order["actor_id"] == self.staff_id)
+        require(
+            order["pricing"]
+            == dict(
+                version=1,
+                revision=1,
+                currency="USD",
                 subtotal="1.00",
                 delivery_fee="1.00",
                 total="2.00",
-            ),
-            201,
+            )
         )
-        oid = str(UUID(order["id"]))
+        oid = str(UUID(order["order_id"]))
         assigned = self.call(
             slot,
             "PATCH",

@@ -3,6 +3,30 @@
 import inspect
 
 
+def order_request_key(run_id, slot):
+    from uuid import UUID, uuid5
+
+    namespace = UUID(run_id)
+    if str(namespace) != run_id or type(slot) is not int or not 0 <= slot < 15:
+        raise ValueError("Bounded canonical order identity required")
+    return str(uuid5(namespace, "business-order:" + str(slot)))
+
+
+def order_payload(run_id, slot):
+    order_request_key(run_id, slot)
+    return dict(
+        customer_name="Capacity302 " + run_id,
+        customer_phone="0000000000",
+        pickup_address="Laboratory origin",
+        delivery_address="Laboratory destination",
+        delivery_contact="Laboratory recipient",
+        items=[dict(product_name="Fixture", quantity=1, unit_price="1.00")],
+        subtotal="1.00",
+        delivery_fee="1.00",
+        total="2.00",
+    )
+
+
 def validate_context(data, environment):
     import re
     from uuid import UUID
@@ -41,6 +65,7 @@ from app.core.security import create_access_token, hash_password
 from app.models import User, UserRole, Rider, Order, Delivery, Alert, AuditLog, AuditAction, NotificationLog
 from app.models.vehicle import Vehicle
 from app.models.financial import Financial, TransactionType
+from app.models.order_creation import OrderCreation
 from app.workers.celery_app import celery_app
 from redis import Redis
 
@@ -54,7 +79,7 @@ async def main(data=None):
     queue="capacity302-"+instance+"-"+str(namespace)
     staff=uuid5(namespace,"business-staff")
     email=str(staff)+"@capacity302.invalid"
-    tags=["capacity302:"+str(namespace)+":"+str(i) for i in range(15)]
+    keys=[uuid5(namespace,"business-order:"+str(i)) for i in range(15)]
     riders=[uuid5(namespace,"rider:"+str(i)) for i in range(50)]
     users=[uuid5(namespace,"user:"+str(i)) for i in range(50)]
     task_ids=[str(uuid5(namespace,"sla:"+str(i))) for i in range(30)]
@@ -65,7 +90,7 @@ async def main(data=None):
         if settings.NOTIFICATIONS_ENABLED or settings.EMAILS_ENABLED:
             raise ValueError("External channels must be disabled")
         if data["action"] == "seed":
-            if await db.scalar(select(User.id).where(User.id==staff)) or await db.scalar(select(Order.id).where(Order.external_id.in_(tags)).limit(1)):
+            if await db.scalar(select(User.id).where(User.id==staff)) or await db.scalar(select(OrderCreation.order_id).where(OrderCreation.actor_id==staff,OrderCreation.request_key.in_(keys)).limit(1)):
                 raise ValueError("Business fixture collision")
             found=list((await db.scalars(select(Rider.id).where(Rider.id.in_(riders),Rider.user_id.in_(users)))).all())
             if set(found)!=set(riders):
@@ -77,7 +102,7 @@ async def main(data=None):
             actor=await db.scalar(select(User).where(User.id==staff,User.email==email,User.role==UserRole.SUPERADMIN))
             if actor is None: raise ValueError("Business owner required")
             cycle=slot//2
-            order=await db.scalar(select(Order).where(Order.external_id==tags[cycle],Order.assigned_rider_id==riders[cycle]))
+            order=await db.scalar(select(Order).join(OrderCreation,OrderCreation.order_id==Order.id).where(OrderCreation.actor_id==staff,OrderCreation.request_key==keys[cycle],Order.assigned_rider_id==riders[cycle]))
             if order is None: raise ValueError("Owned business order required")
             delivery=await db.scalar(select(Delivery).where(Delivery.order_id==order.id,Delivery.rider_id==riders[cycle]))
             if delivery is None: raise ValueError("Owned delivery required")
@@ -122,7 +147,10 @@ async def main(data=None):
             # Fail closed on an identity collision; never remove another actor.
             foreign=await db.scalar(select(User.id).where(User.id==staff,User.email!=email))
             if foreign is not None: raise ValueError("Business fixture collision")
-            orders=list((await db.scalars(select(Order).where(Order.external_id.in_(tags)))).all())
+            receipts=list((await db.scalars(select(OrderCreation).where(OrderCreation.actor_id==staff))).all())
+            if any(row.request_key not in keys for row in receipts):
+                raise ValueError("Business receipt ownership changed")
+            orders=list((await db.scalars(select(Order).where(Order.id.in_([row.order_id for row in receipts])))).all())
             if any(o.customer_name!="Capacity302 "+str(namespace) or (o.assigned_rider_id is not None and o.assigned_rider_id not in riders[:15]) for o in orders):
                 raise ValueError("Business order ownership changed")
             order_ids=[o.id for o in orders]
@@ -136,12 +164,11 @@ async def main(data=None):
             owned_audits=select(AuditLog.id).where(AuditLog.user_id.in_([staff]+users))
             await db.execute(delete(AuditAction).where(AuditAction.audit_log_id.in_(owned_audits)))
             await db.execute(delete(AuditLog).where(AuditLog.user_id.in_([staff]+users)))
-            from app.models.order_creation import OrderCreation
             await db.execute(delete(OrderCreation).where(OrderCreation.actor_id==staff,OrderCreation.order_id.in_(order_ids)))
-            await db.execute(delete(Order).where(Order.id.in_(order_ids),Order.external_id.in_(tags)))
+            await db.execute(delete(Order).where(Order.id.in_(order_ids),Order.customer_name=="Capacity302 "+str(namespace)))
             if actor is not None: await db.delete(actor)
             await db.commit()
-            remaining=(await db.scalar(select(text("count(*)")).select_from(Order).where(Order.external_id.in_(tags))))+(await db.scalar(select(text("count(*)")).select_from(User).where(User.id==staff)))
+            remaining=(await db.scalar(select(text("count(*)")).select_from(Order).where(Order.id.in_(order_ids))))+(await db.scalar(select(text("count(*)")).select_from(User).where(User.id==staff)))
             with Redis.from_url(settings.CELERY_RESULT_BACKEND,socket_timeout=5) as redis:
                 for tid in task_ids:
                     celery_app.AsyncResult(tid).forget()

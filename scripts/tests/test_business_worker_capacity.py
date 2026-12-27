@@ -97,6 +97,18 @@ def evidence():
 
 
 class BusinessWorkerTests(unittest.TestCase):
+    def test_business_order_payload_uses_required_contact_and_scoped_keys(self):
+        run_id = "00000000-0000-4000-8000-000000000001"
+        body = fixture.order_payload(run_id, 0)
+        self.assertEqual(body["delivery_contact"], "Laboratory recipient")
+        self.assertNotIn("external_id", body)
+        self.assertEqual(
+            len({fixture.order_request_key(run_id, i) for i in range(15)}), 15
+        )
+        for slot in [True, -1, 15, 50]:
+            with self.assertRaises(ValueError):
+                fixture.order_request_key(run_id, slot)
+
     def test_fifteen_committed_cycles_and_thirty_real_worker_tasks(self):
         r = load.review_workload(evidence(), IMAGE)
         self.assertEqual(r["order_cycles_verified"], 15)

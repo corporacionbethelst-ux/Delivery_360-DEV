@@ -71,6 +71,27 @@ def test_business_capacity_consumer_refuses_production_process():
     assert result.returncode != 0
 
 
+def test_business_order_payload_matches_public_schema_and_scoped_receipt_key():
+    from app.api.v1.orders import OrderCreate
+
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location(
+        "business_fixture_payload", root / "scripts/business_worker_fixture.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    run_id = str(uuid4())
+    body = module.order_payload(run_id, 0)
+    validated = OrderCreate.model_validate(body)
+    assert validated.delivery_contact == "Laboratory recipient"
+    assert validated.currency == "USD"
+    assert "external_id" not in body
+    assert len({module.order_request_key(run_id, i) for i in range(15)}) == 15
+    assert module.order_request_key(str(uuid4()), 0) != module.order_request_key(
+        run_id, 0
+    )
+
+
 @pytest.mark.asyncio
 async def test_business_fixture_real_order_otp_scope_and_cleanup_preserve_original_rows(
     payment_db, monkeypatch
@@ -85,7 +106,15 @@ async def test_business_fixture_real_order_otp_scope_and_cleanup_preserve_origin
         await connection.run_sync(
             lambda sync: ddl.create_all(
                 sync,
-                tables=[ddl.tables[name] for name in ("alerts", "audit_logs", "audit_actions")],
+                tables=[
+                    ddl.tables[name]
+                    for name in (
+                        "alerts",
+                        "audit_logs",
+                        "audit_actions",
+                        "order_creation_receipts",
+                    )
+                ],
             )
         )
         await connection.execute(
@@ -106,6 +135,9 @@ async def test_business_fixture_real_order_otp_scope_and_cleanup_preserve_origin
         exec(module.SCRIPT.split("# Private framed protocol")[0], namespace)
         namespace["AsyncSessionLocal"] = sessions
         namespace["engine"] = SimpleNamespace(dispose=AsyncMock())
+        if name == "business_worker_fixture":
+            namespace["order_payload"] = module.order_payload
+            namespace["order_request_key"] = module.order_request_key
         return namespace
 
     rider = load("rider_capacity_fixture")
@@ -147,20 +179,14 @@ async def test_business_fixture_real_order_otp_scope_and_cleanup_preserve_origin
     seeded = await execute(rider, "seed")
     actor = await execute(worker, "seed", slot=0)
     headers = {"Authorization": "Bearer " + actor["access_token"]}
-    body = dict(
-        external_id="capacity302:" + context["run_id"] + ":0",
-        customer_name="Capacity302 " + context["run_id"],
-        customer_phone="0000000000",
-        pickup_address="Lab",
-        delivery_address="Lab",
-        items=[dict(product_name="Fixture", quantity=1, unit_price="1.00")],
-        subtotal="1.00",
-        delivery_fee="1.00",
-        total="2.00",
+    body = worker["order_payload"](context["run_id"], 0)
+    request_key = worker["order_request_key"](context["run_id"], 0)
+    created = client.post(
+        "/api/v1/orders/creation-requests/" + request_key, headers=headers, json=body
     )
-    created = client.post("/api/v1/orders", headers=headers, json=body)
     assert created.status_code == 201
-    oid = created.json()["id"]
+    assert created.json()["request_key"] == request_key
+    oid = created.json()["order_id"]
     # Assign only after the existing document fixture would establish eligibility.
     # The API assignment itself is independently exercised in the measured CI run.
     from app.models.order import Order, OrderStatus
