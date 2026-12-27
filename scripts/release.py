@@ -7,6 +7,11 @@ from pathlib import Path
 import re
 import subprocess
 
+if __package__:
+    from .tls_preflight import validate_hostname, validate_tls_secret
+else:
+    from tls_preflight import validate_hostname, validate_tls_secret
+
 ROOT = Path(__file__).resolve().parents[1]
 NAMESPACES = {"staging": "delivery360-staging", "production": "delivery360"}
 
@@ -68,22 +73,19 @@ def validate_images(data, repository, revision):
             raise ValueError("Invalid image reference")
 
 
-def render(data, repository, revision, environment, host):
-    validate_images(data, repository, revision)
-    if (
-        environment not in NAMESPACES
-        or not isinstance(host, str)
-        or len(host) > 253
-        or not re.fullmatch(
-            r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?",
-            host,
-        )
-    ):
-        raise ValueError("A known environment and DNS hostname are required")
+def validate_target_host(environment, host):
+    if environment not in NAMESPACES:
+        raise ValueError("Invalid environment")
+    validate_hostname(host)
     if environment == "production" and not host.endswith(".delivery360.com"):
         raise ValueError(
             "Production host must match the current API trusted-host policy"
         )
+
+
+def render(data, repository, revision, environment, host):
+    validate_images(data, repository, revision)
+    validate_target_host(environment, host)
     replacements = {
         "__NAMESPACE__": NAMESPACES[environment],
         "__ENVIRONMENT__": environment,
@@ -155,6 +157,8 @@ def preflight(
     expected_context,
     reader=kubectl_json,
     context_reader=None,
+    *,
+    expected_host,
 ):
     if environment not in NAMESPACES:
         raise ValueError("Invalid environment")
@@ -163,6 +167,7 @@ def preflight(
         raise ValueError(
             "Explicit namespace confirmation and expected context are required"
         )
+    validate_target_host(environment, expected_host)
     if context_reader is None:
         try:
             actual = subprocess.run(
@@ -186,10 +191,7 @@ def preflight(
     ):
         raise ValueError("Runtime secret is incomplete")
     tls = reader(["get", "secret", "delivery360-tls", "-n", target])
-    if tls.get("type") != "kubernetes.io/tls" or any(
-        not tls.get("data", {}).get(key) for key in ("tls.crt", "tls.key")
-    ):
-        raise ValueError("TLS secret is incomplete")
+    validate_tls_secret(tls, expected_host)
     volume = reader(["get", "pvc", "delivery360-uploads", "-n", target])
     if (
         volume.get("status", {}).get("phase") != "Bound"
@@ -221,6 +223,7 @@ def main():
     cmd.add_argument("--environment", choices=NAMESPACES, required=True)
     cmd.add_argument("--confirmation", required=True)
     cmd.add_argument("--context", required=True)
+    cmd.add_argument("--host", required=True)
     args = parser.parse_args()
     try:
         if args.command == "images":
@@ -262,7 +265,14 @@ def main():
                 )
             )
         else:
-            print(preflight(args.environment, args.confirmation, args.context))
+            print(
+                preflight(
+                    args.environment,
+                    args.confirmation,
+                    args.context,
+                    expected_host=args.host,
+                )
+            )
     except (ValueError, OSError):
         parser.exit(
             1,
