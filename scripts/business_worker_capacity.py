@@ -132,6 +132,13 @@ class LaboratoryBaseline:
     def __init__(self, tool):
         self.tool = tool
         self.image = mixed.cap.bench.verify_target(tool)
+        ids = (
+            tool.run(tool.compose[len(tool.docker) :] + ["ps", "-q", "api"])
+            .decode()
+            .split()
+        )
+        require(len(ids) == 1 and re.fullmatch(r"[a-f0-9]{12,64}", ids[0]))
+        self.api_id = ids[0]
         self.rows = command(tool, "baseline", str(uuid4()))
         self.guards = tool.source_sql(
             "SELECT count(*) FROM pg_trigger WHERE tgrelid='public.deliveries'::regclass AND tgname IN ('preserve_delivery_bonus','preserve_delivery_bonus_factors') AND tgenabled='O'"
@@ -206,7 +213,9 @@ class LaboratoryBaseline:
         )
         require(tool.source_tables() == self.tables)
         self.phase = "database_restored"
-        tool.run(compose + ["start", "api"])
+        # Start precisely the previously verified container, without Compose dependencies.
+        tool.run(["start", self.api_id])
+        self.phase = "api_started"
         ready = False
         for _ in range(30):
             try:
@@ -219,10 +228,22 @@ class LaboratoryBaseline:
                 }
                 if ready:
                     break
-            except Exception:
-                pass
+            except Exception as error:
+                self.health_error = type(error).__name__
             time.sleep(1)
-        require(ready and mixed.cap.bench.verify_target(tool) == self.image)
+        if not ready:
+            print(
+                "Laboratory readiness not confirmed:",
+                getattr(self, "health_error", "unexpected_health_response"),
+            )
+        require(ready)
+        self.phase = "api_readiness_verified"
+        try:
+            require(mixed.cap.bench.verify_target(tool) == self.image)
+        except ValueError as error:
+            # This verifier emits only fixed messages, never SQL, tokens or accounts.
+            print("Laboratory API identity rejected:", str(error))
+            raise
         self.phase = "api_ready"
         require(tool.source_tables() == self.tables)
         require(

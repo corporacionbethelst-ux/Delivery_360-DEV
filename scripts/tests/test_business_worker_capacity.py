@@ -98,6 +98,57 @@ def evidence():
 
 
 class BusinessWorkerTests(unittest.TestCase):
+    def test_restore_starts_only_the_identified_api_without_setup_dependencies(self):
+        import hashlib
+
+        baseline = object.__new__(load.LaboratoryBaseline)
+        baseline.image, baseline.rows, baseline.tables = IMAGE, {}, {}
+        baseline.api_id, baseline.guards, baseline.phase = (
+            "a" * 64,
+            "2",
+            "backup_verified",
+        )
+        tool = baseline.tool = Mock()
+        tool.source = dict(instance="a" * 16, api_port=8088)
+        tool.compose, tool.docker = ["docker", "compose"], ["docker"]
+        tool.source_sql.side_effect = ["a" * 16, "0", "2"]
+        tool.source_tables.return_value = {}
+        workload = Mock()
+        workload.channel.command.return_value = {}
+        with tempfile.TemporaryDirectory() as folder:
+            baseline.path = Path(folder) / "baseline.private"
+            raw = b"PGDMPtest-only"
+            baseline.path.write_bytes(raw)
+            baseline.digest = hashlib.sha256(raw).hexdigest()
+            with patch.object(
+                load.mixed.cap.bench, "verify_target", return_value=IMAGE
+            ), patch.object(
+                load.mixed,
+                "document_command",
+                return_value={
+                    "remaining_document_rows": 0,
+                    "remaining_document_folders": 0,
+                },
+            ), patch.object(
+                load.mixed.cap.bench.recovery.local_test,
+                "api_request",
+                return_value=(200, {"checks": {"database": True, "redis": True}}),
+            ), patch.object(
+                load, "command", side_effect=[{"own_task_keys_removed": True}, {}]
+            ):
+                baseline.restore(workload, "00000000-0000-4000-8000-000000000001")
+        self.assertTrue(baseline.restored)
+        self.assertEqual(baseline.phase, "recovery_verified")
+        calls = [call.args[0] for call in tool.run.call_args_list]
+        self.assertIn(["start", "a" * 64], calls)
+        self.assertNotIn(["compose", "start", "api"], calls)
+        self.assertTrue(
+            any(
+                "pg_restore" in args and "--single-transaction" in args
+                for args in calls
+            )
+        )
+
     def test_measurement_window_does_not_claim_to_observe_later_recovery(self):
         from scripts.tests.test_capacity_resources import (
             report,
