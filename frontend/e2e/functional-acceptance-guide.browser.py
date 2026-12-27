@@ -24,7 +24,7 @@ def dismiss_info(page, message):
 
 
 def _exercise(page, base, out, role, width, actor, revision):
-    checks, screens, downloads = [], [], []
+    checks, screens, downloads, plans = [], [], [], []
     tag = role + "-" + str(width)
     page.goto(base + ROUTE, wait_until="domcontentloaded")
     expect(
@@ -177,7 +177,10 @@ def _exercise(page, base, out, role, width, actor, revision):
     assert content.count("\n### ") == 15
     assert content.count("\nResponsable: ") == 3
     assert "1/15 conformes declarados; 1 fallos; 0 bloqueos; 13 sin ejecutar" in content
-    assert actor not in content and "Incidencia controlada sin datos privados" not in content
+    assert (
+        actor not in content
+        and "Incidencia controlada sin datos privados" not in content
+    )
     assert "no aprueba producción" in content
     assert "/manager/admin/review" in content
     dismiss_info(
@@ -187,6 +190,53 @@ def _exercise(page, base, out, role, width, actor, revision):
     checks.append(
         tag
         + ":export remains a partial15case operator declaration with no approval or readiness change"
+    )
+    click(page, "Preparar prueba de capacidad")
+    capacity_dialog = page.get_by_role(
+        "dialog", name="Plan de capacidad acordado", exact=True
+    )
+    expect(capacity_dialog).to_be_visible()
+    expect(capacity_dialog).to_contain_text("no incluye cuentas, observaciones")
+    expect(capacity_dialog).to_contain_text("validación sigue pendiente")
+    box = capacity_dialog.bounding_box()
+    assert box and box["x"] >= 0 and box["x"] + box["width"] <= width
+    name = "capacity-plan-" + tag + ".png"
+    page.screenshot(path=str(out / name), animations="disabled")
+    screens.append(name)
+    with page.expect_download() as event:
+        click(page, "Descargar plan de capacidad")
+    plan_file = event.value
+    assert plan_file.failure() is None
+    name = "capacity-plan-" + tag + ".md"
+    plan_file.save_as(out / name)
+    plans.append(name)
+    plan = (out / name).read_text()
+    mixed = json.loads(
+        (
+            Path(__file__).resolve().parents[1]
+            / "src/data/business-worker-reference.json"
+        ).read_text()
+    )
+    assert str(mixed["order_cycles"]) + " órdenes completas" in plan
+    assert (
+        str(mixed["order_cycles"] * mixed["sla_tasks_per_cycle"]) + " tareas SLA"
+        in plan
+    )
+    assert "Servidor definitivo: pendiente" in plan and "No contiene mediciones" in plan
+    assert actor not in plan and "Incidencia controlada sin datos privados" not in plan
+    click(page, "Cerrar plan")
+    expect(capacity_dialog).to_have_count(0)
+    dismiss_info(
+        page,
+        "Plan de capacidad preparado. Comprueba la descarga; no contiene resultados ni cambia el avance.",
+    )
+    expect(page.get_by_test_id("declared-count")).to_have_text("1/15")
+    expect(
+        page.get_by_label("Observación: Crear una orden USD", exact=True)
+    ).to_have_value("Incidencia controlada sin datos privados")
+    checks.append(
+        tag
+        + ":combined capacity plan download preserves declarations and separates planning from production evidence"
     )
     click(page, "Preparar otra ronda")
     expect(
@@ -224,7 +274,9 @@ def _exercise(page, base, out, role, width, actor, revision):
         tag
         + ":approved one-second reference retains the full round and cannot grant production capacity"
     )
-    return dict(checks=checks, screenshots=screens, downloads=downloads)
+    return dict(
+        checks=checks, screenshots=screens, downloads=downloads, capacity_plans=plans
+    )
 
 
 def exercise(page, base, out, role, width, actor, revision):
@@ -260,7 +312,7 @@ def main():
     base = a.base_url.rstrip("/")
     assert urlparse(base).hostname in ("localhost", "127.0.0.1")
     a.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    checks, screens, downloads, errors, writes = [], [], [], [], []
+    checks, screens, downloads, errors, writes, plans = [], [], [], [], [], []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             executable_path=a.chromium, args=["--no-sandbox", "--disable-dev-shm-usage"]
@@ -328,12 +380,14 @@ def main():
                 checks += result["checks"]
                 screens += result["screenshots"]
                 downloads += result["downloads"]
+                plans += result["capacity_plans"]
                 c.close()
         browser.close()
     assert (
-        len(checks) == 40
-        and len(screens) == 20
+        len(checks) == 44
+        and len(screens) == 24
         and len(downloads) == 4
+        and len(plans) == 4
         and not errors
         and not writes
     )
@@ -343,6 +397,7 @@ def main():
                 checks=checks,
                 screenshots=screens,
                 downloads=downloads,
+                capacity_plans=plans,
                 page_errors=errors,
                 business_writes=writes,
                 synthetic_api=True,
@@ -354,7 +409,7 @@ def main():
         + "\n"
     )
     print(
-        "PASS40 functional guide checks,20captures,4partial declarations,no business writes"
+        "PASS44 functional guide checks,24captures,4partial declarations and4capacityplans,no business writes"
     )
 
 

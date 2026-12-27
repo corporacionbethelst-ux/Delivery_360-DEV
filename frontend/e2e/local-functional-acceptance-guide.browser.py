@@ -47,7 +47,15 @@ def main():
     accounts = json.loads(local_test.ACCOUNTS.read_text())
     base = "http://localhost:" + str(tool.source["web_port"])
     api = "http://localhost:" + str(tool.source["api_port"]) + "/api/v1"
-    checks, screens, downloads, errors, writes, rejected = [], [], [], [], [], []
+    checks, screens, downloads, errors, writes, rejected, plans = (
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+    )
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             executable_path=a.chromium, args=["--no-sandbox", "--disable-dev-shm-usage"]
@@ -127,14 +135,16 @@ def main():
                 checks += result["checks"]
                 screens += result["screenshots"]
                 downloads += result["downloads"]
+                plans += result["capacity_plans"]
                 c.close()
         browser.close()
     after = tool.source_tables()
     assert all(after[k] == v for k, v in before.items())
     assert (
-        len(checks) == 40
-        and len(screens) == 20
+        len(checks) == 44
+        and len(screens) == 24
         and len(downloads) == 4
+        and len(plans) == 4
         and not errors
         and not writes
         and not rejected
@@ -148,6 +158,7 @@ def main():
                 checks=checks,
                 screenshots=screens,
                 downloads=downloads,
+                capacity_plans=plans,
                 page_errors=errors,
                 business_writes=writes,
                 rejected=rejected,
@@ -166,7 +177,7 @@ def main():
         + "\n"
     )
     print(
-        "PASS41 real functional guide checks,20captures,4partial declarations,30protected tables unchanged"
+        "PASS45 real functional guide checks,24captures,4partial declarations,4capacityplans,30protected tables unchanged"
     )
 
 

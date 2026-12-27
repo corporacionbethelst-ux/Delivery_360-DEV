@@ -376,3 +376,7 @@ JSON originales para consolidarlos en `/manager/admin/review`. Ninguna descarga,
 importación ni declaración acredita aprobación humana o capacidad productiva.
 
 La carga combinada requiere uso exclusivo del laboratorio marcado: conserva un dump privado, rechaza cambios ajenos y restaura la base inicial sin desactivar triggers históricos. No se ejecuta sobre producción.
+
+## Plan de capacidad compartido (303)
+
+En `/manager/admin/acceptance`, «Preparar prueba de capacidad» abre el modal del plan. La descarga Markdown describe las dos referencias y la repetición pendiente en el servidor definitivo; no incluye datos de la ronda ni resultados medidos. Conserva el JSON privado de aceptación para revisar incidencias por separado. La mezcla acordada y la referencia de lecturas deben conservar participantes, duración, cadencia GPS y objetivo compatibles.

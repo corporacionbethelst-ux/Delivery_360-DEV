@@ -40,12 +40,46 @@ def require(value):
         raise ValueError("Business worker evidence rejected; private details omitted")
 
 
+def validate_reference(data):
+    # Schema 1 is the exact approved workload; different cadences require a new agreement.
+    expected = dict(
+        schema=1,
+        id="fifty-riders-fifteen-orders-sla-worker-v1",
+        approval_basis="user_request",
+        riders=50,
+        minimum_duration_seconds=900,
+        gps_interval_seconds=15,
+        maximum_p95_ms=1000,
+        latency_endpoints=["heartbeat", "profile", "owned_orders"],
+        latency_basis="each_endpoint_whole_run",
+        order_cycles=15,
+        order_cycle_interval_seconds=60,
+        order_completion_offset_seconds=30,
+        sla_tasks_per_cycle=2,
+        worker_concurrency=1,
+        worker_queue="isolated_marked_laboratory",
+        sla_clock_fixture="synthetic_overdue_delivery",
+        scope="agreed_local_business_mix",
+        production_capacity_verified=False,
+    )
+    require(type(data) is dict and set(data) == set(expected))
+    for name, value in expected.items():
+        require(type(data[name]) is type(value) and data[name] == value)
+    require(all(type(endpoint) is str for endpoint in data["latency_endpoints"]))
+
+
 def reference():
     data, digest = report_io.read_report(PROFILE)
-    # This is an agreed, versioned profile, not user-controlled runtime tuning.
-    require(data["riders"] == 50 and data["minimum_duration_seconds"] == 900)
-    require(data["order_cycles"] == 15 and data["sla_tasks_per_cycle"] == 2)
-    require(data["maximum_p95_ms"] == 1000 and data["gps_interval_seconds"] == 15)
+    validate_reference(data)
+    # Keep the independent read reference and the combined plan aligned.
+    reads, _ = business.read_profile()
+    for name in [
+        "riders",
+        "minimum_duration_seconds",
+        "maximum_p95_ms",
+        "gps_interval_seconds",
+    ]:
+        require(data[name] == reads[name])
     return data, digest
 
 

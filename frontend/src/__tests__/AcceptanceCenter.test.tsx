@@ -147,3 +147,15 @@ it('retires an open OTP help portal with the private round on credential withdra
     expect(URL.createObjectURL).not.toHaveBeenCalled(); expect(mockReplace).toHaveBeenCalledWith('/login');
   } finally { window.removeEventListener('delivery360-session-expired', logout); }
 });
+
+it('retires an open capacity plan portal when the current credentials are withdrawn', () => {
+  render(<Page />); start(); click('Preparar prueba de capacidad');
+  expect(screen.getByRole('dialog', { name: 'Plan de capacidad acordado' })).toBeVisible();
+  const logout = () => { mockAuth = { ...mockAuth, isAuthenticated: false }; };
+  window.addEventListener('delivery360-session-expired', logout);
+  try {
+    act(() => { localStorage.removeItem('access_token'); localStorage.removeItem('refresh_token'); window.dispatchEvent(new StorageEvent('storage', { key: 'access_token' })); });
+    expect(screen.queryByRole('dialog', { name: 'Plan de capacidad acordado' })).not.toBeInTheDocument();
+    expect(URL.createObjectURL).not.toHaveBeenCalled(); expect(mockReplace).toHaveBeenCalledWith('/login');
+  } finally { window.removeEventListener('delivery360-session-expired', logout); }
+});
