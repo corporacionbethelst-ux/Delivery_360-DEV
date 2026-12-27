@@ -1,3 +1,10 @@
+## Entrega 301: perfil y órdenes sin cargar flota innecesaria
+
+Se acotan las relaciones de lectura sin cambiar la respuesta, dinero ni revisiones.
+La página propia usada por el ensayo conserva el alcance derivado de la sesión.
+Ver ENTREGA_301.md, CAPACIDAD_LECTURAS_301.md y AVANCE_301.md. Preparación 22/35
+(63%); siguen pendientes la mezcla completa con workers y el servidor definitivo.
+
 ## Entrega 300: reutilización de conexiones con límite conservado
 
 Se mantienen hasta 30 conexiones entre ráfagas, con el mismo techo anterior;
