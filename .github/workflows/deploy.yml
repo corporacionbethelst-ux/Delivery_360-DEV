@@ -99,9 +99,9 @@ jobs:
           with os.fdopen(descriptor, 'wb') as output: output.write(data)
           with open(os.environ['GITHUB_ENV'], 'a') as output: output.write('KUBECONFIG=' + str(path) + '\n')
           PY
-      - name: Verify context, namespace, secrets, storage and server schema before applying
+      - name: Verify context, trusted TLS, namespace, secrets, storage and server schema before applying
         run: |
-          namespace=$(python scripts/release.py preflight --environment "$TARGET_ENVIRONMENT" --confirmation "$CONFIRMATION" --context "$EXPECTED_CONTEXT")
+          namespace=$(python scripts/release.py preflight --environment "$TARGET_ENVIRONMENT" --confirmation "$CONFIRMATION" --context "$EXPECTED_CONTEXT" --host "$PUBLIC_HOST")
           kubectl apply --dry-run=server -f release-plan.json
           kubectl apply -f release-plan.json
           kubectl rollout status deployment/backend -n "$namespace" --timeout=600s

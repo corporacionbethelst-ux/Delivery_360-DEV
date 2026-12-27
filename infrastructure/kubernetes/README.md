@@ -67,9 +67,35 @@ Un administrador debe preparar y verificar, antes de cualquier apply:
 - Protección real de los environments con revisores y restricciones de ramas,
   y protección de main descrita en [rulesets](../../.github/rulesets/README.md).
 
-Los chequeos de preflight verifican presencia de claves, TLS, volumen y contexto;
-no prueban calidad de secretos, conectividad de proveedores, permisos de escritura,
-recuperación de backups o compatibilidad de migraciones.
+Los chequeos de preflight verifican presencia de claves de runtime, volumen,
+contexto y el certificado TLS para el mismo hostname del plan. Desde la entrega
+305, TLS requiere un Secret `kubernetes.io/tls` con base64 y PEM válidos, clave
+privada correspondiente y una cadena de servidor confiable para ese dominio.
+La cadena debe estar vigente ahora y conservar al menos **24 horas** de vigencia.
+Se comprueban ambos momentos; incluir una CA en el Secret no la vuelve confiable.
+
+El runner necesita Python con SSL y el ejecutable `openssl` (disponible en el
+runner Ubuntu del workflow). Se usa el almacén de confianza del sistema; una CA
+privada administrada requiere configurar su confianza por el canal del operador
+(por ejemplo, `SSL_CERT_FILE`). No se descarga una CA desde el Secret ni se
+desactiva la validación. Las claves deben estar sin cifrar, como necesita ingress.
+Cada campo PEM tiene un límite de 128 KiB. Los archivos temporales usan directorio
+0700 y archivos 0600, se retiran incluso al fallar y no se imprimen. Los comandos
+de verificación tienen un plazo de 10 segundos y salida descartada.
+
+La comprobación es de solo lectura. Un certificado inválido, una clave diferente,
+un dominio ajeno, una cadena incompleta, la falta de OpenSSL o un timeout detienen
+el preflight antes del dry-run y de aplicar recursos. El CLI exige `--host`; el
+workflow transmite el mismo `PUBLIC_HOST` utilizado para renderizar el plan.
+Se conservan la confirmación exacta del namespace, el contexto esperado y la
+declaración separada de migraciones/backup.
+
+Esto no prueba la calidad de los secretos de runtime, conectividad de proveedores,
+permisos de escritura, recuperación de backups o compatibilidad de migraciones.
+La comprobación TLS local tampoco comprueba DNS, el certificado servido por el
+ingress, revocación/OCSP ni renovación futura. Esas verificaciones corresponden al
+entorno definitivo; el workflow mantiene su comprobación HTTPS después del
+rollout. No se ha desplegado ni certificado una instalación productiva.
 
 ## Plan manual
 
@@ -103,7 +129,7 @@ Contrato: [SECURITY_AND_REQUEST_LIMITS.md](../../backend/SECURITY_AND_REQUEST_LI
 
 ## Validación local sin clúster
 
-Desde la raíz, con Python 3.11 y dependencias de
+Desde la raíz, con Python 3.11, OpenSSL disponible y dependencias de
 `scripts/requirements-release.txt` en un entorno virtual:
 
 ```bash

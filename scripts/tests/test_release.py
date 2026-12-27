@@ -2,9 +2,13 @@
 
 from copy import deepcopy
 import json
+import os
+import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import Mock, patch
 from scripts import release
+from scripts.tests.tls_fixtures import tls_secret, write_test_ca
 import yaml
 
 REPOSITORY = "corporacionbethelst-ux/Delivery_360-DEV"
@@ -14,6 +18,13 @@ FRONTEND = "sha256:" + "c" * 64
 
 
 class ReleaseTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory(prefix="delivery360-release-trust-")
+        self.addCleanup(directory.cleanup)
+        trust = patch.dict(os.environ, {"SSL_CERT_FILE": write_test_ca(directory.name)})
+        trust.start()
+        self.addCleanup(trust.stop)
+
     def metadata(self):
         return release.image_manifest(REPOSITORY, SHA, BACKEND, FRONTEND)
 
@@ -39,10 +50,7 @@ class ReleaseTests(unittest.TestCase):
                     for key in ("DATABASE_URL", "REDIS_URL", "SECRET_KEY")
                 }
             },
-            "delivery360-tls": {
-                "type": "kubernetes.io/tls",
-                "data": {"tls.crt": "synthetic", "tls.key": "synthetic"},
-            },
+            "delivery360-tls": tls_secret(),
             "delivery360-uploads": {
                 "status": {"phase": "Bound"},
                 "spec": {"accessModes": ["ReadWriteMany"]},
@@ -205,6 +213,7 @@ class ReleaseTests(unittest.TestCase):
                 "expected",
                 self.reader(),
                 lambda: "expected",
+                expected_host="app.delivery360.com",
             ),
             "delivery360",
         )
@@ -222,6 +231,7 @@ class ReleaseTests(unittest.TestCase):
                     "expected",
                     self.reader(),
                     lambda: context,
+                    expected_host="app.delivery360.com",
                 )
         for changes in (
             {"delivery360-runtime": {"data": {}}},
@@ -241,7 +251,81 @@ class ReleaseTests(unittest.TestCase):
                     "expected",
                     self.reader(changes),
                     lambda: "expected",
+                    expected_host="app.delivery360.com",
                 )
+
+    def test_staging_preflight_accepts_valid_tls_and_single_writer_storage(self):
+        self.assertEqual(
+            release.preflight(
+                "staging",
+                "APPLY delivery360-staging",
+                "expected",
+                self.reader({
+                    "delivery360-uploads": {
+                        "status": {"phase": "Bound"},
+                        "spec": {"accessModes": ["ReadWriteOnce"]},
+                    }
+                }),
+                lambda: "expected",
+                expected_host="staging.delivery360.com",
+            ),
+            "delivery360-staging",
+        )
+
+    def test_invalid_target_host_fails_before_any_cluster_access(self):
+        for environment, host in (
+            ("staging", "https://app.delivery360.com"),
+            ("production", "app.example.invalid"),
+            ("production", None),
+        ):
+            reader = Mock()
+            context = Mock()
+            with self.subTest(host=host), self.assertRaises(ValueError):
+                release.preflight(
+                    environment,
+                    "APPLY " + release.NAMESPACES[environment],
+                    "expected",
+                    reader,
+                    context,
+                    expected_host=host,
+                )
+            reader.assert_not_called()
+            context.assert_not_called()
+
+    def test_tls_failure_stops_preflight_before_storage_and_cannot_write(self):
+        reader = Mock(side_effect=self.reader())
+        with self.assertRaises(ValueError):
+            release.preflight(
+                "production", "APPLY delivery360", "expected",
+                reader, lambda: "expected",
+                expected_host="other.delivery360.com",
+            )
+        calls = [call.args[0] for call in reader.call_args_list]
+        self.assertEqual(len(calls), 3)
+        self.assertTrue(all(arguments[0] == "get" for arguments in calls))
+        self.assertFalse(any("pvc" in arguments for arguments in calls))
+
+    def test_manual_apply_threads_the_reviewed_public_host_to_tls_preflight(self):
+        deployment = yaml.load(
+            (release.ROOT / ".github/workflows/deploy.yml").read_text(),
+            Loader=yaml.BaseLoader,
+        )
+        apply = deployment["jobs"]["apply"]
+        self.assertEqual(apply["env"]["PUBLIC_HOST"], "${{ inputs.public_host }}")
+        step = next(
+            item for item in apply["steps"]
+            if "namespace=$(python scripts/release.py preflight" in item.get("run", "")
+        )
+        self.assertIn('--host "$PUBLIC_HOST"', step["run"])
+        self.assertLess(
+            step["run"].index("scripts/release.py preflight"),
+            step["run"].index("kubectl apply --dry-run=server"),
+        )
+        self.assertLess(
+            step["run"].index("kubectl apply --dry-run=server"),
+            step["run"].index("kubectl apply -f"),
+        )
+        self.assertNotIn("continue-on-error", step)
 
     def test_registry_publication_waits_for_all_quality_and_security_checks(self):
         workflow = yaml.load(
