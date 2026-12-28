@@ -45,3 +45,9 @@ No se cambian modelos, migraciones, locks, dependencias, cuotas ni presupuestos.
 Los ensayos existentes de 50 repartidores, 15 órdenes y worker SLA durante 900
 segundos mantienen p95 global por endpoint de un segundo. No se ejecuta despliegue
 productivo. Preparación: 23/35 (66%), con doce criterios externos pendientes.
+
+El primer CI detectó que faltaba declarar la ruta nueva en las comparaciones
+de compatibilidad. Se conserva ese intento y se fija un delta específico de
+GET/REPARTIDOR con todo su grafo de autenticación. Las referencias históricas
+no se regeneran. Pruebas negativas rechazan cambios no revisados de seguridad,
+parámetros e identidad OpenAPI; el CI completo se repite sobre el source corregido.

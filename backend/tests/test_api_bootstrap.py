@@ -84,6 +84,11 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    overview_delta = json.loads(
+        (Path(__file__).parent / "fixtures/rider_order_overview_delta.json").read_text()
+    )
+    assert schema["paths"].pop(overview_delta["path"]) == overview_delta["openapi"]
+    assert overview_delta["schemas"] == {}
     zone_delta = json.loads(
         (Path(__file__).parent / "fixtures/zone_directory_delta.json").read_text()
     )
@@ -388,6 +393,20 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    overview_delta = json.loads(
+        (Path(__file__).parent / "fixtures/rider_order_overview_delta.json").read_text()
+    )
+    added_overview = [
+        r for r in current["routes"] if r["path"] == overview_delta["path"]
+    ]
+    assert added_overview == [overview_delta["route"]]
+    for key, expected in overview_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    paths = [r["path"] for r in current["routes"]]
+    assert paths.index(overview_delta["path"]) + 1 == paths.index(
+        "/api/v1/orders/my/page"
+    )
+    current["routes"] = [r for r in current["routes"] if r not in added_overview]
     zone_delta = json.loads(
         (Path(__file__).parent / "fixtures/zone_directory_delta.json").read_text()
     )
@@ -1252,3 +1271,34 @@ def test_rider_directory_only_adds_a_minimal_management_read():
     assert set(delta["paths"]["/api/v1/riders/directory"]) == {"get"}
     assert before_currency_schema(app)
     assert surface_before_currency(app)
+
+
+def test_rider_order_overview_only_adds_one_owner_scoped_read():
+    delta = json.loads(
+        (Path(__file__).parent / "fixtures/rider_order_overview_delta.json").read_text()
+    )
+    assert delta["path"] == "/api/v1/orders/my/overview"
+    assert delta["route"]["methods"] == ["GET"]
+    assert delta["route"]["name"] == "my_order_overview"
+    assert set(delta["openapi"]) == {"get"}
+    operation = delta["openapi"]["get"]
+    assert "parameters" not in operation and "requestBody" not in operation
+    assert operation["security"] == [{"OAuth2PasswordBearer": []}]
+    assert [
+        node["roles"] for node in delta["dependencies"].values() if "roles" in node
+    ] == [["REPARTIDOR"]]
+    assert delta["schemas"] == {}
+    # Historical routes, dependencies, schemas and hashes remain pinned verbatim.
+    assert surface_before_settings() == json.loads(EXPECTED.read_text())
+
+
+@pytest.mark.parametrize(
+    "field,value", [("security", []), ("parameters", []), ("operationId", "unexpected")]
+)
+def test_overview_addition_contract_rejects_unreviewed_schema_drift(field, value):
+    application = create_app()
+    schema = deepcopy(application.openapi())
+    schema["paths"]["/api/v1/orders/my/overview"]["get"][field] = value
+    application.openapi_schema = schema
+    with pytest.raises(AssertionError):
+        before_currency_schema(application)

@@ -1,0 +1,91 @@
+{
+  "path": "/api/v1/orders/my/overview",
+  "route": {
+    "path": "/api/v1/orders/my/overview",
+    "name": "my_order_overview",
+    "route_class": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "dependency_contract": "e3ae795f9851435cb537008797ca4787093867a640dd5eb152d2f44b00975738",
+    "status_code": null,
+    "tags": [
+      "Orders"
+    ],
+    "include_in_schema": true
+  },
+  "openapi": {
+    "get": {
+      "tags": [
+        "Orders"
+      ],
+      "summary": "My Order Overview",
+      "description": "Complete owner-scoped counts and oldest active order in one statement snapshot.",
+      "operationId": "my_order_overview_api_v1_orders_my_overview_get",
+      "responses": {
+        "200": {
+          "description": "Successful Response",
+          "content": {
+            "application/json": {
+              "schema": {}
+            }
+          }
+        }
+      },
+      "security": [
+        {
+          "OAuth2PasswordBearer": []
+        }
+      ]
+    }
+  },
+  "dependencies": {
+    "e3ae795f9851435cb537008797ca4787093867a640dd5eb152d2f44b00975738": {
+      "call": "app.api.v1.orders.my_order_overview",
+      "name": null,
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "d702465cc2b196d8f042231ac7f74d4b525e70696ef4c70f53df09c2c69d23b3"
+      ]
+    },
+    "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9": {
+      "call": "app.core.database.get_db",
+      "name": "db",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    },
+    "d702465cc2b196d8f042231ac7f74d4b525e70696ef4c70f53df09c2c69d23b3": {
+      "call": "app.api.v1.auth.require_role.<locals>.checker",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "roles": [
+        "REPARTIDOR"
+      ],
+      "dependencies": [
+        "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66"
+      ]
+    },
+    "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66": {
+      "call": "app.api.v1.auth.get_current_user",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e",
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9"
+      ]
+    },
+    "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e": {
+      "call": "fastapi.security.oauth2.OAuth2PasswordBearer",
+      "name": "token",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    }
+  },
+  "schemas": {}
+}
