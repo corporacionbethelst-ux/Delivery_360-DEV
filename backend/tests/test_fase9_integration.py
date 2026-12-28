@@ -314,16 +314,16 @@ def test_inbox_pagination_contract(client):
                           status=OmnichannelStatus.PENDIENTE,
                           title="Nuevo pedido", body="Asignado",
                           created_at=datetime.utcnow())
-    seq = [
-        _exec_result(scalar_val=25),      # count total
-        _exec_result(scalars_list=[log]), # rows pagina 1
-        _exec_result(scalar_val=7),       # unread count
+    projected = {
+        "total":25, "unread_count":7, "notification_id":log.id,
+        "template_code":log.template_code, "channel":log.channel, "status":log.status,
+        "title":log.title, "body":log.body, "created_at":log.created_at, "read_at":None,
+    }
+    result = MagicMock()
+    result.mappings.return_value.all.return_value = [
+        {**projected, "notification_id": uuid.uuid4()} for _ in range(10)
     ]
-
-    def _se(*a, **k):
-        return seq.pop(0) if seq else _exec_result(scalar_val=0)
-
-    client.app._fase9_test_db_holder["db"] = _fake_db(_se)
+    client.app._fase9_test_db_holder["db"] = _fake_db(lambda *a, **k: result)
     tok = _make_token("REPARTIDOR", uid)
     r = client.get("/api/v1/notifications/inbox?page=2&size=10",
                    headers={"Authorization": f"Bearer {tok}"})
@@ -332,6 +332,7 @@ def test_inbox_pagination_contract(client):
     for key in ("items", "page", "size", "total", "pages", "unread_count"):
         assert key in body
     assert body["page"] == 2 and body["total"] == 25
+    assert len(body["items"]) == 10 and body["unread_count"] == 7
     assert body["items"][0]["channel"] == "IN_APP"
 
 

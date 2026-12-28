@@ -12,6 +12,7 @@ def main():
     parser.add_argument("--base-url", default="http://127.0.0.1:3072")
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--artifacts-dir", required=True, type=Path)
+    parser.add_argument("--rider", action="store_true", help="Exercise the protected rider alias")
     args = parser.parse_args()
     base = args.base_url.rstrip("/")
     if urlparse(base).hostname not in ("localhost", "127.0.0.1"):
@@ -49,7 +50,7 @@ def main():
             if request.method == "OPTIONS":
                 route.fulfill(status=204, headers=headers)
             elif path.endswith(("/auth/me", "/users/me")):
-                route.fulfill(json={"id": "staff-inbox-next-130" if state["next_owner"] else "staff-inbox-130", "role": "GERENTE", "email": "synthetic@example.test", "first_name": "Ana", "last_name": "Prueba", "is_active": True}, headers=headers)
+                route.fulfill(json={"id": "staff-inbox-next-130" if state["next_owner"] else "staff-inbox-130", "role": "REPARTIDOR" if args.rider else "GERENTE", "email": "synthetic@example.test", "first_name": "Ana", "last_name": "Prueba", "is_active": True}, headers=headers)
             elif path == "/api/v1/notifications/inbox":
                 if state["failure"]:
                     route.fulfill(status=503, json={"detail": "PRIVATE_INTERNAL_VALUE"}, headers=headers)
@@ -80,7 +81,7 @@ def main():
         context.route("**/*", intercept)
         page = context.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(base + "/notifications", wait_until="domcontentloaded")
+        page.goto(base + ("/rider/notifications" if args.rider else "/notifications"), wait_until="domcontentloaded")
         own = page.get_by_role("article", name=title, exact=True)
         expect(own).to_be_visible()
         protected = page.get_by_role("article", name="Historial externo conservado", exact=True)
@@ -98,6 +99,7 @@ def main():
                     page.screenshot(path=str(args.artifacts_dir / "inbox-obstruction.png"), full_page=True, animations="disabled")
                     raise AssertionError(json.dumps(geometry))
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+            assert page.get_by_role("heading", name="Notificaciones", exact=True).evaluate("e=>e.scrollWidth<=e.clientWidth+1")
             if width == 390:
                 page.screenshot(path=str(args.artifacts_dir / "inbox-mobile.png"), full_page=True, animations="disabled")
         passed("refresh, read and delete controls are unobstructed at 320/390px without horizontal overflow")

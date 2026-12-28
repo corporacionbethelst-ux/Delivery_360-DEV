@@ -141,7 +141,7 @@ export function PrivateNotificationInbox({ scopeGeneration }: { scopeGeneration:
     <div className="mx-auto max-w-5xl space-y-5 p-4 md:p-6">
       <header className="overflow-hidden rounded-2xl border border-indigo-100 bg-gradient-to-br from-indigo-50 via-sky-50 to-white p-5 shadow-sm sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 flex-1 flex-col items-start gap-3 sm:flex-row sm:items-center">
             <span className="rounded-2xl bg-indigo-600 p-3 text-white shadow-sm">
               <Bell aria-hidden="true" className="h-6 w-6" />
             </span>
@@ -149,12 +149,13 @@ export function PrivateNotificationInbox({ scopeGeneration }: { scopeGeneration:
               <p className="text-xs font-medium uppercase tracking-wider text-indigo-600">
                 Centro de comunicación
               </p>
-              <h1 className="text-2xl font-semibold text-slate-900">Notificaciones</h1>
+              <h1 className="break-words text-2xl font-semibold text-slate-900">Notificaciones</h1>
             </div>
           </div>
           <Button
             variant="outline"
             disabled={busy}
+            className="w-full whitespace-normal text-center sm:w-auto"
             onClick={() => void load(data?.page ?? 1, false, true)}
           >
             <RefreshCw
@@ -275,7 +276,7 @@ export function PrivateNotificationInbox({ scopeGeneration }: { scopeGeneration:
                   <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600">
                     {row.body}
                   </p>
-                  {row.created_at && (
+                  {row.created_at ? (
                     <p className="mt-2 text-xs text-slate-500">
                       {new Intl.DateTimeFormat('es-VE', {
                         timeZone: 'America/Caracas',
@@ -283,6 +284,17 @@ export function PrivateNotificationInbox({ scopeGeneration }: { scopeGeneration:
                         timeStyle: 'short',
                       }).format(new Date(row.created_at))}{' '}
                       (Caracas)
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-xs text-amber-900">Fecha de creación sin confirmar.</p>
+                  )}
+                  {row.status === 'LEIDO' && (
+                    <p className="mt-2 text-xs text-slate-500">
+                      {row.read_at
+                        ? `Lectura registrada: ${new Intl.DateTimeFormat('es-VE', {
+                            timeZone: 'America/Caracas', dateStyle: 'short', timeStyle: 'short',
+                          }).format(new Date(row.read_at))} (Caracas)`
+                        : 'Lectura marcada; fecha sin confirmar.'}
                     </p>
                   )}
                 </div>
@@ -355,7 +367,7 @@ export function PrivateNotificationInbox({ scopeGeneration }: { scopeGeneration:
           if (!open) setSelected(null);
         }}
       >
-        <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-md">
+        <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto rounded-xl sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Eliminar notificación</DialogTitle>
             <DialogDescription>
@@ -388,7 +400,7 @@ export function PrivateNotificationInbox({ scopeGeneration }: { scopeGeneration:
           if (!open) setFailure(null);
         }}
       >
-        <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-md">
+        <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto rounded-xl sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
               {failure === 'uncertain'

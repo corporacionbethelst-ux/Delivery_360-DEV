@@ -33,14 +33,21 @@ function object(value: unknown): Record<string, unknown> {
     throw new Error('Respuesta de bandeja no válida');
   return value as Record<string, unknown>;
 }
-function date(value: unknown): boolean {
-  return (
-    value === null ||
-    (typeof value === 'string' &&
-      /^\d{4}-\d{2}-\d{2}T/.test(value) &&
-      Number.isFinite(Date.parse(value)))
-  );
+/** Legacy timezone-less clocks were persisted as UTC, never browser-local. */
+function date(value: unknown): string | null {
+  if (value === null) return null;
+  if (typeof value !== 'string') throw new Error('Fecha de bandeja no válida');
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(Z|[+-]\d{2}:\d{2})?$/.exec(value);
+  const day = match ? Date.parse(`${match[1]}T00:00:00Z`) : NaN;
+  const normalized = match?.[5] ? value : `${value}Z`;
+  if (
+    !match || +match[2] > 23 || +match[3] > 59 || +match[4] > 59 ||
+    !Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== match[1] ||
+    !Number.isFinite(Date.parse(normalized))
+  ) throw new Error('Fecha de bandeja no válida');
+  return normalized;
 }
+
 function readRow(value: unknown): InboxRow {
   const row = object(value);
   if (
@@ -52,7 +59,6 @@ function readRow(value: unknown): InboxRow {
   for (const name of ['template_code', 'title', 'body'])
     if (row[name] !== null && typeof row[name] !== 'string')
       throw new Error('Texto de bandeja no válido');
-  if (!date(row.created_at) || !date(row.read_at)) throw new Error('Fecha de bandeja no válida');
   return {
     id: row.id,
     template_code: row.template_code as string | null,
@@ -60,8 +66,8 @@ function readRow(value: unknown): InboxRow {
     status: row.status as InboxRow['status'],
     title: row.title as string | null,
     body: row.body as string | null,
-    created_at: row.created_at as string | null,
-    read_at: row.read_at as string | null,
+    created_at: date(row.created_at),
+    read_at: date(row.read_at),
   };
 }
 export const notificationInbox = {
@@ -79,8 +85,9 @@ export const notificationInbox = {
       !count(data.pages) ||
       data.pages !== Math.ceil(data.total / 10) ||
       !count(data.unread_count) ||
+      data.unread_count > data.total ||
       !Array.isArray(data.items) ||
-      data.items.length > 10
+      data.items.length !== Math.min(10, Math.max(0, data.total - (page - 1) * 10))
     )
       throw new Error('Página de bandeja no válida');
     const items = data.items.map(readRow);
