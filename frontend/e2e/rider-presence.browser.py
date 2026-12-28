@@ -93,6 +93,22 @@ def main():
                 route.fulfill(json=fixture["report"], headers=headers)
             elif path == "/api/v1/payouts/balance/exact":
                 route.fulfill(json=fixture["balance"], headers=headers)
+            elif path == "/api/v1/orders/my/overview":
+                route.fulfill(
+                    json=dict(
+                        schema=1,
+                        scope="own_operational_orders",
+                        owner_rider_id=rider,
+                        active_count=0,
+                        delivered_today_count=0,
+                        next_order=None,
+                        timezone="America/Caracas",
+                        period_start=fixture["report"]["today"] + "T04:00:00Z",
+                        period_end=fixture["report"]["generated_at"],
+                        generated_at=fixture["report"]["generated_at"],
+                    ),
+                    headers=headers,
+                )
             elif (
                 path == f"/api/v1/riders/{rider}/heartbeat"
                 and request.method == "PATCH"

@@ -51,3 +51,8 @@ de compatibilidad. Se conserva ese intento y se fija un delta específico de
 GET/REPARTIDOR con todo su grafo de autenticación. Las referencias históricas
 no se regeneran. Pruebas negativas rechazan cambios no revisados de seguridad,
 parámetros e identidad OpenAPI; el CI completo se repite sobre el source corregido.
+
+El simulador de presencia también incorpora el contrato del nuevo resumen. Se
+reprodujo con el build local de producción: se conservan sus nueve controles de
+GPS, serialización, desconexión y cambio de credenciales. Se comprobó además
+el resumen, el modal a 320 px y la recuperación con API sintética de solo lectura.
