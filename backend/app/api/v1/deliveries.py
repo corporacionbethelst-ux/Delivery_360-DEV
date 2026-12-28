@@ -22,6 +22,8 @@ from sqlalchemy.orm import aliased
 from app.api.v1.auth import get_current_user, require_role
 from app.core.serialization import optional_enum_value
 from app.core.database import get_db
+from app.schemas.rider_deliveries import RiderCompletedPage
+from app.services.rider_delivery_history import completed_page
 from app.services.order_assignment import assign_order_manually
 from app.core.operation_permissions import (
     ensure_operation_role,
@@ -455,6 +457,28 @@ async def list_deliveries(
     final_total = total_count + len(items) - len(rows) if offset == 0 else total_count
 
     return {"items": items, "total": final_total, "limit": limit, "offset": offset}
+
+
+@router.get("/my/completed", response_model=RiderCompletedPage)
+async def my_completed_deliveries(
+    request: Request,
+    limit: int = Query(10, ge=1, le=50),
+    offset: int = Query(0, ge=0, le=2147483647),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.REPARTIDOR)),
+):
+    """Real completed history by authenticated owner, with complete counts and explicit missing dates."""
+    pairs = list(request.query_params.multi_items())
+    if set(request.query_params) - {"limit", "offset"} or len(pairs) != len(
+        request.query_params
+    ):
+        raise HTTPException(status_code=422, detail="Filtros de consulta no soportados")
+    rider_id = await db.scalar(select(Rider.id).where(Rider.user_id == current_user.id))
+    if rider_id is None:
+        raise HTTPException(
+            status_code=404, detail="Perfil de repartidor no encontrado"
+        )
+    return await completed_page(db, rider_id, limit, offset)
 
 
 @router.get("/page")

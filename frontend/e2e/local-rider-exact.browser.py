@@ -209,7 +209,40 @@ def main():
         expect(page.get_by_role("dialog", name="Órdenes por confirmar")).to_have_count(0)
         expect(queue).to_be_visible()
         page.set_viewport_size({"width":1440,"height":1100})
-        page.goto(base + "/rider/productivity", wait_until="domcontentloaded")
+        with page.expect_response(lambda r: "/api/v1/deliveries/my/completed?limit=10&offset=0" in r.url and r.request.method == "GET") as history_response:
+            page.goto(base + "/rider/productivity", wait_until="domcontentloaded")
+        history_http = history_response.value
+        assert history_http.status == 200
+        history = history_http.json()
+        assert history["owner_rider_id"] == report["rider_id"]
+        assert history["scope"] == "own_completed_deliveries" and history["limit"] == 10 and history["offset"] == 0
+        history_region = page.locator('section[aria-label="Historial confirmado de entregas"]')
+        expect(history_region.locator("article")).to_have_count(len(history["items"]))
+        expect(history_region).to_contain_text(str(history["total"]) + " entregas completadas registradas")
+        for item in history["items"]:
+            assert item["rider_id"] == history["owner_rider_id"] and item["status"] == "COMPLETADA"
+            row = history_region.locator('article[data-order-id="' + item["order_id"] + '"]')
+            expect(row).to_have_count(1)
+            if item["completed_at"] is None:
+                expect(row).to_contain_text("Fecha de finalización sin confirmar")
+        for width in (1440, 390, 320):
+            page.set_viewport_size({"width": width, "height": 950})
+            history_region.scroll_into_view_if_needed()
+            assert history_region.evaluate("e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}")
+            page.screenshot(path=str(out / f"rider-completed-history-{width}.png"), animations="disabled")
+        page.route("**/api/v1/deliveries/my/completed?*", lambda route: route.fulfill(status=503, json={"detail":"Synthetic isolated history failure"}))
+        history_region.get_by_role("button", name="Actualizar historial", exact=True).click()
+        history_failure = page.get_by_role("dialog", name="Historial por confirmar", exact=True)
+        expect(history_failure).to_be_visible()
+        expect(history_region.locator("article")).to_have_count(len(history["items"]))
+        expect(page.get_by_text("Créditos USD registrados", exact=True).locator("..")).to_contain_text(money(report["lifetime"]["credit_usd"]))
+        page.screenshot(path=str(out / "rider-completed-history-error-320.png"), animations="disabled")
+        page.unroute("**/api/v1/deliveries/my/completed?*")
+        history_failure.get_by_role("button", name="Reintentar", exact=True).click()
+        expect(history_failure).to_have_count(0)
+        expect(history_region.get_by_role("button", name="Actualizar historial", exact=True)).to_be_enabled()
+        passed("rider completed history is private, paginated and responsive; isolated failures preserve confirmed credits and the last history cut, with explicit modal recovery")
+        page.set_viewport_size({"width":1440,"height":1100})
         income = page.get_by_text("Créditos USD registrados", exact=True).locator("..")
         expect(
             income.get_by_text(money(report["lifetime"]["credit_usd"]), exact=True)

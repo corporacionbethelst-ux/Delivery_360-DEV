@@ -293,7 +293,7 @@ def main():
             "rider: one real bounded read preserves completed USD bonuses and a nonbonifiable absence without inventing zero"
         )
         page.goto(base + "/rider/productivity", wait_until="domcontentloaded")
-        panel = page.get_by_role("region", name="Bono conservado", exact=True).first
+        panel = page.locator('article[data-order-id="' + recorded["order_id"] + '"]').get_by_role("region", name="Bono conservado", exact=True)
         expect(panel.get_by_text("2,50 USD", exact=True).first).to_be_visible(
             timeout=30000
         )

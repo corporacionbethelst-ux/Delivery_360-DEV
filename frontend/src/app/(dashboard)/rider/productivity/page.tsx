@@ -32,7 +32,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { settingsTime } from "@/lib/bonus-settings-exact";
 import { riderExactService } from "@/services/rider-earnings-exact.service";
 import { cashText } from "@/lib/customer-cashbook";
 import { capturePrivateTask } from "@/lib/private-task";
@@ -40,10 +39,7 @@ import { PayoutSessionBoundary } from "@/components/financial/PayoutSessionBound
 import { PRODUCTIVITY_ORDER_LIMIT, summarizeRiderOrders } from "@/lib/rider-productivity-sample";
 import { orderService } from "@/services/order.service";
 import { riderService } from "@/services/rider.service";
-import { deliveryBonusService } from "@/services/delivery-bonus-exact.service";
-import type { BonusRecord } from "@/lib/delivery-bonus-exact";
-import { BonusBreakdownCard } from "@/components/productivity/BonusBreakdownCard";
-import { deliveryService } from "@/services/delivery.service";
+import { RiderCompletedHistory } from "@/components/productivity/RiderCompletedHistory";
 import {
   AreaChart,
   Area,
@@ -61,6 +57,7 @@ import {
 
 // --- Tipos ---
 interface ProductivityStats {
+  rider_id: string;
   total_deliveries: number;
   avg_time_minutes: number | null;
   sla_compliance_rate: number | null;
@@ -74,18 +71,6 @@ interface ProductivityStats {
   reference_day: string;
   dailyDeliveries: { day: string; count: number }[];
   statusDistribution: { name: string; value: number; color: string }[];
-}
-
-interface RecentDelivery {
-  id: string;
-  customer_name: string;
-  completed_at: string;
-  status: string;
-  order_id: string;
-  bonus: BonusRecord | null;
-  delivery_address?: string;
-  distance_total?: number;
-  total_time?: number;
 }
 
 export default function RiderProductivityPage() {
@@ -108,14 +93,6 @@ function PrivateRiderProductivity() {
     };
   }, []);
   const [stats, setStats] = useState<ProductivityStats | null>(null);
-  const [bonusContext, setBonusContext] = useState<{
-    at: string;
-    hash: string;
-  } | null>(null);
-  const [bonusError, setBonusError] = useState<string | null>(null);
-  const [recentDeliveries, setRecentDeliveries] = useState<RecentDelivery[]>(
-    [],
-  );
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isMounted, setIsMounted] = useState(false);
@@ -145,12 +122,11 @@ function PrivateRiderProductivity() {
 
     try {
       task = capturePrivateTask();
-      const [profile, earnings, orders, deliveriesResponse] = await Promise.all(
+      const [profile, earnings, orders] = await Promise.all(
         [
           riderService.getProfile(),
           riderExactService.report(user!.id),
           orderService.getAll({ limit: PRODUCTIVITY_ORDER_LIMIT }),
-          deliveryService.getAll({ status: "COMPLETADA", limit: 10 }), // Últimas 10 entregas completadas
         ],
       );
 
@@ -161,63 +137,13 @@ function PrivateRiderProductivity() {
       const sample = summarizeRiderOrders(orders, earnings);
       setStats({
         ...sample,
+        rider_id: profile.id,
         total_earnings: earnings.lifetime.credit_usd,
         level: Number.isSafeInteger(profile.level) && Number(profile.level) >= 1 ? Number(profile.level) : null,
         points: Number.isSafeInteger(profile.total_points) && Number(profile.total_points) >= 0 ? Number(profile.total_points) : null,
         reference_day: earnings.today,
       });
 
-      // Real delivery metadata and stored bonuses are independent reads.
-      const recent = (deliveriesResponse.items || [])
-        .filter((d: any) => !d.id.startsWith("order-") && d.order_id)
-        .slice(0, 10);
-      let records: BonusRecord[] = [];
-      try {
-        if (recent.length) {
-          const bonuses = await deliveryBonusService.read(
-            recent.map((d: any) => d.order_id),
-            { user_id: user!.id, role: user!.role },
-          );
-          task.assertCurrent();
-          records = bonuses.records;
-          if (current())
-            setBonusContext({
-              at: bonuses.generated_at,
-              hash: bonuses.content_sha256,
-            });
-          if (
-            recent.some(
-              (d: any) =>
-                records.find((r) => r.order_id === d.order_id)?.delivery_id !==
-                d.id,
-            )
-          )
-            throw new Error("Identidad de bono contradictoria");
-        }
-        if (!current()) return;
-        setBonusError(null);
-        if (!recent.length) setBonusContext(null);
-      } catch {
-        if (!current()) return;
-        records = [];
-        setBonusContext(null);
-        setBonusError(
-          "No se pudieron confirmar los bonos. Los importes no se sustituyen por cero; recarga la productividad para reintentar.",
-        );
-      }
-      if (!current()) return;
-      const recentDeliveriesData: RecentDelivery[] = recent.map((d: any) => ({
-        id: d.id,
-        order_id: d.order_id,
-        customer_name: d.customer_name || "Cliente",
-        completed_at: d.completed_at || "",
-        status: d.status,
-        bonus: records.find((r) => r.order_id === d.order_id) ?? null,
-        delivery_address: d.delivery_address,
-        distance_total: d.distance_total,
-        total_time: d.total_time,
-      }));
-      setRecentDeliveries(recentDeliveriesData);
     } catch (err) {
       if (!current()) return;
       console.error("Error loading productivity:", err);
@@ -549,86 +475,7 @@ function PrivateRiderProductivity() {
         </Card>
       </div>
 
-      {/* Sección de Entregas Recientes con Desglose de Bonos (FASE 5) */}
-      <Card className="shadow-sm border-gray-100">
-        <CardHeader>
-          <CardTitle className="text-base font-bold text-gray-800 flex items-center gap-2">
-            <DollarSign className="w-5 h-5 text-green-600" /> Últimas Entregas -
-            Desglose de Pagos
-          </CardTitle>
-          <CardDescription>
-            Visualiza exactamente cómo se calculó el bono de cada entrega.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {bonusContext && (
-            <p className="mb-3 break-all text-xs text-slate-500">
-              Bonos consultados: {settingsTime(bonusContext.at)} ·
-              America/Caracas. Huella: {bonusContext.hash}
-            </p>
-          )}
-          {bonusError && (
-            <p
-              role="alert"
-              className="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
-            >
-              {bonusError}
-            </p>
-          )}
-          {recentDeliveries.length > 0 ? (
-            <div className="space-y-4">
-              {recentDeliveries.map((delivery) => (
-                <div
-                  key={delivery.id}
-                  className="border rounded-lg p-4 hover:bg-gray-50 transition-colors"
-                >
-                  <div className="flex justify-between items-start mb-3">
-                    <div>
-                      <p className="font-semibold text-gray-900">
-                        {delivery.customer_name}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        {new Date(delivery.completed_at).toLocaleDateString(
-                          "es-ES",
-                          {
-                            weekday: "short",
-                            year: "numeric",
-                            month: "short",
-                            day: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          },
-                        )}
-                      </p>
-                    </div>
-                    <Badge
-                      variant="outline"
-                      className="bg-green-50 text-green-700 border-green-200"
-                    >
-                      Completada
-                    </Badge>
-                  </div>
-
-                  {/* Componente de desglose del bono */}
-                  <BonusBreakdownCard
-                    snapshot={delivery.bonus}
-                    compact={true}
-                    hideIfEmpty={false}
-                  />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-8 text-gray-400">
-              <DollarSign className="w-12 h-12 mx-auto mb-2 opacity-50" />
-              <p className="text-sm">No hay entregas completadas recientes</p>
-              <p className="text-xs mt-1">
-                Completa una entrega para ver el desglose de tu bono
-              </p>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <RiderCompletedHistory riderId={stats.rider_id} userId={user.id} />
 
       {/* Consejos y Badges */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
