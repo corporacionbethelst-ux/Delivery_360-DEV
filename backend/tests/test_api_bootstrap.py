@@ -84,6 +84,15 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    completed_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/rider_completed_deliveries_delta.json"
+        ).read_text()
+    )
+    for path, expected in completed_delta["paths"].items():
+        assert schema["paths"].pop(path) == expected
+    for name, expected in completed_delta["schemas"].items():
+        assert schema["components"]["schemas"].pop(name) == expected
     overview_delta = json.loads(
         (Path(__file__).parent / "fixtures/rider_order_overview_delta.json").read_text()
     )
@@ -393,6 +402,22 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    completed_delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/rider_completed_deliveries_delta.json"
+        ).read_text()
+    )
+    added_completed = [
+        r for r in current["routes"] if r["path"] in completed_delta["paths"]
+    ]
+    assert added_completed == completed_delta["routes"]
+    for key, expected in completed_delta["dependencies"].items():
+        assert current["dependencies"][key] == expected
+    paths = [r["path"] for r in current["routes"]]
+    assert paths.index("/api/v1/deliveries/my/completed") + 1 == paths.index(
+        "/api/v1/deliveries/page"
+    )
+    current["routes"] = [r for r in current["routes"] if r not in added_completed]
     overview_delta = json.loads(
         (Path(__file__).parent / "fixtures/rider_order_overview_delta.json").read_text()
     )
@@ -1299,6 +1324,47 @@ def test_overview_addition_contract_rejects_unreviewed_schema_drift(field, value
     application = create_app()
     schema = deepcopy(application.openapi())
     schema["paths"]["/api/v1/orders/my/overview"]["get"][field] = value
+    application.openapi_schema = schema
+    with pytest.raises(AssertionError):
+        before_currency_schema(application)
+
+
+def test_completed_history_addition_is_exact_and_owner_scoped():
+    delta = json.loads(
+        (
+            Path(__file__).parent / "fixtures/rider_completed_deliveries_delta.json"
+        ).read_text()
+    )
+    assert set(delta["paths"]) == {"/api/v1/deliveries/my/completed"}
+    assert len(delta["routes"]) == 1 and delta["routes"][0]["methods"] == ["GET"]
+    operation = delta["paths"]["/api/v1/deliveries/my/completed"]["get"]
+    assert operation["security"] == [{"OAuth2PasswordBearer": []}]
+    assert [p["name"] for p in operation["parameters"]] == ["limit", "offset"]
+    assert [d["roles"] for d in delta["dependencies"].values() if "roles" in d] == [
+        ["REPARTIDOR"]
+    ]
+    assert set(delta["schemas"]) == {"RiderCompletedDelivery", "RiderCompletedPage"}
+    fields = delta["schemas"]["RiderCompletedDelivery"]["properties"]
+    assert set(fields) == {
+        "id",
+        "order_id",
+        "rider_id",
+        "status",
+        "customer_name",
+        "external_id",
+        "completed_at",
+    }
+    assert all(s["additionalProperties"] is False for s in delta["schemas"].values())
+    assert surface_before_settings() == json.loads(EXPECTED.read_text())
+
+
+@pytest.mark.parametrize(
+    "field,value", [("security", []), ("parameters", []), ("operationId", "unexpected")]
+)
+def test_completed_history_contract_rejects_schema_drift(field, value):
+    application = create_app()
+    schema = deepcopy(application.openapi())
+    schema["paths"]["/api/v1/deliveries/my/completed"]["get"][field] = value
     application.openapi_schema = schema
     with pytest.raises(AssertionError):
         before_currency_schema(application)

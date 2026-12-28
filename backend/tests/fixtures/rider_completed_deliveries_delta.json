@@ -1,0 +1,284 @@
+{
+  "paths": {
+    "/api/v1/deliveries/my/completed": {
+      "get": {
+        "tags": [
+          "Deliveries"
+        ],
+        "summary": "My Completed Deliveries",
+        "description": "Real completed history by authenticated owner, with complete counts and explicit missing dates.",
+        "operationId": "my_completed_deliveries_api_v1_deliveries_my_completed_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderCompletedPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "routes": [
+    {
+      "path": "/api/v1/deliveries/my/completed",
+      "name": "my_completed_deliveries",
+      "route_class": "APIRoute",
+      "methods": [
+        "GET"
+      ],
+      "dependency_contract": "b35af3e32a644fff9b9bd06a4a5c248912ef84f190992e3cd1342f357465d90b",
+      "status_code": null,
+      "tags": [
+        "Deliveries"
+      ],
+      "include_in_schema": true
+    }
+  ],
+  "dependencies": {
+    "b35af3e32a644fff9b9bd06a4a5c248912ef84f190992e3cd1342f357465d90b": {
+      "call": "app.api.v1.deliveries.my_completed_deliveries",
+      "name": null,
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9",
+        "d702465cc2b196d8f042231ac7f74d4b525e70696ef4c70f53df09c2c69d23b3"
+      ]
+    },
+    "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9": {
+      "call": "app.core.database.get_db",
+      "name": "db",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    },
+    "d702465cc2b196d8f042231ac7f74d4b525e70696ef4c70f53df09c2c69d23b3": {
+      "call": "app.api.v1.auth.require_role.<locals>.checker",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "roles": [
+        "REPARTIDOR"
+      ],
+      "dependencies": [
+        "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66"
+      ]
+    },
+    "2394968b4f75b93af0a95ef05ff281998162b74f77a1980ea467be4b89523f66": {
+      "call": "app.api.v1.auth.get_current_user",
+      "name": "current_user",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": [
+        "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e",
+        "f234fb54aa6fa36aa56a2ed517b43ee3bb99a6d6781be7e59280fc21b5a0f6f9"
+      ]
+    },
+    "93796a5e46bf721166f05fa7f2563f90b4f32857519296226b905a31d7f78f4e": {
+      "call": "fastapi.security.oauth2.OAuth2PasswordBearer",
+      "name": "token",
+      "use_cache": true,
+      "security_scopes": [],
+      "dependencies": []
+    }
+  },
+  "schemas": {
+    "RiderCompletedPage": {
+      "properties": {
+        "version": {
+          "type": "integer",
+          "enum": [
+            1
+          ],
+          "const": 1,
+          "title": "Version",
+          "default": 1
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "own_completed_deliveries"
+          ],
+          "const": "own_completed_deliveries",
+          "title": "Scope",
+          "default": "own_completed_deliveries"
+        },
+        "owner_rider_id": {
+          "type": "string",
+          "format": "uuid",
+          "title": "Owner Rider Id"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/RiderCompletedDelivery"
+          },
+          "type": "array",
+          "title": "Items"
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0.0,
+          "title": "Total"
+        },
+        "undated_count": {
+          "type": "integer",
+          "minimum": 0.0,
+          "title": "Undated Count"
+        },
+        "limit": {
+          "type": "integer",
+          "maximum": 50.0,
+          "minimum": 1.0,
+          "title": "Limit"
+        },
+        "offset": {
+          "type": "integer",
+          "maximum": 2147483647.0,
+          "minimum": 0.0,
+          "title": "Offset"
+        },
+        "timezone": {
+          "type": "string",
+          "title": "Timezone"
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time",
+          "title": "Generated At"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "owner_rider_id",
+        "items",
+        "total",
+        "undated_count",
+        "limit",
+        "offset",
+        "timezone",
+        "generated_at"
+      ],
+      "title": "RiderCompletedPage"
+    },
+    "RiderCompletedDelivery": {
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid",
+          "title": "Id"
+        },
+        "order_id": {
+          "type": "string",
+          "format": "uuid",
+          "title": "Order Id"
+        },
+        "rider_id": {
+          "type": "string",
+          "format": "uuid",
+          "title": "Rider Id"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "COMPLETADA"
+          ],
+          "const": "COMPLETADA",
+          "title": "Status",
+          "default": "COMPLETADA"
+        },
+        "customer_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Customer Name"
+        },
+        "external_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "External Id"
+        },
+        "completed_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Completed At"
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "id",
+        "order_id",
+        "rider_id",
+        "customer_name",
+        "external_id",
+        "completed_at"
+      ],
+      "title": "RiderCompletedDelivery"
+    }
+  }
+}

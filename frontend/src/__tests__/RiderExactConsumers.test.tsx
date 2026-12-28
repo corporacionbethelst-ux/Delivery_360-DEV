@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { riderService } from "@/services/rider.service";
 import { orderService } from "@/services/order.service";
 import { readRiderOrderOverview } from "@/services/rider-order-overview.service";
+import { readCompletedDeliveryPage } from "@/services/rider-delivery-history.service";
 import { deliveryService } from "@/services/delivery.service";
 import { clearStoredTokens, storeTokens } from "@/lib/auth-session";
 import fixture from "../../test-fixtures/rider-exact.json";
@@ -27,6 +28,7 @@ jest.mock("@/lib/api", () => ({ api: { get: jest.fn() } }));
 jest.mock("@/services/rider.service", () => ({
   riderService: { getProfile: jest.fn() },
 }));
+jest.mock("@/services/rider-delivery-history.service", () => ({ readCompletedDeliveryPage: jest.fn() }));
 jest.mock("@/services/rider-order-overview.service", () => ({ readRiderOrderOverview: jest.fn() }));
 jest.mock("@/services/order.service", () => ({
   orderService: { getAll: jest.fn() },
@@ -84,6 +86,7 @@ beforeEach(() => {
     ] as any);
   jest.mocked(deliveryService.getAll).mockResolvedValue({ items: [] } as any);
   jest.mocked(readRiderOrderOverview).mockResolvedValue({ schema: 1, scope: "own_operational_orders", owner_rider_id: fixture.report.rider_id, active_count: 0, delivered_today_count: 0, next_order: null, timezone: "America/Caracas", period_start: fixture.report.generated_at, period_end: fixture.report.generated_at, generated_at: fixture.report.generated_at });
+  jest.mocked(readCompletedDeliveryPage).mockResolvedValue({ version: 1, scope: "own_completed_deliveries", owner_rider_id: fixture.report.rider_id, items: [], total: 0, undated_count: 0, limit: 10, offset: 0, timezone: "America/Caracas", generated_at: fixture.report.generated_at });
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -189,4 +192,12 @@ it("dashboard retries explicitly and only then confirms an empty queue", async (
   fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
   expect(await screen.findByText("No hay órdenes activas asignadas en el corte consultado.")).toBeInTheDocument();
   expect(readRiderOrderOverview).toHaveBeenCalledTimes(2);
+});
+
+it("productivity retains confirmed USD credits when completed history fails", async () => {
+  jest.mocked(readCompletedDeliveryPage).mockRejectedValue(new Error("offline"));
+  render(<Productivity />);
+  expect(await screen.findByText("USD 25,30")).toBeInTheDocument();
+  expect(await screen.findByRole("dialog", { name: "Historial por confirmar" })).toBeInTheDocument();
+  expect(deliveryService.getAll).not.toHaveBeenCalled();
 });
