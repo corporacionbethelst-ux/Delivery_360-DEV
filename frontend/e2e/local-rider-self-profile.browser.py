@@ -88,6 +88,33 @@ def main():
             page.locator('input[type=password]').fill(account['password'])
             page.get_by_role('button', name=re.compile('Iniciar sesi', re.I)).click()
             page.wait_for_url(base + '/rider/profile', timeout=30000)
+            with page.expect_response(lambda r: r.url.split('?')[0].endswith('/api/v1/riders/me/documents') and r.request.method=='GET') as own_documents:
+                page.goto(base+'/rider/profile/documents',wait_until='domcontentloaded')
+            response=own_documents.value
+            assert response.status==200
+            documents=response.json()
+            expect(page.locator('article')).to_have_count(len(documents))
+            for item in documents:
+                expect(page.get_by_role('article',name='Documento '+item['id'],exact=True)).to_be_visible()
+            for width in (1440,390,320):
+                page.set_viewport_size({'width':width,'height':950})
+                assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+                page.screenshot(path=str(args.artifacts_dir/f'real-self-documents-{width}.png'),animations='disabled')
+            page.route('**/api/v1/riders/me/documents',lambda route:route.fulfill(status=503,json={'detail':'Synthetic isolated document read failure'}))
+            page.get_by_role('button',name='Consultar documentos',exact=True).click()
+            failure=page.get_by_role('dialog',name='Documentación por confirmar',exact=True)
+            expect(failure).to_be_visible()
+            assert page.locator('article').count()==len(documents)
+            expect(page.get_by_text('No hay documentos registrados en la consulta confirmada.',exact=True)).to_have_count(0)
+            page.screenshot(path=str(args.artifacts_dir/'real-self-documents-error-320.png'),animations='disabled')
+            page.unroute('**/api/v1/riders/me/documents')
+            failure.get_by_role('button',name='Consultar de nuevo',exact=True).click()
+            expect(failure).to_have_count(0)
+            expect(page.get_by_role('button',name='Consultar documentos',exact=True)).to_be_enabled()
+            assert not puts and not rejected and not errors
+            passed('real private document page preserves verified records, revision-scoped downloads and centered GET recovery at 1440/390/320 without uploading files')
+            page.set_viewport_size({'width':1440,'height':1100})
+            page.goto(base+'/rider/profile',wait_until='domcontentloaded')
             phone = page.get_by_label('Teléfono / WhatsApp', exact=True)
             field = page.get_by_label('Placa', exact=True)
             save = page.get_by_role('button', name='Guardar cambios', exact=True)

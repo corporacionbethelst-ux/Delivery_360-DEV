@@ -1,5 +1,5 @@
 """Private self profile deltas, revision conflicts and recovery with a synthetic API."""
-import argparse, json
+import argparse, json, subprocess, sys
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright, expect
@@ -172,5 +172,6 @@ def main():
         (args.artifacts_dir / 'results.json').write_text(json.dumps({'synthetic_api': True, 'real_business_writes': False, 'checks': checks, 'sparse_puts': writes, 'unrelated_requests': unrelated, 'page_errors': errors}, indent=2))
         context.close()
         browser.close()
+    subprocess.run([sys.executable,str(Path(__file__).with_name('rider-self-documents.browser.py')),'--base-url',base,'--chromium',args.chromium,'--artifacts-dir',str(args.artifacts_dir/'documents')],check=True)
 if __name__ == '__main__':
     main()

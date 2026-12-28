@@ -109,3 +109,16 @@ it('asks to reload a changed revision instead of offering a blind retry', async 
   expect(await screen.findByRole('alert')).toHaveTextContent('Recarga la lista');
   expect(createURL).not.toHaveBeenCalled();
 });
+
+it('can report a safe modal message to the owning page instead of an inline alert', async () => {
+  const report=jest.fn();getFile.mockRejectedValueOnce(new Error('PRIVATE_SERVER_DETAIL'));
+  render(<DocumentDownloadButton documentId={id} onFailure={report}/>);
+  fireEvent.click(screen.getByRole('button'));await waitFor(()=>expect(report).toHaveBeenCalledTimes(1));
+  expect(report.mock.calls[0][0]).toContain('No fue posible descargar');expect(report.mock.calls[0][0]).not.toContain('PRIVATE_SERVER_DETAIL');expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+it.each(['application/json','text/html'])('rejects a non-document response of type %s',async type=>{
+  getFile.mockResolvedValueOnce(new Blob(['private error payload'],{type}));render(<DocumentDownloadButton documentId={id}/>);fireEvent.click(screen.getByRole('button'));await screen.findByRole('alert');expect(createURL).not.toHaveBeenCalled();
+});
+it('preserves the explicit legacy binary download format',async()=>{
+  getFile.mockResolvedValueOnce(new Blob(['legacy bytes'],{type:'application/octet-stream'}));render(<DocumentDownloadButton documentId={id}/>);fireEvent.click(screen.getByRole('button'));await waitFor(()=>expect(click).toHaveBeenCalledTimes(1));expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe(`documento-${id}.bin`);
+});
