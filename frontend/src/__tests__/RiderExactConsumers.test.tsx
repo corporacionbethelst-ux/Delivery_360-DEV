@@ -11,7 +11,7 @@ import { clearStoredTokens, storeTokens } from "@/lib/auth-session";
 import fixture from "../../test-fixtures/rider-exact.json";
 let mockRole = "REPARTIDOR",
   mockId = fixture.report.user_id;
-const mockRouter = { push: jest.fn() };
+const mockRouter = { push: jest.fn(), replace: jest.fn() };
 jest.mock("next/navigation", () => ({ useRouter: () => mockRouter }));
 jest.mock("@/stores/authStore", () => ({
   useAuthStore: () => ({
@@ -66,6 +66,7 @@ beforeEach(() => {
     .mocked(riderService.getProfile)
     .mockResolvedValue({
       id: fixture.report.rider_id,
+      user_id: fixture.report.user_id,
       is_online: false,
       level: 1,
       total_points: 0,
@@ -74,7 +75,8 @@ beforeEach(() => {
     .mocked(orderService.getAll)
     .mockResolvedValue([
       {
-        id: "billing-only",
+        id: "00000000-0000-4000-a000-000000000313",
+        assigned_rider_id: fixture.report.rider_id,
         status: "ENTREGADO",
         total: 999999,
         subtotal: 999999,
@@ -149,7 +151,7 @@ it.each([Dashboard, Productivity])(
     render(<Page />);
     expect(api.get).not.toHaveBeenCalled();
     expect(riderService.getProfile).not.toHaveBeenCalled();
-    expect(mockRouter.push).toHaveBeenCalledWith("/login");
+    expect(Page === Productivity ? mockRouter.replace : mockRouter.push).toHaveBeenCalledWith("/login");
   },
 );
 
@@ -163,7 +165,7 @@ it("productivity discloses the sample without fictitious ratings or awards", asy
   expect(screen.getByText(/no representan ingresos de esta muestra/)).toBeInTheDocument();
 });
 it("productivity warns when the sample reaches its limit", async () => {
-  jest.mocked(orderService.getAll).mockResolvedValue(Array.from({ length: 200 }, (_, i) => ({ id: `sample-${i}`, status: "PENDIENTE" })) as any);
+  jest.mocked(orderService.getAll).mockResolvedValue(Array.from({ length: 200 }, (_, i) => ({ id: `00000000-0000-4000-a000-${i.toString(16).padStart(12, "0")}`, assigned_rider_id: fixture.report.rider_id, status: "PENDIENTE" })) as any);
   render(<Productivity />);
   expect(await screen.findByRole("region", { name: "Alcance de la productividad" })).toHaveTextContent("Se alcanzó el límite");
 });

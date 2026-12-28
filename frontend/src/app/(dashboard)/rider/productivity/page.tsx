@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useMemo, useRef } from "react";
-import { useRouter } from "next/navigation";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useAuthStore } from "@/stores/authStore";
 import {
   TrendingUp,
@@ -32,13 +31,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
-import { riderExactService } from "@/services/rider-earnings-exact.service";
 import { cashText } from "@/lib/customer-cashbook";
 import { capturePrivateTask } from "@/lib/private-task";
-import { PayoutSessionBoundary } from "@/components/financial/PayoutSessionBoundary";
-import { PRODUCTIVITY_ORDER_LIMIT, summarizeRiderOrders } from "@/lib/rider-productivity-sample";
-import { orderService } from "@/services/order.service";
-import { riderService } from "@/services/rider.service";
+import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import { getCredentialGeneration } from "@/lib/auth-session";
+import { ProductivityIdentityError, readRiderProductivity, type ProductivityStats } from "@/services/rider-productivity.service";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { PRODUCTIVITY_ORDER_LIMIT } from "@/lib/rider-productivity-sample";
 import { RiderCompletedHistory } from "@/components/productivity/RiderCompletedHistory";
 import {
   AreaChart,
@@ -55,154 +54,60 @@ import {
   Pie,
 } from "recharts";
 
-// --- Tipos ---
-interface ProductivityStats {
-  rider_id: string;
-  total_deliveries: number;
-  avg_time_minutes: number | null;
-  sla_compliance_rate: number | null;
-  total_earnings: string;
-  level: number | null;
-  points: number | null;
-  sampled_orders: number;
-  sample_at_limit: boolean;
-  known_duration_count: number;
-  unknown_sla_count: number;
-  reference_day: string;
-  dailyDeliveries: { day: string; count: number }[];
-  statusDistribution: { name: string; value: number; color: string }[];
-}
-
 export default function RiderProductivityPage() {
   return (
-    <PayoutSessionBoundary>
+    <ManagerPageBoundary roles={["REPARTIDOR"]} scope="rider-productivity">
       <PrivateRiderProductivity />
-    </PayoutSessionBoundary>
+    </ManagerPageBoundary>
   );
 }
 function PrivateRiderProductivity() {
-  const router = useRouter();
-  const { user, isAuthenticated } = useAuthStore();
-
-  const alive = useRef(false),
-    sequence = useRef(0);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+  const { user } = useAuthStore();
+  const generation = getCredentialGeneration();
+  const alive = useRef(false), sequence = useRef(0), busy = useRef(false);
   const [stats, setStats] = useState<ProductivityStats | null>(null);
   const [loadingData, setLoadingData] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
-  useEffect(() => {
-    if (!isMounted || !isAuthenticated || !user) return;
-    if (user.role !== "REPARTIDOR") {
-      router.push("/login");
-      return;
-    }
-    void loadStats();
-  }, [user?.id, user?.role, isAuthenticated, router, isMounted]);
-
-  const loadStats = async () => {
+  const [dismissed, setDismissed] = useState(false);
+  const userId = user?.id;
+  const loadStats = useCallback(async () => {
+    if (!userId || busy.current || generation !== getCredentialGeneration()) return;
+    busy.current = true;
     const ticket = ++sequence.current;
     let task: ReturnType<typeof capturePrivateTask> | undefined;
-    const current = () =>
-      alive.current &&
-      ticket === sequence.current &&
-      (!task || task.isCurrent());
-    setLoadingData(true);
-    setError(null);
-
+    const current = () => alive.current && ticket === sequence.current && generation === getCredentialGeneration() && (!task || task.isCurrent());
+    setLoadingData(true); setError(null); setDismissed(false);
     try {
       task = capturePrivateTask();
-      const [profile, earnings, orders] = await Promise.all(
-        [
-          riderService.getProfile(),
-          riderExactService.report(user!.id),
-          orderService.getAll({ limit: PRODUCTIVITY_ORDER_LIMIT }),
-        ],
-      );
-
+      if (task.generation !== generation) return;
+      const result = await readRiderProductivity(userId);
       task.assertCurrent();
-      if (!current()) return;
-      if (earnings.rider_id !== profile.id)
-        throw new Error("Las ganancias pertenecen a otra cuenta");
-      const sample = summarizeRiderOrders(orders, earnings);
-      setStats({
-        ...sample,
-        rider_id: profile.id,
-        total_earnings: earnings.lifetime.credit_usd,
-        level: Number.isSafeInteger(profile.level) && Number(profile.level) >= 1 ? Number(profile.level) : null,
-        points: Number.isSafeInteger(profile.total_points) && Number(profile.total_points) >= 0 ? Number(profile.total_points) : null,
-        reference_day: earnings.today,
-      });
-
+      if (current()) setStats(result);
     } catch (err) {
       if (!current()) return;
-      console.error("Error loading productivity:", err);
-      setError("No se pudo cargar tu productividad. Verifica tu conexión.");
+      const failure = err as { status?: number; response?: { status?: number } };
+      const status = failure?.status ?? failure?.response?.status;
+      if (status === 401 || status === 403 || err instanceof ProductivityIdentityError) setStats(null);
+      setError("No se pudo confirmar esta consulta. Los datos anteriores de esta sesión, si existen, no se consideran actualizados. Un fallo no significa que no tengas actividad. Consulta de nuevo; no se modifica ninguna orden ni cifra financiera.");
     } finally {
-      if (current()) setLoadingData(false);
+      if (current()) { setLoadingData(false); busy.current = false; }
     }
-  };
-
-  if (!isMounted || !isAuthenticated || !user || loadingData) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] bg-gray-50/50">
-        <Loader2 className="animate-spin h-10 w-10 text-blue-600 mb-4" />
-        <p className="text-gray-500 font-medium animate-pulse">
-          Analizando tu rendimiento...
-        </p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="p-6 max-w-4xl mx-auto">
-        <Card className="border-red-200 bg-red-50 shadow-sm">
-          <CardContent className="p-6 flex items-center gap-4">
-            <div className="p-3 bg-red-100 rounded-full">
-              <AlertCircle className="w-6 h-6 text-red-600" />
-            </div>
-            <div>
-              <h3 className="font-bold text-red-900">Error de Carga</h3>
-              <p className="text-red-700 text-sm">{error}</p>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={loadStats}
-                className="mt-2 border-red-200 text-red-700 hover:bg-red-100"
-              >
-                Reintentar
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
-
-  if (!stats) {
-    return (
-      <div className="p-6 max-w-4xl mx-auto text-center py-20">
-        <Activity className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-        <h2 className="text-xl font-bold text-gray-900">
-          Sin datos suficientes
-        </h2>
-        <p className="text-gray-500 mt-2">
-          Completa más entregas para ver tus estadísticas detalladas.
-        </p>
-      </div>
-    );
-  }
+  }, [userId, generation]);
+  useEffect(() => {
+    alive.current = true; void loadStats();
+    return () => { alive.current = false; sequence.current++; busy.current = false; };
+  }, [loadStats]);
+  const recovery = <Dialog open={!!error && !dismissed} onOpenChange={open => { if (!open) setDismissed(true); }}>
+    <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto rounded-xl sm:max-w-md"><DialogHeader><DialogTitle className="pr-6">Productividad por confirmar</DialogTitle><DialogDescription>{error}</DialogDescription></DialogHeader><DialogFooter className="gap-2"><Button variant="outline" onClick={() => setDismissed(true)}>Volver</Button><Button disabled={loadingData} onClick={() => void loadStats()}>Consultar de nuevo</Button></DialogFooter></DialogContent>
+  </Dialog>;
+  if (!user) return null;
+  if (!stats) return <div className="mx-auto max-w-4xl space-y-4 p-4 sm:p-6">
+    <section aria-label="Estado de la productividad" className="rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50 via-white to-sky-50 p-5 shadow-sm">
+      <h1 className="text-2xl font-bold text-slate-950">Mi Rendimiento</h1>
+      <p role="status" className="mt-3 text-sm text-slate-600">{loadingData ? "Consultando tu productividad…" : "Productividad por confirmar. No hay una consulta vigente para mostrar."}</p>
+      <Button className="mt-4" disabled={loadingData} onClick={() => void loadStats()}>Consultar productividad</Button>
+    </section>{recovery}
+  </div>;
 
   const slaColor = stats.sla_compliance_rate === null ? "text-slate-600" :
     stats.sla_compliance_rate !== null && stats.sla_compliance_rate >= 90
@@ -218,7 +123,10 @@ function PrivateRiderProductivity() {
         : "text-red-600";
 
   return (
-    <div className="space-y-6 pb-10">
+    <div aria-busy={loadingData} className="min-w-0 space-y-6 pb-10">
+      {recovery}
+      {error && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">Última consulta conservada; actualización por confirmar. <Button variant="outline" disabled={loadingData} onClick={() => void loadStats()}>Reintentar consulta</Button></div>}
+      {loadingData && <p role="status" className="text-sm text-slate-600">Consultando actualización…</p>}
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-gray-100">
         <div>
@@ -232,8 +140,9 @@ function PrivateRiderProductivity() {
         <Button
           variant="outline"
           size="sm"
-          onClick={loadStats}
-          className="gap-2 bg-white shadow-sm hover:bg-gray-50"
+          disabled={loadingData}
+          onClick={() => void loadStats()}
+          className="gap-2 whitespace-normal bg-white shadow-sm hover:bg-gray-50"
         >
           <Activity className="w-4 h-4" /> Actualizar Datos
         </Button>
@@ -257,7 +166,10 @@ function PrivateRiderProductivity() {
         <p className="mt-2 text-xs leading-5 text-slate-600">
           Los últimos siete días usan America/Caracas, con referencia {stats.reference_day}.
           El tiempo mide aceptación o creación hasta entrega; {stats.known_duration_count}{" "}
-          órdenes tienen duración válida y {stats.unknown_sla_count} no tienen SLA confirmado.
+          órdenes tienen duración válida y {stats.unknown_sla_count} no tienen SLA confirmado. {stats.unknown_duration_count} no tienen duración evaluable y {stats.unknown_completion_count} no tienen fecha de finalización evaluable en este corte.
+        </p>
+        <p className="mt-2 text-xs leading-5 text-slate-600">
+          Corte financiero: <time dateTime={stats.generated_at}>{new Intl.DateTimeFormat("es-VE", { timeZone: "America/Caracas", dateStyle: "short", timeStyle: "medium" }).format(new Date(stats.generated_at))}</time>. Las lecturas de perfil y órdenes son independientes; no constituyen una instantánea conjunta.
         </p>
         <p className="mt-2 text-xs leading-5 text-slate-600">
           Los créditos USD registrados corresponden a todo el historial financiero.
@@ -293,17 +205,17 @@ function PrivateRiderProductivity() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 w-full md:w-auto">
+            <div className="grid min-w-0 grid-cols-1 gap-4 w-full sm:grid-cols-2 md:w-auto">
               <div className="bg-white/10 backdrop-blur-md p-4 rounded-xl border border-white/10 text-center">
                 <Zap className="w-6 h-6 text-yellow-300 mx-auto mb-2" />
-                <p className="text-2xl font-bold">{stats.total_deliveries}</p>
+                <p className="break-words text-2xl font-bold">{stats.total_deliveries}</p>
                 <p className="text-xs text-blue-100 uppercase tracking-wider">
                   Entregas
                 </p>
               </div>
               <div className="bg-white/10 backdrop-blur-md p-4 rounded-xl border border-white/10 text-center">
                 <TrendingUp className="w-6 h-6 text-green-300 mx-auto mb-2" />
-                <p className="text-2xl font-bold">
+                <p className="break-all text-2xl font-bold">
                   {cashText(stats.total_earnings)}
                 </p>
                 <p className="text-xs text-blue-100 uppercase tracking-wider">
@@ -428,7 +340,7 @@ function PrivateRiderProductivity() {
               Distribución de entregas a tiempo vs. retrasos.
             </CardDescription>
           </CardHeader>
-          <CardContent className="h-[300px] flex flex-col items-center justify-center">
+          <CardContent className="h-[360px] min-w-0 flex flex-col items-center justify-center">
             {stats.statusDistribution.some((s) => s.value > 0) ? (
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -460,7 +372,7 @@ function PrivateRiderProductivity() {
                 <p className="text-sm">Sin datos suficientes</p>
               </div>
             )}
-            <div className="flex gap-4 mt-4">
+            <div className="mt-4 flex flex-wrap justify-center gap-3">
               {stats.statusDistribution.map((item, idx) => (
                 <div key={idx} className="flex items-center gap-2 text-sm">
                   <div
