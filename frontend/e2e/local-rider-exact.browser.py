@@ -172,7 +172,11 @@ def main():
 
         page.on("request", track)
         # Reload to observe every financial consumer on the dashboard.
-        page.reload(wait_until="domcontentloaded")
+        with page.expect_response(lambda response: response.request.method == "GET" and response.url.endswith("/api/v1/orders/my/overview")) as overview_response:
+            page.reload(wait_until="domcontentloaded")
+        assert overview_response.value.status == 200
+        overview = overview_response.value.json()
+        assert overview["owner_rider_id"] == profile["id"]
         today = page.get_by_text("Ganado Hoy", exact=True).locator("..")
         expect(
             today.get_by_text(money(report["day"]["credit_usd"]), exact=True)
@@ -184,6 +188,27 @@ def main():
         passed(
             "rider dashboard shows registered day and seven-day credits rather than customer order amounts"
         )
+        queue = page.get_by_role("region", name="Resumen operativo de mis órdenes")
+        expect(queue).to_be_visible()
+        expect(queue.locator("dd").nth(0)).to_have_text(str(overview["active_count"]))
+        expect(queue.locator("dd").nth(1)).to_have_text(str(overview["delivered_today_count"]))
+        expect(queue.locator("time")).to_have_attribute("datetime", overview["generated_at"])
+        for width in (1440, 390, 320):
+            page.set_viewport_size({"width": width, "height": 950})
+            queue.scroll_into_view_if_needed()
+            assert queue.evaluate("e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}")
+            page.screenshot(path=str(out / f"rider-overview-{width}.png"), animations="disabled")
+        page.route("**/api/v1/orders/my/overview", lambda route: route.fulfill(status=503, json={"detail":"Synthetic isolated read failure"}))
+        page.get_by_role("button", name="Actualizar", exact=True).click()
+        failure = page.get_by_role("dialog", name="Órdenes por confirmar")
+        expect(failure).to_be_visible()
+        expect(page.get_by_text("No hay órdenes activas asignadas en el corte consultado.", exact=True)).to_have_count(0)
+        page.screenshot(path=str(out / "rider-overview-error-320.png"), animations="disabled")
+        page.unroute("**/api/v1/orders/my/overview")
+        failure.get_by_role("button", name="Reintentar", exact=True).click()
+        expect(page.get_by_role("dialog", name="Órdenes por confirmar")).to_have_count(0)
+        expect(queue).to_be_visible()
+        page.set_viewport_size({"width":1440,"height":1100})
         page.goto(base + "/rider/productivity", wait_until="domcontentloaded")
         income = page.get_by_text("Créditos USD registrados", exact=True).locator("..")
         expect(

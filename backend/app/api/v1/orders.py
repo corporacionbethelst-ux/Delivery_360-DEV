@@ -17,6 +17,7 @@ from app.core.serialization import optional_enum_value
 from app.core.json_types import json_value
 from app.core.database import get_db
 from app.core.business_calendar import day_bounds, local_day
+from app.core.reporting_period import calendar_window, aware_utc
 from app.core.config import settings
 from app.core.delivery_rules import validate_delivery_otp
 from app.services.route_geometry import coordinate
@@ -636,6 +637,79 @@ async def _read_order_catalog(
     if complete:
         response["scope"] = "complete_filtered_query"
     return response
+
+
+@router.get("/my/overview")
+async def my_order_overview(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_role(UserRole.REPARTIDOR)),
+):
+    """Complete owner-scoped counts and oldest active order in one statement snapshot."""
+    if request.query_params:
+        raise HTTPException(status_code=422, detail="Filtros de consulta no soportados")
+    rider = await _get_rider_for_user(db, current_user.id)
+    if not rider:
+        raise HTTPException(
+            status_code=404, detail="Perfil de repartidor no encontrado"
+        )
+    clock = datetime.now(timezone.utc)
+    window = calendar_window(1, clock)
+    active = (
+        Order.assigned_rider_id == rider.id,
+        Order.status.in_(
+            (
+                OrderStatus.ASIGNADO,
+                OrderStatus.EN_RECOLECCION,
+                OrderStatus.RECOLECTADO,
+                OrderStatus.EN_RUTA,
+            )
+        ),
+    )
+    totals = select(
+        select(func.count())
+        .select_from(Order)
+        .where(*active)
+        .scalar_subquery()
+        .label("active_count"),
+        select(func.count())
+        .select_from(Order)
+        .where(
+            Order.assigned_rider_id == rider.id,
+            Order.status == OrderStatus.ENTREGADO,
+            Order.delivered_at >= window.start,
+            Order.delivered_at < window.end,
+        )
+        .scalar_subquery()
+        .label("delivered_today_count"),
+    ).cte("rider_order_totals")
+    oldest = (
+        select(Order)
+        .where(*active)
+        .order_by(Order.created_at.asc().nulls_last(), Order.id.asc())
+        .limit(1)
+        .cte("rider_oldest_active_order")
+    )
+    order = aliased(Order, oldest)
+    result = await db.execute(
+        select(totals.c.active_count, totals.c.delivered_today_count, order)
+        .select_from(totals)
+        .outerjoin(order, true())
+        .options(*_order_read_options(order))
+    )
+    active_count, delivered_today_count, next_order = result.one()
+    return {
+        "schema": 1,
+        "scope": "own_operational_orders",
+        "owner_rider_id": str(rider.id),
+        "active_count": int(active_count),
+        "delivered_today_count": int(delivered_today_count),
+        "next_order": _order_to_dict(next_order) if next_order is not None else None,
+        "timezone": window.zone,
+        "period_start": aware_utc(window.start),
+        "period_end": aware_utc(window.end),
+        "generated_at": clock,
+    }
 
 
 @router.get("/my/page")

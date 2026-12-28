@@ -1,9 +1,10 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import Dashboard from "@/app/(dashboard)/rider/page";
 import Productivity from "@/app/(dashboard)/rider/productivity/page";
 import { api } from "@/lib/api";
 import { riderService } from "@/services/rider.service";
 import { orderService } from "@/services/order.service";
+import { readRiderOrderOverview } from "@/services/rider-order-overview.service";
 import { deliveryService } from "@/services/delivery.service";
 import { clearStoredTokens, storeTokens } from "@/lib/auth-session";
 import fixture from "../../test-fixtures/rider-exact.json";
@@ -26,6 +27,7 @@ jest.mock("@/lib/api", () => ({ api: { get: jest.fn() } }));
 jest.mock("@/services/rider.service", () => ({
   riderService: { getProfile: jest.fn() },
 }));
+jest.mock("@/services/rider-order-overview.service", () => ({ readRiderOrderOverview: jest.fn() }));
 jest.mock("@/services/order.service", () => ({
   orderService: { getAll: jest.fn() },
 }));
@@ -81,6 +83,7 @@ beforeEach(() => {
       },
     ] as any);
   jest.mocked(deliveryService.getAll).mockResolvedValue({ items: [] } as any);
+  jest.mocked(readRiderOrderOverview).mockResolvedValue({ schema: 1, scope: "own_operational_orders", owner_rider_id: fixture.report.rider_id, active_count: 0, delivered_today_count: 0, next_order: null, timezone: "America/Caracas", period_start: fixture.report.generated_at, period_end: fixture.report.generated_at, generated_at: fixture.report.generated_at });
   jest.spyOn(console, "error").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -160,4 +163,30 @@ it("productivity warns when the sample reaches its limit", async () => {
   jest.mocked(orderService.getAll).mockResolvedValue(Array.from({ length: 200 }, (_, i) => ({ id: `sample-${i}`, status: "PENDIENTE" })) as any);
   render(<Productivity />);
   expect(await screen.findByRole("region", { name: "Alcance de la productividad" })).toHaveTextContent("Se alcanzó el límite");
+});
+
+it("dashboard does not call a failed order read an empty assignment", async () => {
+  jest.mocked(readRiderOrderOverview).mockRejectedValue(new Error("offline"));
+  render(<Dashboard />);
+  expect(await screen.findByRole("dialog", { name: "Órdenes por confirmar" })).toBeInTheDocument();
+  expect(screen.queryByText(/No hay órdenes activas asignadas/)).not.toBeInTheDocument();
+  expect(screen.getByText("Próxima orden por confirmar.")).toBeInTheDocument();
+  expect(screen.getByText("USD 25,30")).toBeInTheDocument();
+  expect(readRiderOrderOverview).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Volver" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+it("dashboard rejects an overview belonging to another rider", async () => {
+  jest.mocked(readRiderOrderOverview).mockResolvedValue({ owner_rider_id: "other" } as any);
+  render(<Dashboard />);
+  expect(await screen.findByRole("dialog", { name: "Órdenes por confirmar" })).toBeInTheDocument();
+  expect(screen.queryByText(/No hay órdenes activas asignadas/)).not.toBeInTheDocument();
+});
+it("dashboard retries explicitly and only then confirms an empty queue", async () => {
+  jest.mocked(readRiderOrderOverview).mockRejectedValueOnce(new Error("offline"));
+  render(<Dashboard />);
+  expect(await screen.findByRole("dialog", { name: "Órdenes por confirmar" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+  expect(await screen.findByText("No hay órdenes activas asignadas en el corte consultado.")).toBeInTheDocument();
+  expect(readRiderOrderOverview).toHaveBeenCalledTimes(2);
 });

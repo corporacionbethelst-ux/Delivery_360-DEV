@@ -10,6 +10,7 @@ jest.mock('next/navigation', () => ({ useRouter: () => mockRouter }));
 jest.mock('@/stores/authStore', () => ({ useAuthStore: () => ({ user: mockUser, isAuthenticated: true }) }));
 jest.mock('@/services/rider.service', () => ({ riderService: { getProfile: jest.fn(), sendHeartbeat: jest.fn(), toggleOnline: jest.fn() } }));
 jest.mock('@/services/rider-earnings-exact.service', () => ({ riderExactService: { report: async () => mockFixture.report, balance: async () => mockFixture.balance } }));
+jest.mock('@/services/rider-order-overview.service', () => ({ readRiderOrderOverview: async () => ({ schema: 1, scope: 'own_operational_orders', owner_rider_id: mockFixture.report.rider_id, active_count: 0, delivered_today_count: 0, next_order: null, timezone: 'America/Caracas', period_start: mockFixture.report.generated_at, period_end: mockFixture.report.generated_at, generated_at: mockFixture.report.generated_at }) }));
 jest.mock('@/services/order.service', () => ({ orderService: { getAll: async () => [] } }));
 let watch: PositionCallback;
 const point = { coords: { latitude: 0, longitude: 0 } } as GeolocationPosition;
