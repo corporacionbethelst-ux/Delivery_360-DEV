@@ -29,16 +29,10 @@ import { PayoutSessionBoundary } from "@/components/financial/PayoutSessionBound
 import { payoutAmountLabel } from "@/lib/payout-contract";
 import { useRiderPresence } from "@/hooks/useRiderPresence";
 
-import { orderService, Order } from "@/services/order.service";
+import type { Order } from "@/services/order.service";
+import { readRiderOrderOverview, type RiderOrderOverview } from "@/services/rider-order-overview.service";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { resolveOrderCollectAmount } from "@/lib/order-amount";
-
-// --- Constantes y Configuración ---
-const ACTIVE_DELIVERY_STATUSES = [
-  "ASIGNADO",
-  "EN_RECOLECCION",
-  "RECOLECTADO",
-  "EN_RUTA",
-];
 
 const collectLabel = (order: Order): string =>
   order.pricing
@@ -75,6 +69,9 @@ function PrivateRiderDashboard() {
     };
   }, []);
   const [nextDelivery, setNextDelivery] = useState<Order | null>(null);
+  const [overview, setOverview] = useState<RiderOrderOverview | null>(null);
+  const [ordersError, setOrdersError] = useState(false);
+  const [dismissedOrdersError, setDismissedOrdersError] = useState(false);
   const [completedToday, setCompletedToday] = useState(0);
   const [loadingData, setLoadingData] = useState(true);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
@@ -112,14 +109,13 @@ function PrivateRiderDashboard() {
           riderService.getProfile(),
           riderExactService.report(user!.id),
           riderExactService.balance(user!.id),
-          orderService.getAll({ limit: 100 }),
+          readRiderOrderOverview(),
         ]);
 
       task.assertCurrent();
       if (!current()) return;
       if (profileResult.status === "rejected") throw profileResult.reason;
-      const profile = profileResult.value,
-        orders = ordersResult.status === "fulfilled" ? ordersResult.value : [];
+      const profile = profileResult.value;
       if (profile.user_id != null && profile.user_id !== user!.id)
         throw new Error("El perfil pertenece a otra cuenta");
       const report =
@@ -145,13 +141,16 @@ function PrivateRiderDashboard() {
           : "No se pudieron confirmar todas las cifras USD. Las órdenes no se usan para inventar ganancias o disponibilidad.",
       );
 
-      const activeOrders = orders
-        .filter((order) => ACTIVE_DELIVERY_STATUSES.includes(order.status))
-        .sort(
-          (a, b) =>
-            new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
-        );
-      setNextDelivery(activeOrders[0] ?? null);
+      if (ordersResult.status === "fulfilled" && ordersResult.value.owner_rider_id === profile.id) {
+        setOverview(ordersResult.value);
+        setNextDelivery(ordersResult.value.next_order);
+        setOrdersError(false);
+      } else {
+        setOverview(null);
+        setNextDelivery(null);
+        setOrdersError(true);
+        setDismissedOrdersError(false);
+      }
     } catch (error) {
       if (!current()) return;
       console.error("Error cargando datos del dashboard:", error);
@@ -159,6 +158,9 @@ function PrivateRiderDashboard() {
       setEarnings({ today: null, week: null, pending: null });
       setCompletedToday(0);
       setNextDelivery(null);
+      setOverview(null);
+      setOrdersError(true);
+      setDismissedOrdersError(false);
     } finally {
       if (current()) setLoadingData(false);
     }
@@ -294,6 +296,31 @@ function PrivateRiderDashboard() {
         </div>
       )}
 
+      <Dialog open={ordersError && !dismissedOrdersError} onOpenChange={open => { if (!open) setDismissedOrdersError(true); }}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto rounded-xl sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="pr-6">Órdenes por confirmar</DialogTitle>
+            <DialogDescription>No se pudo confirmar tu resumen operativo. La próxima orden y sus conteos requieren una nueva consulta; este fallo no significa que estés sin asignaciones.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDismissedOrdersError(true)}>Volver</Button>
+            <Button onClick={handleRefresh} disabled={isRefreshing}>Reintentar</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <section aria-label="Resumen operativo de mis órdenes" className="min-w-0 rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50 via-white to-sky-50 p-5 shadow-sm">
+        <h2 className="flex items-center gap-2 font-semibold text-teal-950"><Package aria-hidden="true" className="h-5 w-5 shrink-0 text-teal-700" />Resumen operativo de mis órdenes</h2>
+        {overview ? <>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl bg-white/80 p-3"><dt className="text-xs text-slate-600">Órdenes activas asignadas</dt><dd className="mt-1 text-2xl font-bold text-teal-900">{overview.active_count}</dd></div>
+            <div className="rounded-xl bg-white/80 p-3"><dt className="text-xs text-slate-600">Órdenes entregadas hoy</dt><dd className="mt-1 text-2xl font-bold text-blue-900">{overview.delivered_today_count}</dd></div>
+          </dl>
+          <p className="mt-3 break-words text-xs leading-5 text-slate-600">Conteos completos de tus órdenes. Calendario: {overview.timezone}. Corte: <time dateTime={overview.generated_at}>{new Intl.DateTimeFormat("es-VE", { timeZone: overview.timezone, dateStyle: "short", timeStyle: "medium" }).format(new Date(overview.generated_at))}</time>.</p>
+          <p className="mt-2 text-xs leading-5 text-slate-600">La próxima orden es la activa más antigua por creación, no una ruta optimizada. Los abonos y saldos financieros se consultan por separado.</p>
+        </> : <div className="mt-3 text-sm text-amber-900"><p>Órdenes y conteos por confirmar.</p><Button variant="outline" className="mt-3" onClick={handleRefresh} disabled={isRefreshing}>Reintentar consulta de órdenes</Button></div>}
+      </section>
+
       {/* Tarjetas de Métricas */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <Card className="bg-gradient-to-br from-green-50 to-white border-green-200 shadow-sm hover:shadow-md transition-shadow">
@@ -380,7 +407,9 @@ function PrivateRiderDashboard() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {nextDelivery ? (
+            {!overview ? (
+              <p className="py-8 text-center text-amber-800">Próxima orden por confirmar.</p>
+            ) : nextDelivery ? (
               <div className="space-y-4">
                 <div className="flex justify-between items-start">
                   <div>
@@ -437,9 +466,9 @@ function PrivateRiderDashboard() {
             ) : (
               <div className="text-center py-8 text-gray-500">
                 <Bike className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                <p>No tienes entregas asignadas ahora mismo.</p>
+                <p>No hay órdenes activas asignadas en el corte consultado.</p>
                 <p className="text-xs mt-2">
-                  Conéctate y espera nuevas asignaciones.
+                  Consulta de nuevo si recibes una asignación posterior.
                 </p>
               </div>
             )}

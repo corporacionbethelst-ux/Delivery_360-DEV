@@ -198,3 +198,90 @@ async def test_committed_profile_and_vehicle_changes_refresh_existing_entities(
         )
         assert result["assignment_revision"] == old["assignment_revision"]
         assert not reader.dirty
+
+
+@pytest.mark.asyncio
+async def test_http_overview_owns_complete_counts_and_preserves_query_budget(
+    pg_read_graphs, monkeypatch
+):
+    from tests.test_rider_order_overview import NOW
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return NOW.astimezone(tz) if tz else NOW.replace(tzinfo=None)
+
+    monkeypatch.setattr(orders_api, "datetime", Clock)
+    monkeypatch.setattr(settings, "CELERY_TIMEZONE", "America/Caracas")
+    client, sessions, ids, engine = pg_read_graphs
+    async with sessions() as db:
+        await db.execute(
+            update(Order).values(
+                created_at=datetime(2026, 1, 1), status=OrderStatus.EN_RUTA
+            )
+        )
+        db.add_all(
+            [
+                Order(
+                    customer_name="Recent",
+                    customer_phone="123",
+                    pickup_address="A",
+                    delivery_address="B",
+                    assigned_rider_id=ids["rider"],
+                    created_at=datetime(2026, 10, 29),
+                    status=OrderStatus.CANCELADO,
+                )
+                for _ in range(105)
+            ]
+        )
+        db.add(
+            Order(
+                customer_name="Other",
+                customer_phone="123",
+                pickup_address="A",
+                delivery_address="B",
+                assigned_rider_id=None,
+                created_at=datetime(2025, 1, 1),
+                status=OrderStatus.ASIGNADO,
+            )
+        )
+        db.add(
+            Order(
+                customer_name="Delivered",
+                customer_phone="123",
+                pickup_address="A",
+                delivery_address="B",
+                assigned_rider_id=ids["rider"],
+                created_at=datetime(2026, 1, 1),
+                delivered_at=datetime(2026, 10, 30, 0),
+                status=OrderStatus.ENTREGADO,
+            )
+        )
+        await db.commit()
+    with Statements(engine) as statements:
+        response = client.get(
+            "/api/v1/orders/my/overview", headers=headers(ids["owner"])
+        )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["active_count"] == 1 and data["delivered_today_count"] == 1
+    assert data["next_order"]["id"] == str(ids["order"])
+    assert data["owner_rider_id"] == str(ids["rider"])
+    # Authentication and epoch reads precede the two bounded business statements.
+    business = [s for s in statements if "rider_order_totals" in s]
+    assert len(business) == 1
+    assert "date(" not in business[0].lower()
+    assert (
+        client.get(
+            "/api/v1/orders/my/overview", headers=headers(ids["staff"])
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            "/api/v1/orders/my/overview?rider_id=" + str(ids["rider"]),
+            headers=headers(ids["owner"]),
+        ).status_code
+        == 422
+    )
+    assert client.get("/api/v1/orders/my/overview").status_code == 401
