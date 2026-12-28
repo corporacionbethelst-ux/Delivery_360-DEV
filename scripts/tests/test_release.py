@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import Mock, patch
 from scripts import release
 from scripts.tests.tls_fixtures import tls_secret, write_test_ca
+from scripts.tests.runtime_fixtures import runtime_secret
 import yaml
 
 REPOSITORY = "corporacionbethelst-ux/Delivery_360-DEV"
@@ -44,12 +45,7 @@ class ReleaseTests(unittest.TestCase):
     def reader(self, overrides=None):
         data = {
             "namespace": {},
-            "delivery360-runtime": {
-                "data": {
-                    key: "synthetic-base64"
-                    for key in ("DATABASE_URL", "REDIS_URL", "SECRET_KEY")
-                }
-            },
+            "delivery360-runtime": runtime_secret(),
             "delivery360-tls": tls_secret(),
             "delivery360-uploads": {
                 "status": {"phase": "Bound"},

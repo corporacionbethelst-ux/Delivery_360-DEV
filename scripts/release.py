@@ -8,9 +8,14 @@ import re
 import subprocess
 
 if __package__:
+    from .runtime_preflight import RuntimeSecretError, validate_runtime_secret
     from .tls_preflight import validate_hostname, validate_tls_secret
 else:
-    from tls_preflight import validate_hostname, validate_tls_secret
+    import sys
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from scripts.runtime_preflight import RuntimeSecretError, validate_runtime_secret
+    from scripts.tls_preflight import validate_hostname, validate_tls_secret
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMESPACES = {"staging": "delivery360-staging", "production": "delivery360"}
@@ -185,11 +190,7 @@ def preflight(
         raise ValueError("Unexpected cluster context")
     reader(["get", "namespace", target])
     runtime = reader(["get", "secret", "delivery360-runtime", "-n", target])
-    if any(
-        not runtime.get("data", {}).get(key)
-        for key in ("DATABASE_URL", "REDIS_URL", "SECRET_KEY")
-    ):
-        raise ValueError("Runtime secret is incomplete")
+    validate_runtime_secret(runtime)
     tls = reader(["get", "secret", "delivery360-tls", "-n", target])
     validate_tls_secret(tls, expected_host)
     volume = reader(["get", "pvc", "delivery360-uploads", "-n", target])
@@ -273,6 +274,11 @@ def main():
                     expected_host=args.host,
                 )
             )
+    except RuntimeSecretError as error:
+        parser.exit(
+            1,
+            f"Release verification failed [{error.code}]. Check the runtime secret configuration.\n",
+        )
     except (ValueError, OSError):
         parser.exit(
             1,

@@ -3,6 +3,11 @@ from typing import List, Optional
 import json
 from pydantic import Field, field_validator, model_validator
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from app.core.auth_configuration import (
+    is_default_secret,
+    validate_auth_configuration,
+    validate_jwt_algorithm,
+)
 
 
 class Settings(BaseSettings):
@@ -24,10 +29,7 @@ class Settings(BaseSettings):
 
     @property
     def is_secret_key_default(self) -> bool:
-        return (
-            self.SECRET_KEY
-            == "CHANGE-THIS-SECRET-KEY-IN-PRODUCTION-MIN-32-CHARS-RANDOM!"
-        )
+        return is_default_secret(self.SECRET_KEY)
 
     # --- CONFIGURACIÓN DE API ---
     API_V1_STR: str = "/api/v1"
@@ -82,25 +84,17 @@ class Settings(BaseSettings):
     @field_validator("JWT_ALGORITHM", "ALGORITHM")
     @classmethod
     def validate_jwt_algorithm(cls, value: str) -> str:
-        if value not in {"HS256", "HS384", "HS512"}:
-            raise ValueError(
-                "Only explicitly configured HMAC JWT algorithms are supported"
-            )
-        return value
+        return validate_jwt_algorithm(value)
 
     @model_validator(mode="after")
     def validate_production_auth(self):
-        minimum = {"HS256": 32, "HS384": 48, "HS512": 64}[self.JWT_ALGORITHM]
-        if self.ENVIRONMENT == "production" and (
-            len(self.SECRET_KEY.strip()) < minimum
-            or self.is_secret_key_default
-            or self.SECRET_KEY != self.SECRET_KEY.strip()
-        ):
-            raise ValueError(
-                "Production requires a non-default SECRET_KEY with sufficient length for its JWT algorithm"
-            )
-        if self.ACCESS_TOKEN_EXPIRE_MINUTES <= 0 or self.REFRESH_TOKEN_EXPIRE_DAYS <= 0:
-            raise ValueError("JWT lifetimes must be positive")
+        validate_auth_configuration(
+            self.SECRET_KEY,
+            self.JWT_ALGORITHM,
+            self.ENVIRONMENT,
+            self.ACCESS_TOKEN_EXPIRE_MINUTES,
+            self.REFRESH_TOKEN_EXPIRE_DAYS,
+        )
         return self
 
     @property
