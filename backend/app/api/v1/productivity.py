@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select, func, case
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from app.api.v1.auth import get_current_user, require_role
 from app.core.database import get_db
 from app.core.reporting_period import calendar_window, aware_utc
@@ -29,6 +30,19 @@ async def rider_productivity(
     current_user: User = Depends(get_current_user),
 ):
     await authorize_rider_tracking(db, current_user, rider_id)
+    other = aliased(ProductivityMetrics)
+    overlapping = (
+        select(other.id)
+        .where(
+            other.rider_id == ProductivityMetrics.rider_id,
+            other.shift_id.is_(None),
+            other.id != ProductivityMetrics.id,
+            other.period_start < ProductivityMetrics.period_end,
+            other.period_end > ProductivityMetrics.period_start,
+        )
+        .correlate(ProductivityMetrics)
+        .exists()
+    )
     rows = (
         await db.execute(
             select(
@@ -41,6 +55,7 @@ async def rider_productivity(
                     )
                 )
                 .label("period_count"),
+                overlapping.label("overlapping_period"),
             )
             .where(
                 ProductivityMetrics.rider_id == rider_id,
@@ -51,7 +66,7 @@ async def rider_productivity(
         )
     ).all()
     result = []
-    for row, period_count in rows:
+    for row, period_count, overlapping_period in rows:
         # Window aggregation runs before LIMIT: a duplicate cannot disappear
         # just because the caller asks for a single historical result.
         if period_count > 1:
@@ -61,6 +76,11 @@ async def rider_productivity(
             )
         if row.period_end <= row.period_start:
             raise HTTPException(status_code=409, detail="Período histórico incoherente")
+        if overlapping_period:
+            raise HTTPException(
+                status_code=409,
+                detail="Períodos históricos superpuestos requieren revisión",
+            )
         total, on_time, late = (
             row.total_deliveries,
             row.on_time_deliveries,

@@ -37,7 +37,8 @@ import { riderExactService } from "@/services/rider-earnings-exact.service";
 import { cashText } from "@/lib/customer-cashbook";
 import { capturePrivateTask } from "@/lib/private-task";
 import { PayoutSessionBoundary } from "@/components/financial/PayoutSessionBoundary";
-import { orderService, Order } from "@/services/order.service";
+import { PRODUCTIVITY_ORDER_LIMIT, summarizeRiderOrders } from "@/lib/rider-productivity-sample";
+import { orderService } from "@/services/order.service";
 import { riderService } from "@/services/rider.service";
 import { deliveryBonusService } from "@/services/delivery-bonus-exact.service";
 import type { BonusRecord } from "@/lib/delivery-bonus-exact";
@@ -61,12 +62,16 @@ import {
 // --- Tipos ---
 interface ProductivityStats {
   total_deliveries: number;
-  avg_time_minutes: number;
-  sla_compliance_rate: number;
+  avg_time_minutes: number | null;
+  sla_compliance_rate: number | null;
   total_earnings: string;
-  level: number;
-  points: number;
-  nextLevelPoints: number;
+  level: number | null;
+  points: number | null;
+  sampled_orders: number;
+  sample_at_limit: boolean;
+  known_duration_count: number;
+  unknown_sla_count: number;
+  reference_day: string;
   dailyDeliveries: { day: string; count: number }[];
   statusDistribution: { name: string; value: number; color: string }[];
 }
@@ -82,32 +87,6 @@ interface RecentDelivery {
   distance_total?: number;
   total_time?: number;
 }
-
-const LEVEL_THRESHOLDS = [0, 500, 1500, 3000, 5000, 8000]; // Puntos necesarios por nivel
-
-// --- Helpers de Cálculo ---
-const getOrderDurationMinutes = (order: Order): number | null => {
-  const startValue = order.accepted_at ?? order.created_at;
-  const endValue = order.delivered_at;
-  if (!startValue || !endValue) return null;
-  const start = new Date(startValue).getTime();
-  const end = new Date(endValue).getTime();
-  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
-    return null;
-  return Math.round((end - start) / 60000);
-};
-
-const isSlaMet = (order: Order): boolean | null => {
-  if (!order.delivered_at || !order.sla_deadline) return null;
-  return (
-    new Date(order.delivered_at).getTime() <=
-    new Date(order.sla_deadline).getTime()
-  );
-};
-
-const getDayName = (dateStr: string) => {
-  return new Date(dateStr).toLocaleDateString("es-ES", { weekday: "short" });
-};
 
 export default function RiderProductivityPage() {
   return (
@@ -170,7 +149,7 @@ function PrivateRiderProductivity() {
         [
           riderService.getProfile(),
           riderExactService.report(user!.id),
-          orderService.getAll({ limit: 200 }), // Últimas 200 órdenes para análisis
+          orderService.getAll({ limit: PRODUCTIVITY_ORDER_LIMIT }),
           deliveryService.getAll({ status: "COMPLETADA", limit: 10 }), // Últimas 10 entregas completadas
         ],
       );
@@ -179,69 +158,13 @@ function PrivateRiderProductivity() {
       if (!current()) return;
       if (earnings.rider_id !== profile.id)
         throw new Error("Las ganancias pertenecen a otra cuenta");
-      const completedOrders = orders.filter((o) => o.status === "ENTREGADO");
-
-      // Cálculos de Métricas
-      const durations = completedOrders
-        .map(getOrderDurationMinutes)
-        .filter((v): v is number => v !== null);
-      const slaResults = completedOrders
-        .map(isSlaMet)
-        .filter((v): v is boolean => v !== null);
-
-      const avgTime =
-        durations.length > 0
-          ? durations.reduce((a, b) => a + b, 0) / durations.length
-          : 0;
-      const slaRate =
-        slaResults.length > 0
-          ? (slaResults.filter(Boolean).length / slaResults.length) * 100
-          : 0;
-
-      // Datos para Gráficos
-      const last7Days = Array.from({ length: 7 }, (_, i) => {
-        const d = new Date();
-        d.setDate(d.getDate() - (6 - i));
-        return d.toISOString().split("T")[0];
-      });
-
-      const dailyData = last7Days.map((date) => {
-        const count = completedOrders.filter((o) =>
-          o.delivered_at?.startsWith(date),
-        ).length;
-        return { day: getDayName(date), count };
-      });
-
-      const currentLevel = Number(profile.level ?? 1);
-      const currentPoints = Number(profile.total_points ?? 0);
-      const nextLevelPoints =
-        LEVEL_THRESHOLDS[currentLevel] || currentPoints + 1000;
-      const progressToNext = Math.min(
-        100,
-        (currentPoints / nextLevelPoints) * 100,
-      );
-
+      const sample = summarizeRiderOrders(orders, earnings);
       setStats({
-        total_deliveries: completedOrders.length,
-        avg_time_minutes: avgTime,
-        sla_compliance_rate: slaRate,
+        ...sample,
         total_earnings: earnings.lifetime.credit_usd,
-        level: currentLevel,
-        points: currentPoints,
-        nextLevelPoints,
-        dailyDeliveries: dailyData,
-        statusDistribution: [
-          {
-            name: "A tiempo",
-            value: slaResults.filter(Boolean).length,
-            color: "#10b981",
-          },
-          {
-            name: "Retraso",
-            value: slaResults.length - slaResults.filter(Boolean).length,
-            color: "#f43f5e",
-          },
-        ],
+        level: Number.isSafeInteger(profile.level) && Number(profile.level) >= 1 ? Number(profile.level) : null,
+        points: Number.isSafeInteger(profile.total_points) && Number(profile.total_points) >= 0 ? Number(profile.total_points) : null,
+        reference_day: earnings.today,
       });
 
       // Real delivery metadata and stored bonuses are independent reads.
@@ -355,13 +278,13 @@ function PrivateRiderProductivity() {
     );
   }
 
-  const slaColor =
-    stats.sla_compliance_rate >= 90
+  const slaColor = stats.sla_compliance_rate === null ? "text-slate-600" :
+    stats.sla_compliance_rate !== null && stats.sla_compliance_rate >= 90
       ? "text-emerald-600"
-      : stats.sla_compliance_rate >= 75
+      : stats.sla_compliance_rate !== null && stats.sla_compliance_rate >= 75
         ? "text-yellow-600"
         : "text-red-600";
-  const timeColor =
+  const timeColor = stats.avg_time_minutes === null ? "text-slate-600" :
     stats.avg_time_minutes <= 30
       ? "text-emerald-600"
       : stats.avg_time_minutes <= 45
@@ -377,7 +300,7 @@ function PrivateRiderProductivity() {
             Mi Rendimiento
           </h1>
           <p className="text-gray-500 text-sm mt-1">
-            Métricas actualizadas en tiempo real basadas en tu actividad.
+            Actividad de la muestra de órdenes consultada y créditos registrados.
           </p>
         </div>
         <Button
@@ -390,52 +313,57 @@ function PrivateRiderProductivity() {
         </Button>
       </div>
 
+      <section
+        aria-label="Alcance de la productividad"
+        className="min-w-0 rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50 via-white to-sky-50 p-5 shadow-sm"
+      >
+        <h2 className="flex items-center gap-2 font-semibold text-teal-950">
+          <Calendar className="h-5 w-5 shrink-0 text-teal-700" aria-hidden="true" />
+          Alcance de la productividad
+        </h2>
+        <p className="mt-2 text-sm text-slate-700">
+          Muestra de {stats.sampled_orders}{" "}
+          {stats.sampled_orders === 1 ? "orden consultada" : "órdenes consultadas"}; máximo {PRODUCTIVITY_ORDER_LIMIT}.{" "}
+          {stats.sample_at_limit
+            ? "Se alcanzó el límite; puede haber más actividad fuera de esta muestra."
+            : "Esta lectura no acredita toda tu actividad histórica."}
+        </p>
+        <p className="mt-2 text-xs leading-5 text-slate-600">
+          Los últimos siete días usan America/Caracas, con referencia {stats.reference_day}.
+          El tiempo mide aceptación o creación hasta entrega; {stats.known_duration_count}{" "}
+          órdenes tienen duración válida y {stats.unknown_sla_count} no tienen SLA confirmado.
+        </p>
+        <p className="mt-2 text-xs leading-5 text-slate-600">
+          Los créditos USD registrados corresponden a todo el historial financiero.
+          Son una consulta independiente y no representan ingresos de esta muestra.
+        </p>
+      </section>
+
       {/* Tarjeta de Nivel (Hero Section) */}
       <Card className="overflow-hidden border-0 shadow-lg bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white relative">
         <div className="absolute top-0 right-0 p-32 bg-white/5 rounded-full blur-3xl -translate-y-1/2 translate-x-1/2"></div>
         <CardContent className="p-6 sm:p-8 relative z-10">
           <div className="flex flex-col md:flex-row justify-between items-center gap-8">
-            <div className="flex items-center gap-6">
+            <div className="flex min-w-0 flex-col items-center gap-4 sm:flex-row sm:gap-6">
               <div className="relative">
                 <div className="w-24 h-24 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center border border-white/30 shadow-inner">
                   <Award className="w-12 h-12 text-white drop-shadow-md" />
                 </div>
                 <div className="absolute -bottom-2 -right-2 bg-yellow-400 text-yellow-900 text-xs font-bold px-2 py-1 rounded-full shadow-lg border-2 border-blue-600">
-                  LVL {stats.level}
+                  LVL {stats.level ?? "—"}
                 </div>
               </div>
               <div>
-                <h2 className="text-3xl font-extrabold tracking-tight">
-                  Nivel {stats.level}
+                <h2 className="break-words text-2xl font-extrabold tracking-tight sm:text-3xl">
+                  Nivel {stats.level ?? "por confirmar"}
                 </h2>
                 <p className="text-blue-100 font-medium mt-1 flex items-center gap-2">
                   <Star className="w-4 h-4 fill-yellow-400 text-yellow-400" />{" "}
-                  {stats.points.toLocaleString()} pts acumulados
+                  {stats.points === null ? "Puntos por confirmar" : `${stats.points.toLocaleString()} pts registrados`}
                 </p>
-                <div className="mt-4 w-full max-w-md">
-                  <div className="flex justify-between text-xs font-semibold text-blue-100 mb-1">
-                    <span>Progreso al Nivel {stats.level + 1}</span>
-                    <span>
-                      {Math.round((stats.points / stats.nextLevelPoints) * 100)}
-                      %
-                    </span>
-                  </div>
-                  <div className="h-3 bg-black/20 rounded-full overflow-hidden backdrop-blur-sm">
-                    <div
-                      className="h-full bg-gradient-to-r from-yellow-400 to-orange-400 rounded-full transition-all duration-1000 ease-out"
-                      style={{
-                        width: `${(stats.points / stats.nextLevelPoints) * 100}%`,
-                      }}
-                    />
-                  </div>
-                  <p className="text-xs text-blue-200 mt-2">
-                    Faltan{" "}
-                    <span className="font-bold text-white">
-                      {(stats.nextLevelPoints - stats.points).toLocaleString()}
-                    </span>{" "}
-                    puntos para subir de nivel.
-                  </p>
-                </div>
+                <p className="mt-4 max-w-md rounded-xl border border-white/20 bg-white/10 p-3 text-xs text-blue-100">
+                  El avance al siguiente nivel está por confirmar; no hay una regla de progreso verificada en esta consulta.
+                </p>
               </div>
             </div>
 
@@ -465,41 +393,40 @@ function PrivateRiderProductivity() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <MetricCard
           title="Tiempo Promedio"
-          value={`${Math.round(stats.avg_time_minutes)} min`}
+          value={stats.avg_time_minutes === null ? "Por confirmar" : `${Math.round(stats.avg_time_minutes)} min`}
           icon={Clock}
           color={timeColor}
           trend={
-            stats.avg_time_minutes < 30
+            stats.avg_time_minutes === null ? undefined : stats.avg_time_minutes < 30
               ? "positive"
               : stats.avg_time_minutes < 45
                 ? "neutral"
                 : "negative"
           }
-          description="Ideal: &lt; 30 min"
+          description="Duraciones válidas de la muestra"
         />
         <MetricCard
           title="Cumplimiento SLA"
-          value={`${stats.sla_compliance_rate.toFixed(1)}%`}
+          value={stats.sla_compliance_rate === null ? "Por confirmar" : `${stats.sla_compliance_rate.toFixed(1)}%`}
           icon={Target}
           color={slaColor}
-          trend={stats.sla_compliance_rate >= 90 ? "positive" : "negative"}
-          description="Meta: &gt; 90%"
+          trend={stats.sla_compliance_rate === null ? undefined : stats.sla_compliance_rate >= 90 ? "positive" : "negative"}
+          description="Órdenes con fecha y SLA evaluables"
         />
         <MetricCard
-          title="Eficiencia Semanal"
+          title="Ritmo en la muestra"
           value={`${(stats.dailyDeliveries.reduce((acc, curr) => acc + curr.count, 0) / 7).toFixed(1)} /día`}
           icon={Calendar}
           color="text-blue-600"
           trend="neutral"
-          description="Promedio diario"
+          description="Órdenes de la muestra en siete días"
         />
         <MetricCard
           title="Valoración Cliente"
-          value="4.8/5.0"
+          value="Por confirmar"
           icon={Medal}
           color="text-purple-600"
-          trend="positive"
-          description="Basado en últimas 50"
+          description="No hay valoraciones verificadas"
         />
       </div>
 
@@ -513,7 +440,7 @@ function PrivateRiderProductivity() {
               Entregas (Últimos 7 días)
             </CardTitle>
             <CardDescription>
-              Tu ritmo de trabajo diario y consistencia.
+              Órdenes entregadas de esta muestra, por día de Venezuela.
             </CardDescription>
           </CardHeader>
           <CardContent className="h-[300px]">
@@ -714,11 +641,7 @@ function PrivateRiderProductivity() {
               <div>
                 <h3 className="font-bold text-gray-900 text-lg">Consejo Pro</h3>
                 <p className="text-gray-600 text-sm mt-2 leading-relaxed">
-                  Has completado <strong>{stats.total_deliveries}</strong>{" "}
-                  entregas. Para alcanzar el siguiente nivel rápidamente,
-                  intenta mantener tu tiempo promedio por debajo de{" "}
-                  <strong>25 minutos</strong> en las próximas 5 entregas. ¡Casi
-                  lo logras!
+                  La muestra contiene <strong>{stats.total_deliveries}</strong> órdenes entregadas. Revisa los casos sin fechas o SLA antes de comparar resultados; los datos ausentes requieren confirmación.
                 </p>
               </div>
             </div>
@@ -728,32 +651,13 @@ function PrivateRiderProductivity() {
         <Card className="shadow-sm border-gray-100">
           <CardHeader className="pb-2">
             <CardTitle className="text-base font-bold text-gray-800">
-              Insignias Recientes
+              Insignias
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="flex gap-3 overflow-x-auto pb-2">
-              <BadgeItem
-                icon={Zap}
-                label="Rayo"
-                desc="Entrega &lt; 15min"
-                color="bg-yellow-100 text-yellow-700"
-              />
-              <BadgeItem
-                icon={Shield}
-                label="Seguro"
-                desc="10 sin retrasos"
-                color="bg-blue-100 text-blue-700"
-              />
-              <BadgeItem
-                icon={Star}
-                label="Estrella"
-                desc="5 estrellas"
-                color="bg-purple-100 text-purple-700"
-              />
-              <div className="flex items-center justify-center w-16 h-16 rounded-full border-2 border-dashed border-gray-300 text-gray-400 text-xs font-medium shrink-0">
-                +2 Más
-              </div>
+            <div className="rounded-xl border border-dashed border-purple-200 bg-purple-50/50 p-5 text-center text-sm text-slate-600">
+              <Star className="mx-auto mb-2 h-7 w-7 text-purple-500" aria-hidden="true" />
+              Sin insignias verificadas en esta consulta.
             </div>
           </CardContent>
         </Card>
@@ -813,21 +717,3 @@ function MetricCard({
     </Card>
   );
 }
-
-function BadgeItem({ icon: Icon, label, desc, color }: any) {
-  return (
-    <div className="flex flex-col items-center gap-1 min-w-[80px] p-2 rounded-lg hover:bg-gray-50 transition-colors cursor-default group">
-      <div
-        className={`w-12 h-12 rounded-full flex items-center justify-center shadow-sm ${color} group-hover:scale-110 transition-transform`}
-      >
-        <Icon className="w-6 h-6" />
-      </div>
-      <span className="text-xs font-bold text-gray-800">{label}</span>
-      <span className="text-[10px] text-gray-500 text-center leading-tight">
-        {desc}
-      </span>
-    </div>
-  );
-}
-
-// Icono auxiliar Shield ya no es necesario pues se importa de lucide-react

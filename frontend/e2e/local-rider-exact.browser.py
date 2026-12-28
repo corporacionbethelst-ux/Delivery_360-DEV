@@ -192,6 +192,19 @@ def main():
         passed(
             "productivity uses the same exact recorded lifetime credit independently of delivery invoice value"
         )
+        scope = page.get_by_role("region", name="Alcance de la productividad")
+        expect(scope).to_be_visible()
+        expect(scope).to_contain_text("máximo 200")
+        expect(scope).to_contain_text("America/Caracas")
+        expect(scope).to_contain_text("no representan ingresos de esta muestra")
+        expect(page.get_by_text("4.8/5.0", exact=True)).to_have_count(0)
+        expect(page.get_by_text("Sin insignias verificadas en esta consulta.", exact=True)).to_be_visible()
+        for width in (1440, 390, 320):
+            page.set_viewport_size({"width": width, "height": 950})
+            scope.scroll_into_view_if_needed()
+            assert scope.evaluate("e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}")
+            page.screenshot(path=str(out / f"productivity-scope-{width}.png"), animations="disabled")
+        page.set_viewport_size({"width": 1440, "height": 1100})
         page.goto(base + "/rider/earnings", wait_until="domcontentloaded")
         region = page.get_by_role(
             "region", name="Ganancias exactas confirmadas", exact=True
