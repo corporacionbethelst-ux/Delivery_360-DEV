@@ -358,6 +358,16 @@ class RuntimePreflightTests(unittest.TestCase):
         self.assertEqual(error.code, "RUNTIME_SECRET")
         self.assertNotIn("PRIVATE-MARKER", str(error))
 
+    def test_optional_worker_timezone_accepts_known_iana_overrides(self):
+        for value in ("America/Caracas", "UTC", "America/New_York"):
+            with self.subTest(value=value):
+                validate_runtime_secret(runtime_secret(CELERY_TIMEZONE=value))
+
+    def test_invalid_timezone_is_redacted_before_any_cluster_apply(self):
+        for value in ("", "../PRIVATE-MARKER", "PRIVATE-MARKER"):
+            with self.subTest(value=value):
+                self.rejected(runtime_secret(CELERY_TIMEZONE=value), "RUNTIME_TIMEZONE")
+
 
 if __name__ == "__main__":
     unittest.main()

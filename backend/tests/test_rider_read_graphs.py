@@ -1,6 +1,6 @@
 """Read contracts and statement budgets with real rows and assigned vehicles."""
 
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import UUID, uuid4
@@ -20,6 +20,7 @@ from app.models.order import Order, OrderStatus
 from app.models.delivery import Delivery, DeliveryStatus, LockedBonusType
 from app.core.vehicle_revision import vehicle_revision
 from app.services import order_pricing
+from app.core.config import settings
 
 
 @pytest.fixture
@@ -378,3 +379,51 @@ async def test_summary_retains_owner_scope_with_identity_only_lookup(read_graphs
         assert all(" from vehicles " not in q for q in statements)
         if role == UserRole.REPARTIDOR:
             assert statements[0].split(" from ")[0] == "select riders.id"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("role", [UserRole.REPARTIDOR, UserRole.GERENTE])
+@pytest.mark.parametrize(
+    "created,included",
+    [
+        (datetime(2026, 10, 29, 3, 59, 59, 999999), False),
+        (datetime(2026, 10, 29, 4), True),
+        (datetime(2026, 10, 29, 23, 59), True),
+        (datetime(2026, 10, 30), True),
+        (datetime(2026, 10, 30, 3, 59, 59, 999999), True),
+        (datetime(2026, 10, 30, 4), False),
+        (datetime(2026, 10, 30, 12), False),
+    ],
+)
+async def test_order_summary_uses_local_day_boundaries_without_losing_scope(
+    read_graphs, monkeypatch, role, created, included
+):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            value = datetime(2026, 10, 30, 3, 30, tzinfo=timezone.utc)
+            return value.astimezone(tz) if tz else value.replace(tzinfo=None)
+
+    monkeypatch.setattr(orders_api, "datetime", Clock)
+    monkeypatch.setattr(settings, "CELERY_TIMEZONE", "America/Caracas")
+    engine, sessions, ids = read_graphs
+    async with sessions() as db:
+        await db.execute(update(Order).values(created_at=created))
+        await db.commit()
+    async with sessions() as db:
+        with Statements(engine) as statements:
+            result = await orders_api.orders_summary(
+                db, SimpleNamespace(id=ids["user"], role=role)
+            )
+        expected = (1 if role == UserRole.REPARTIDOR else 3) if included else 0
+        assert result == {
+            "today": {"EN_RUTA": expected} if expected else {},
+            "total_today": expected,
+        }
+        assert len(statements) == (2 if role == UserRole.REPARTIDOR else 1)
+        assert "date(" not in statements[-1]
+        assert (
+            "orders.created_at >=" in statements[-1]
+            and "orders.created_at <" in statements[-1]
+        )
+        assert not db.new and not db.dirty and not db.deleted

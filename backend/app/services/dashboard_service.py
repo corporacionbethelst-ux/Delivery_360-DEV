@@ -14,6 +14,7 @@ from app.core.reporting_period import (
     utc_naive,
 )
 from app.core.config import settings
+from app.core.business_calendar import local_day
 from app.models.order import Order, OrderStatus
 from app.models.delivery import Delivery, DeliveryStatus
 from app.models.rider import Rider, RiderStatus
@@ -368,9 +369,9 @@ class DashboardService:
         from app.workers.runtime import period
 
         day = (
-            date.date()
+            local_day(date, settings.CELERY_TIMEZONE)
             if isinstance(date, datetime)
-            else date or datetime.now(ZoneInfo(settings.CELERY_TIMEZONE)).date()
+            else date or local_day(datetime.now(timezone.utc), settings.CELERY_TIMEZONE)
         )
         start, end = period(day)
         # Legacy helper uses inclusive endpoints; retain its contract without including next midnight.

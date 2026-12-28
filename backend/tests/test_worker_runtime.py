@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time as process_time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,6 +10,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pydantic import ValidationError
 from app.core.config import settings, Settings
+from app.services.dashboard_service import DashboardService
 from app.workers import (
     runtime,
     productivity_worker,
@@ -173,6 +175,73 @@ def test_previous_closed_day_depends_on_configured_zone(flags, monkeypatch):
     now = datetime(2026, 10, 30, 2, tzinfo=timezone.utc)
     assert runtime.closed_day(None, now) == date(2026, 10, 28)
     assert runtime.closed_day("2026-10-28", now) == date(2026, 10, 28)
+
+
+def test_unconfigured_installations_use_caracas_and_explicit_overrides_remain(
+    monkeypatch,
+):
+    monkeypatch.delenv("CELERY_TIMEZONE", raising=False)
+    assert (
+        Settings(
+            SECRET_KEY="test-only-key", ENVIRONMENT="development", _env_file=None
+        ).CELERY_TIMEZONE
+        == "America/Caracas"
+    )
+    assert (
+        Settings(
+            SECRET_KEY="test-only-key",
+            ENVIRONMENT="development",
+            CELERY_TIMEZONE="UTC",
+            _env_file=None,
+        ).CELERY_TIMEZONE
+        == "UTC"
+    )
+
+
+def test_naive_closed_day_is_utc_storage_even_on_another_machine_zone(
+    flags, monkeypatch
+):
+    monkeypatch.setattr(settings, "CELERY_TIMEZONE", "America/Caracas")
+    try:
+        with monkeypatch.context() as context:
+            context.setenv("TZ", "Pacific/Honolulu")
+            process_time.tzset()
+            assert runtime.closed_day(None, datetime(2026, 10, 30, 3, 30)) == date(
+                2026, 10, 28
+            )
+    finally:
+        process_time.tzset()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "clock",
+    [datetime(2026, 10, 30, 3, 30), datetime(2026, 10, 30, 3, 30, tzinfo=timezone.utc)],
+)
+async def test_rider_dashboard_uses_the_local_date_of_datetime_inputs(
+    flags, monkeypatch, clock
+):
+    monkeypatch.setattr(settings, "CELERY_TIMEZONE", "America/Caracas")
+    calculate = AsyncMock(
+        return_value={
+            "total_deliveries": 1,
+            "total_hours_worked": 0,
+            "sla_percentage": None,
+        }
+    )
+    monkeypatch.setattr(
+        "app.services.productivity_service.ProductivityService.calculate_rider_productivity",
+        calculate,
+    )
+    result = await DashboardService(MagicMock()).get_rider_dashboard(
+        "rider-test", clock
+    )
+    assert result["date"] == date(2026, 10, 29)
+    assert calculate.await_args.args == (
+        "rider-test",
+        datetime(2026, 10, 29, 4),
+        datetime(2026, 10, 30, 3, 59, 59, 999999),
+    )
 
 
 @pytest.mark.parametrize("zone", ["not-a-zone", "../UTC", ""])

@@ -16,6 +16,8 @@ import math
 from app.core.serialization import optional_enum_value
 from app.core.json_types import json_value
 from app.core.database import get_db
+from app.core.business_calendar import day_bounds, local_day
+from app.core.config import settings
 from app.core.delivery_rules import validate_delivery_otp
 from app.services.route_geometry import coordinate
 from app.services.order_assignment import (
@@ -892,11 +894,11 @@ async def orders_summary(
     current_user: User = Depends(get_current_user),
 ):
     ensure_operation_role(current_user)
-    now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
-    today = now_naive.date()
+    today = local_day(datetime.now(timezone.utc), settings.CELERY_TIMEZONE)
+    start, end = day_bounds(today, settings.CELERY_TIMEZONE)
     stmt = (
         select(Order.status, func.count(Order.id))
-        .where(func.date(Order.created_at) == today)
+        .where(Order.created_at >= start, Order.created_at < end)
         .group_by(Order.status)
     )
     if current_user.role == UserRole.REPARTIDOR:
