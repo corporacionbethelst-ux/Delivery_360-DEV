@@ -19,7 +19,7 @@ export function summarizeRiderOrders(
 ) {
   const cutoff = instant(reference.generated_at);
   const day = Date.parse(`${reference.today}T12:00:00Z`);
-  if (cutoff === null || !Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== reference.today || orders.length > PRODUCTIVITY_ORDER_LIMIT) {
+  if (reference.timezone !== "America/Caracas" || cutoff === null || !Number.isFinite(day) || new Date(day).toISOString().slice(0, 10) !== reference.today || orders.length > PRODUCTIVITY_ORDER_LIMIT) {
     throw new Error("Muestra de productividad inválida");
   }
   const formatter = new Intl.DateTimeFormat("en-CA", { timeZone: reference.timezone, year: "numeric", month: "2-digit", day: "2-digit" });
@@ -34,9 +34,10 @@ export function summarizeRiderOrders(
     const date = new Date(day - (6 - index) * 86400000).toISOString().slice(0, 10);
     return { date, day: new Intl.DateTimeFormat("es-VE", { weekday: "short", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`)), count: 0 };
   });
+  let unknown_completion_count = 0;
   for (const order of completed) {
     const end = instant(order.delivered_at);
-    if (end === null || end > cutoff) continue;
+    if (end === null || end > cutoff) { unknown_completion_count++; continue; }
     const start = instant(order.accepted_at ?? order.created_at);
     if (start !== null && end >= start) durations.push((end - start) / 60000);
     const deadline = instant(order.sla_deadline);
@@ -52,6 +53,8 @@ export function summarizeRiderOrders(
     avg_time_minutes: durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : null,
     sla_compliance_rate: sla.length ? onTime / sla.length * 100 : null,
     known_duration_count: durations.length,
+    unknown_duration_count: completed.length - durations.length,
+    unknown_completion_count,
     unknown_sla_count: completed.length - sla.length,
     dailyDeliveries,
     statusDistribution: [

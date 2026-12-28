@@ -1,0 +1,26 @@
+import { readProductivitySnapshot, readRiderProductivity, ProductivityIdentityError } from '@/services/rider-productivity.service';
+import fixture from '../../test-fixtures/rider-exact.json';
+import { riderService } from '@/services/rider.service';
+import { riderExactService } from '@/services/rider-earnings-exact.service';
+import { orderService, type Order } from '@/services/order.service';
+import { clearStoredTokens, storeTokens } from '@/lib/auth-session';
+jest.mock('@/services/rider.service',()=>({riderService:{getProfile:jest.fn()}}));
+jest.mock('@/services/rider-earnings-exact.service',()=>({riderExactService:{report:jest.fn()}}));
+jest.mock('@/services/order.service',()=>({orderService:{getAll:jest.fn()}}));
+const user=fixture.report.user_id,rider=fixture.report.rider_id;
+const profile={id:rider,user_id:user,level:3,total_points:42};
+const order={id:'00000000-0000-4000-a000-000000000313',assigned_rider_id:rider,status:'ENTREGADO',delivered_at:null} as Order;
+const read=(p:unknown=profile,report:unknown=fixture.report,orders:Order[]=[order])=>readProductivitySnapshot(p,report,orders,user);
+beforeEach(()=>{jest.resetAllMocks();clearStoredTokens();storeTokens({access_token:'productivity-a',refresh_token:'refresh-a'});jest.mocked(riderService.getProfile).mockResolvedValue(profile as any);jest.mocked(riderExactService.report).mockResolvedValue(fixture.report as any);jest.mocked(orderService.getAll).mockResolvedValue([order]);});
+afterEach(()=>clearStoredTokens());
+test('keeps exact lifetime credits separate from the bounded order sample',()=>{const s=read();expect(s.total_earnings).toBe(fixture.report.lifetime.credit_usd);expect(s).toMatchObject({rider_id:rider,level:3,points:42,sampled_orders:1,unknown_completion_count:1,unknown_duration_count:1,generated_at:fixture.report.generated_at});expect(s.avg_time_minutes).toBeNull();});
+test.each([null,[],{...profile,id:'bad'},{...profile,user_id:rider},{...profile,user_id:undefined}])('rejects an unconfirmed or foreign profile %p',p=>expect(()=>read(p)).toThrow(ProductivityIdentityError));
+test.each([null,undefined,'00000000-0000-4000-a000-000000000001'])('rejects orders without the verified owner %p',assigned_rider_id=>expect(()=>read(profile,fixture.report,[{...order,assigned_rider_id}])).toThrow(ProductivityIdentityError));
+test('rejects a contradictory rider alias and duplicate sample identities',()=>{expect(()=>read(profile,fixture.report,[{...order,rider_id:user}])).toThrow();expect(()=>read(profile,fixture.report,[order,order])).toThrow();});
+test('rejects a report for another rider even if its own user remains the same',()=>expect(()=>read({...profile,id:user})).toThrow(ProductivityIdentityError));
+test.each([null,-1,1.5,'3',Number.MAX_SAFE_INTEGER+1])('does not invent levels or points for %p',v=>{expect(read({...profile,level:v,total_points:v})).toMatchObject({level:null,points:null});});
+test('zero points and confirmed empty sample remain valid',()=>{expect(read({...profile,total_points:0},fixture.report,[])).toMatchObject({points:0,sampled_orders:0,total_deliveries:0,unknown_duration_count:0});});
+test('service reads existing endpoints once with the unchanged sample cap',async()=>{await readRiderProductivity(user);expect(riderService.getProfile).toHaveBeenCalledTimes(1);expect(riderExactService.report).toHaveBeenCalledWith(user);expect(orderService.getAll).toHaveBeenCalledWith({limit:200});});
+test('retires results from replaced credentials',async()=>{let resolve!:(v:any)=>void;jest.mocked(riderService.getProfile).mockReturnValueOnce(new Promise(r=>{resolve=r;}));const pending=readRiderProductivity(user);storeTokens({access_token:'productivity-b',refresh_token:'refresh-b'});resolve(profile);await expect(pending).rejects.toThrow(/sesión cambió/);});
+
+test('a foreign financial user is retired before accepting any financial values',()=>expect(()=>read(profile,{...fixture.report,user_id:rider})).toThrow(ProductivityIdentityError));

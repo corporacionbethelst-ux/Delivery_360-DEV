@@ -35,3 +35,9 @@ test("marks a full sample and rejects overflow", () => {
   expect(() => summarizeRiderOrders(Array.from({ length: 201 }, () => order()), reference)).toThrow();
 });
 test("rejects contradictory calendar reference", () => { expect(() => summarizeRiderOrders([], { ...reference, today: "2026-10-30" })).toThrow(); });
+test('reports missing, invalid and future completion clocks without zero durations',()=>{
+ const data=summarizeRiderOrders([order(),order({delivered_at:'2026-10-30T05:00:00Z'}),order({delivered_at:'2026-10-29T22:00:00Z'})],reference);
+ expect(data).toMatchObject({total_deliveries:3,unknown_completion_count:2,known_duration_count:1,unknown_duration_count:2,avg_time_minutes:0});
+});
+test('a reversed duration remains unknown even with an evaluable completion clock',()=>{expect(summarizeRiderOrders([order({delivered_at:'2026-10-29T21:00:00Z'})],reference)).toMatchObject({unknown_completion_count:0,unknown_duration_count:1});});
+test('rejects a runtime timezone outside the agreed Caracas calendar',()=>{expect(()=>summarizeRiderOrders([],{...reference,timezone:'UTC' as any})).toThrow();});
