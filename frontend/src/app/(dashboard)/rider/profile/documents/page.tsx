@@ -100,6 +100,7 @@ function PrivateDocuments() {
             return;
         busyRef.current = true;
         setBusy(true);
+        setReceipt(false);
         let t: ReturnType<typeof task> | undefined, started = false, confirmed = false;
         try {
             t = task();

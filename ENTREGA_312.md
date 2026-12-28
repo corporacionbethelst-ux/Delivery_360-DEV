@@ -25,6 +25,8 @@ revisión ni credenciales. Si no puede guardarse, no se inicia la subida.
 
 Un comprobante válido debe identificar documento, tipo, revisión y estado pendiente.
 Se distingue recepción de aprobación, estado consultado y habilitación de cuenta.
+Al confirmar otro envío se retira la constancia anterior, para que una respuesta
+incierta nueva nunca herede el éxito de una operación previa.
 Un ACK válido seguido de 403 conserva solo la constancia textual del envío y retira
 los registros privados; no ofrece aprobación ni omite la política de sesión pendiente.
 Una respuesta incierta conserva el aviso tras recargar y bloquea nuevos envíos.

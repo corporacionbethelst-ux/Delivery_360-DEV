@@ -30,3 +30,10 @@ test('denied upload retires the last private document rows without repeating the
 test('raw changed credentials cannot submit the selected old file',async()=>{
  render(<Page/>);const modal=await choose();await act(async()=>{localStorage.setItem('access_token','docs-next-raw');localStorage.setItem('refresh_token','refresh-next-raw');fireEvent.click(within(modal).getByRole('button',{name:'Confirmar envío'}));});expect(api.post).not.toHaveBeenCalled();
 });
+
+test('a new uncertain upload cannot inherit a previous successful receipt',async()=>{
+ render(<Page/>);let modal=await choose();fireEvent.click(within(modal).getByRole('button',{name:'Confirmar envío'}));await screen.findByText(/Se recibió un comprobante válido/);await waitFor(()=>expect(screen.getByRole('button',{name:'Consultar documentos'})).toBeEnabled());
+ jest.mocked(api.post).mockRejectedValueOnce(new Error('lost next acknowledgement'));
+ fireEvent.change(screen.getByLabelText('Archivo para Seguro del vehículo'),{target:{files:[new File(['%PDF-1.4 next'],'next.pdf',{type:'application/pdf'})]}});
+ modal=screen.getByRole('dialog',{name:'Confirmar envío de documento'});fireEvent.click(within(modal).getByRole('button',{name:'Confirmar envío'}));await screen.findByRole('dialog',{name:'Resultado del envío por confirmar'});expect(screen.queryByText(/Se recibió un comprobante válido/)).not.toBeInTheDocument();expect(api.post).toHaveBeenCalledTimes(2);
+});
