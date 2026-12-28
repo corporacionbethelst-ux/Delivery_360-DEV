@@ -63,6 +63,7 @@ from app.models.notification import (
 )
 from app.models.user import User, UserRole
 from app.services.omnichannel_service import OmnichannelNotificationService
+from app.services.notification_inbox_reader import read_inbox_page
 from app.services.notification_devices import (
     register_device_token,
     unregister_device_token,
@@ -218,44 +219,9 @@ async def get_inbox(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    query = select(NotificationLog).where(NotificationLog.user_id == current_user.id)
-    if not include_all_channels:
-        query = query.where(NotificationLog.channel == NotificationChannel.IN_APP)
-
-    total = (
-        await db.execute(select(func.count()).select_from(query.subquery()))
-    ).scalar() or 0
-
-    rows = (
-        (
-            await db.execute(
-                query.order_by(NotificationLog.created_at.desc())
-                .offset((page - 1) * size)
-                .limit(size)
-            )
-        )
-        .scalars()
-        .all()
-    )
-
-    unread = (
-        await db.execute(
-            select(func.count(NotificationLog.id)).where(
-                NotificationLog.user_id == current_user.id,
-                NotificationLog.channel == NotificationChannel.IN_APP,
-                NotificationLog.status != OmnichannelStatus.LEIDO,
-            )
-        )
-    ).scalar() or 0
-
-    return {
-        "items": [_log_out(r).model_dump() for r in rows],
-        "page": page,
-        "size": size,
-        "total": total,
-        "pages": (total + size - 1) // size if size else 0,
-        "unread_count": int(unread),
-    }
+    if (page - 1) * size > 9223372036854775807:
+        raise HTTPException(status_code=422, detail="Página fuera del rango soportado")
+    return await read_inbox_page(db, current_user.id, page, size, include_all_channels)
 
 
 @router.get("/unread-count")

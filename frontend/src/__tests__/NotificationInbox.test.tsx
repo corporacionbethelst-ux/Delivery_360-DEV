@@ -40,7 +40,13 @@ function row(extra: Partial<InboxRow> = {}): InboxRow {
   };
 }
 function page(items = [row()], number = 1, total = items.length) {
-  return { items, page: number, size: 10, total, pages: Math.ceil(total / 10), unread_count: 1 };
+  const expected = Math.min(10, Math.max(0, total - (number - 1) * 10));
+  const complete = [...items];
+  while(complete.length < expected) {
+    const n=complete.length;
+    complete.push(row({id:`123e4567-e89b-42d3-a456-${String(900+n).padStart(12,'0')}`,title:`Otro aviso ${n}`}));
+  }
+  return { items:complete, page: number, size: 10, total, pages: Math.ceil(total / 10), unread_count: Math.min(1,total) };
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -349,3 +355,16 @@ it.each(['read', 'delete'])(
     expect(toast.success).not.toHaveBeenCalled();
   },
 );
+
+it.each([
+  {items:[]}, {unread_count:2},
+  {items:[row({created_at:'2026-02-30T00:00:00Z'})]},
+  {items:[row({created_at:'2026-10-29T24:00:00Z'})]},
+  {items:[row({read_at:'2026-10-29T12:60:00Z'})]},
+])('rejects incomplete or temporally invalid inbox pages %j',async extra=>{
+ get.mockResolvedValue({...page(),...extra});await expect(notificationInbox.page()).rejects.toThrow();
+});
+it('interprets legacy naive clocks as UTC and preserves explicit microseconds',async()=>{
+ get.mockResolvedValue(page([row({created_at:'2026-10-30T03:30:00.123456',read_at:'2026-10-30T03:31:00.000001Z'})]));
+ const result=await notificationInbox.page();expect(result.items[0].created_at).toBe('2026-10-30T03:30:00.123456Z');expect(result.items[0].read_at).toBe('2026-10-30T03:31:00.000001Z');
+});

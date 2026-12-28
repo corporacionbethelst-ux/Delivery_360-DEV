@@ -1,4 +1,4 @@
-"""Real personal inbox actions on two disposable notices in the marked lab."""
+"""Real private inbox actions and rider reads on disposable notices in the marked lab."""
 
 import argparse
 import json
@@ -28,15 +28,18 @@ def main():
             time.sleep(1)
     own = str(UUID(tool.source_sql("SELECT id FROM users WHERE email='admin.local-test@example.com' AND role='SUPERADMIN'")))
     other = str(UUID(tool.source_sql("SELECT id FROM users WHERE email='gerente.local-test@example.com' AND role='GERENTE'")))
-    own_id, other_id = str(uuid4()), str(uuid4())
+    rider = str(UUID(tool.source_sql("SELECT id FROM users WHERE email='repartidor.local-test@example.com' AND role='REPARTIDOR'")))
+    own_id, other_id, rider_id = str(uuid4()), str(uuid4()), str(uuid4())
     run = uuid4().hex[:12]
     title, foreign_title = "Aviso propio130 " + run, "Aviso ajeno130 " + run
     body = "Fixture interna de bandeja130 " + run
+    rider_title = "Aviso privado311 " + run
     tables = FINANCIAL_TABLES | {"notification_logs"}
     before = {k: v for k, v in tool.source_tables().items() if k in tables}
     assert "notification_logs" in before
     args.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    account = json.loads(local_test.ACCOUNTS.read_text())["SUPERADMIN"]
+    accounts = json.loads(local_test.ACCOUNTS.read_text())
+    account = accounts["SUPERADMIN"]
     base = "http://localhost:" + str(tool.source["web_port"])
     mutations, rejected, errors, checks = [], [], [], []
     seeded = False
@@ -48,7 +51,8 @@ def main():
     try:
         tool.source_sql("INSERT INTO notification_logs (id,user_id,channel,status,retry_count,title,body,created_at) VALUES "
                         f"('{own_id}'::uuid,'{own}'::uuid,'IN_APP','PENDIENTE',0,'{title}','{body}',NOW() AT TIME ZONE 'UTC'),"
-                        f"('{other_id}'::uuid,'{other}'::uuid,'IN_APP','PENDIENTE',0,'{foreign_title}','{body}',NOW() AT TIME ZONE 'UTC')")
+                        f"('{other_id}'::uuid,'{other}'::uuid,'IN_APP','PENDIENTE',0,'{foreign_title}','{body}',NOW() AT TIME ZONE 'UTC'),"
+                        f"('{rider_id}'::uuid,'{rider}'::uuid,'IN_APP','PENDIENTE',0,'{rider_title}','{body}',NOW() AT TIME ZONE 'UTC')")
         seeded = True
         foreign_before = tool.source_sql(f"SELECT row_to_json(n)::text FROM notification_logs n WHERE id='{other_id}'::uuid")
         with sync_playwright() as pw:
@@ -102,10 +106,47 @@ def main():
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
             passed("mobile confirmation performs exactly one delete; foreign history remains identical")
             context.close()
+            rider_context = browser.new_context(viewport={"width":1440,"height":1100},timezone_id="Pacific/Honolulu",service_workers="block")
+            rider_context.route("**/api/v1/**",guard)
+            rider_page = rider_context.new_page()
+            rider_page.on("pageerror", lambda error: errors.append("rider_browser_exception"))
+            rider_page.goto(base+"/login",wait_until="domcontentloaded")
+            rider_page.locator("input[type=email]").fill(accounts["REPARTIDOR"]["email"])
+            rider_page.locator("input[type=password]").fill(accounts["REPARTIDOR"]["password"])
+            rider_page.get_by_role("button",name=re.compile("Iniciar sesi",re.I)).click()
+            rider_page.wait_for_url(base+"/rider",timeout=30000)
+            with rider_page.expect_response(lambda r: "/api/v1/notifications/inbox?" in r.url and "include_all_channels=true" in r.url) as inbox_response:
+                rider_page.goto(base+"/rider/notifications",wait_until="domcontentloaded")
+            assert inbox_response.value.status==200
+            confirmed = inbox_response.value.json()
+            own_notice = rider_page.get_by_role("article",name=rider_title,exact=True)
+            expect(own_notice).to_be_visible()
+            expect(own_notice).to_contain_text("Caracas")
+            expect(rider_page.get_by_role("article",name=foreign_title,exact=True)).to_have_count(0)
+            expect(rider_page.get_by_role("button",name=re.compile("Marcar todas"))).to_have_count(0)
+            for width in (1440,390,320):
+                rider_page.set_viewport_size({"width":width,"height":950})
+                own_notice.scroll_into_view_if_needed()
+                assert rider_page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+                assert rider_page.get_by_role("heading",name="Notificaciones",exact=True).evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+                rider_page.screenshot(path=str(args.artifacts_dir/f"rider-private-inbox-{width}.png"),animations="disabled")
+            rider_page.route("**/api/v1/notifications/inbox?*",lambda route: route.fulfill(status=503,json={"detail":"Synthetic isolated inbox outage"}))
+            rider_page.get_by_role("button",name="Actualizar bandeja",exact=True).click()
+            failure = rider_page.get_by_role("dialog",name="No se pudo cargar la bandeja",exact=True)
+            expect(failure).to_be_visible()
+            assert rider_page.locator("article").count()==len(confirmed["items"])
+            rider_page.screenshot(path=str(args.artifacts_dir/"rider-private-inbox-error-320.png"),animations="disabled")
+            rider_page.unroute("**/api/v1/notifications/inbox?*")
+            failure.get_by_role("button",name="Consultar de nuevo",exact=True).click()
+            expect(failure).to_have_count(0)
+            expect(own_notice).to_be_visible()
+            assert mutations==["PATCH","DELETE"] and not rejected and not errors
+            passed("rider legacy URL uses its canonical owner inbox, Caracas dates and centered read recovery in 1440/390/320; no additional business mutation")
+            rider_context.close()
             browser.close()
     finally:
         if seeded:
-            tool.source_sql(f"DELETE FROM notification_logs WHERE id IN ('{own_id}'::uuid,'{other_id}'::uuid) AND template_code IS NULL AND body='{body}'")
+            tool.source_sql(f"DELETE FROM notification_logs WHERE id IN ('{own_id}'::uuid,'{other_id}'::uuid,'{rider_id}'::uuid) AND template_code IS NULL AND body='{body}'")
         after = {k: v for k, v in tool.source_tables().items() if k in tables}
         assert before == after, "Original protected data or notification history changed"
     passed("synthetic rows removed; all original protected tables and original notification history are identical")
