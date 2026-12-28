@@ -704,3 +704,55 @@ async def test_ranking_ties_are_stable_and_legacy_alias_is_guarded(dashboard_db)
         ).status_code
         == 403
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("begin,finish", [(-3, 21), (3, 27), (-1, 25), (1, 23)])
+async def test_overlapping_history_is_rejected_even_when_hidden_by_limit(
+    dashboard_db, begin, finish
+):
+    client, sessions, ids = dashboard_db
+    start = CLOCK - timedelta(days=1)
+    async with sessions() as db:
+        await metric(db, ids["rider"])
+        await metric(
+            db,
+            ids["rider"],
+            period_start=start + timedelta(hours=begin),
+            period_end=start + timedelta(hours=finish),
+        )
+        await db.commit()
+    for prefix in [
+        "/api/v1/productivity/rider/",
+        "/api/v1/productivity/productivity/rider/",
+    ]:
+        response = client.get(
+            prefix + str(ids["rider"]) + "?limit=1", headers=headers(ids, "owner")
+        )
+        assert response.status_code == 409
+        assert (
+            response.json()["detail"]
+            == "Períodos históricos superpuestos requieren revisión"
+        )
+    async with sessions() as db:
+        assert (
+            await db.scalar(select(func.count()).select_from(ProductivityMetrics)) == 2
+        )
+
+
+@pytest.mark.asyncio
+async def test_adjacent_and_other_owner_periods_keep_history_valid(dashboard_db):
+    client, sessions, ids = dashboard_db
+    async with sessions() as db:
+        await metric(db, ids["rider"])
+        await metric(
+            db, ids["rider"], period_start=CLOCK, period_end=CLOCK + timedelta(days=1)
+        )
+        await metric(db, ids["other_rider"])
+        await db.commit()
+    response = client.get(
+        f"/api/v1/productivity/rider/{ids['rider']}?limit=1",
+        headers=headers(ids, "owner"),
+    )
+    assert response.status_code == 200, response.text
+    assert len(response.json()) == 1

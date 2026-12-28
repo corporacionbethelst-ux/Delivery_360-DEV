@@ -418,3 +418,105 @@ async def test_sla_inbox_respects_global_pause_and_user_preference(
         assert await db.scalar(select(func.count()).select_from(NotificationLog)) == (
             0 if mode == "pause" else 1
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("begin,finish", [(-3, 21), (3, 27), (-1, 25), (1, 23)])
+async def test_shifted_or_nested_metrics_are_preserved_for_review(
+    jobs_db, begin, finish
+):
+    ctx = jobs_db
+    async with ctx["sessions"]() as db:
+        db.add(
+            ProductivityMetrics(
+                rider_id=ctx["riders"][0],
+                period_start=START + timedelta(hours=begin),
+                period_end=START + timedelta(hours=finish),
+                total_earnings=123.5,
+                customer_rating_avg=4.8,
+            )
+        )
+        await db.commit()
+        before = (
+            (await db.execute(select(ProductivityMetrics.__table__))).mappings().all()
+        )
+        with pytest.raises(ValueError, match="Overlapping"):
+            await WorkerJobs(db).rider_metrics(ctx["riders"][0], DAY)
+        assert (
+            before
+            == (await db.execute(select(ProductivityMetrics.__table__)))
+            .mappings()
+            .all()
+        )
+
+
+@pytest.mark.asyncio
+async def test_adjacent_other_rider_and_shift_rows_do_not_block_consolidation(jobs_db):
+    ctx = jobs_db
+    async with ctx["sessions"]() as db:
+        shift = uuid4()
+        await db.execute(text("INSERT INTO shifts(id) VALUES (:id)"), {"id": shift})
+        for start, end, rider, shift_id in [
+            (START - timedelta(days=1), START, ctx["riders"][0], None),
+            (
+                START + timedelta(days=1),
+                START + timedelta(days=2),
+                ctx["riders"][0],
+                None,
+            ),
+            (START, START + timedelta(days=1), ctx["riders"][1], None),
+            (START, START + timedelta(days=1), ctx["riders"][0], shift),
+        ]:
+            db.add(
+                ProductivityMetrics(
+                    rider_id=rider,
+                    shift_id=shift_id,
+                    period_start=start,
+                    period_end=end,
+                    total_earnings=77.5,
+                )
+            )
+        await db.commit()
+        assert (await WorkerJobs(db).rider_metrics(ctx["riders"][0], DAY))["success"]
+        rows = (await db.scalars(select(ProductivityMetrics))).all()
+        assert len(rows) == 5 and sum(row.total_earnings == 77.5 for row in rows) == 4
+
+
+@pytest.mark.asyncio
+async def test_competing_calendars_serialize_on_rider_and_preserve_one_result(
+    jobs_db, monkeypatch
+):
+    from app.core.business_calendar import day_bounds
+    from app.services import worker_jobs
+    from unittest.mock import Mock
+
+    ctx = jobs_db
+    monkeypatch.setattr(
+        worker_jobs,
+        "period",
+        Mock(side_effect=[day_bounds(DAY, "UTC"), day_bounds(DAY, "America/Caracas")]),
+    )
+
+    async def consolidate():
+        async with ctx["sessions"]() as db:
+            return await WorkerJobs(db).rider_metrics(ctx["riders"][0], DAY)
+
+    results = await asyncio.gather(consolidate(), consolidate(), return_exceptions=True)
+    assert (
+        sum(
+            isinstance(result, dict) and result.get("success") is True
+            for result in results
+        )
+        == 1
+    )
+    assert (
+        sum(
+            isinstance(result, ValueError) and "Overlapping" in str(result)
+            for result in results
+        )
+        == 1
+    )
+    async with ctx["sessions"]() as db:
+        assert (
+            await db.scalar(select(func.count()).select_from(ProductivityMetrics)) == 1
+        )

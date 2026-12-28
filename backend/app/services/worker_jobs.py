@@ -35,6 +35,26 @@ class WorkerJobs:
                 is None
             ):
                 raise ValueError("Rider not found")
+            existing = list(
+                (
+                    await self.db.scalars(
+                        select(ProductivityMetrics)
+                        .where(
+                            ProductivityMetrics.rider_id == rider_id,
+                            ProductivityMetrics.period_start < end,
+                            ProductivityMetrics.period_end > start,
+                            ProductivityMetrics.shift_id.is_(None),
+                        )
+                        .limit(2)
+                    )
+                ).all()
+            )
+            if len(existing) > 1:
+                raise ValueError("Duplicate historical metrics require review")
+            if existing and (
+                existing[0].period_start != start or existing[0].period_end != end
+            ):
+                raise ValueError("Overlapping historical metrics require review")
             rows = list(
                 (
                     await self.db.execute(
@@ -85,22 +105,6 @@ class WorkerJobs:
                     sum(distances) if len(distances) == len(rows) else None
                 ),
             )
-            existing = list(
-                (
-                    await self.db.scalars(
-                        select(ProductivityMetrics)
-                        .where(
-                            ProductivityMetrics.rider_id == rider_id,
-                            ProductivityMetrics.period_start == start,
-                            ProductivityMetrics.period_end == end,
-                            ProductivityMetrics.shift_id.is_(None),
-                        )
-                        .limit(2)
-                    )
-                ).all()
-            )
-            if len(existing) > 1:
-                raise ValueError("Duplicate historical metrics require review")
             if existing:
                 obj = existing[0]
                 for name, value in values.items():

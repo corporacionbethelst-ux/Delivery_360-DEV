@@ -146,3 +146,18 @@ it.each([Dashboard, Productivity])(
     expect(mockRouter.push).toHaveBeenCalledWith("/login");
   },
 );
+
+it("productivity discloses the sample without fictitious ratings or awards", async () => {
+  render(<Productivity />);
+  expect(await screen.findByRole("region", { name: "Alcance de la productividad" })).toHaveTextContent("Muestra de 1 orden consultada; máximo 200");
+  expect(screen.getAllByText("Por confirmar").length).toBeGreaterThanOrEqual(2);
+  expect(screen.queryByText("4.8/5.0")).not.toBeInTheDocument();
+  expect(screen.queryByText("Rayo")).not.toBeInTheDocument();
+  expect(screen.getByText(/Sin insignias verificadas/)).toBeInTheDocument();
+  expect(screen.getByText(/no representan ingresos de esta muestra/)).toBeInTheDocument();
+});
+it("productivity warns when the sample reaches its limit", async () => {
+  jest.mocked(orderService.getAll).mockResolvedValue(Array.from({ length: 200 }, (_, i) => ({ id: `sample-${i}`, status: "PENDIENTE" })) as any);
+  render(<Productivity />);
+  expect(await screen.findByRole("region", { name: "Alcance de la productividad" })).toHaveTextContent("Se alcanzó el límite");
+});
