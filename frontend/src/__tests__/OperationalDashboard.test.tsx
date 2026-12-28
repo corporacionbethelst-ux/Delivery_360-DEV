@@ -47,6 +47,7 @@ it("shows real totals and missing measurements without fabricated revenue or gro
   expect(screen.getByTestId("Entregas en curso")).toHaveTextContent("2");
   expect(screen.getByTestId("Turnos en curso")).toHaveTextContent("3");
   expect(screen.getByTestId("Repartidores disponibles")).toHaveTextContent("6");
+  expect(screen.getByRole("region", { name: "Calendario del período" })).toHaveTextContent("UTC");
   expect(screen.getByRole("link", { name: "Repartidores" })).toHaveAttribute(
     "href",
     "/manager/fleet/riders",

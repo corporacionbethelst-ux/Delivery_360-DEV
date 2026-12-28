@@ -2,7 +2,7 @@ from pydantic_settings import BaseSettings
 from typing import List, Optional
 import json
 from pydantic import Field, field_validator, model_validator
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from app.core.business_calendar import DEFAULT_TIMEZONE, validate_timezone
 from app.core.auth_configuration import (
     is_default_secret,
     validate_auth_configuration,
@@ -104,7 +104,7 @@ class Settings(BaseSettings):
     # --- CONFIGURACIÓN DE CELERY ---
     CELERY_BROKER_URL: str = "redis://localhost:6379/0"
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/0"
-    CELERY_TIMEZONE: str = "America/Sao_Paulo"
+    CELERY_TIMEZONE: str = DEFAULT_TIMEZONE
     CELERY_BEAT_ENABLED: bool = False
     WORKER_SLA_MONITOR_ENABLED: bool = False
     WORKER_PRODUCTIVITY_ENABLED: bool = False
@@ -115,10 +115,9 @@ class Settings(BaseSettings):
     @classmethod
     def valid_worker_timezone(cls, value: str) -> str:
         try:
-            ZoneInfo(value)
-        except (ValueError, ZoneInfoNotFoundError):
+            return validate_timezone(value)
+        except ValueError:
             raise ValueError("CELERY_TIMEZONE must be an IANA timezone") from None
-        return value
 
     # --- CONFIGURACIÓN DE PROTECCIÓN DE DATOS (LGPD) ---
     LGPD_RETENTION_DAYS: int = 1825

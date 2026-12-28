@@ -3,12 +3,12 @@
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from datetime import date, datetime, time, timedelta, timezone
-from zoneinfo import ZoneInfo
+from datetime import date, datetime, timedelta, timezone
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 from app.core.config import settings
 from app.core.database import db_url
+from app.core.business_calendar import day_bounds, local_day
 
 
 @asynccontextmanager
@@ -26,21 +26,11 @@ async def worker_session() -> AsyncIterator[AsyncSession]:
 
 
 def period(day: date) -> tuple[datetime, datetime]:
-    zone = ZoneInfo(settings.CELERY_TIMEZONE)
-    start = datetime.combine(day, time(), zone)
-    end = datetime.combine(day + timedelta(days=1), time(), zone)
-    return (
-        start.astimezone(timezone.utc).replace(tzinfo=None),
-        end.astimezone(timezone.utc).replace(tzinfo=None),
-    )
+    return day_bounds(day, settings.CELERY_TIMEZONE)
 
 
 def closed_day(value: str | None, now: datetime | None = None) -> date:
-    today = (
-        (now or datetime.now(timezone.utc))
-        .astimezone(ZoneInfo(settings.CELERY_TIMEZONE))
-        .date()
-    )
+    today = local_day(now or datetime.now(timezone.utc), settings.CELERY_TIMEZONE)
     if value is None:
         return today - timedelta(days=1)
     if not isinstance(value, str) or len(value) != 10:

@@ -8,6 +8,7 @@ from backend.app.core.auth_configuration import (
     validate_auth_configuration,
     validate_jwt_algorithm,
 )
+from backend.app.core.business_calendar import DEFAULT_TIMEZONE, validate_timezone
 
 MAX_VALUE_BYTES = 16 * 1024
 ERROR_CODES = frozenset(
@@ -17,6 +18,7 @@ ERROR_CODES = frozenset(
         "RUNTIME_DATABASE_URL_SYNC",
         "RUNTIME_REDIS_URL",
         "RUNTIME_AUTH",
+        "RUNTIME_TIMEZONE",
     }
 )
 
@@ -101,6 +103,14 @@ def validate_runtime_secret(secret):
     if not isinstance(secret, dict) or not isinstance(secret.get("data"), dict):
         raise RuntimeSecretError("RUNTIME_SECRET")
     data = secret["data"]
+    try:
+        validate_timezone(
+            _value(
+                data, "CELERY_TIMEZONE", "RUNTIME_TIMEZONE", default=DEFAULT_TIMEZONE
+            )
+        )
+    except ValueError:
+        raise RuntimeSecretError("RUNTIME_TIMEZONE") from None
     database = _value(data, "DATABASE_URL", "RUNTIME_DATABASE_URL")
     _connection(database, {"postgresql", "postgresql+asyncpg"}, "RUNTIME_DATABASE_URL")
     redis = _value(data, "REDIS_URL", "RUNTIME_REDIS_URL")

@@ -154,6 +154,13 @@ def main():
                         )
                     ).to_be_enabled()
                 assert len(value["series"]) == days
+                calendar = page.get_by_role("region", name="Calendario del período")
+                expect(calendar).to_be_visible()
+                expect(calendar).to_contain_text(value["timezone"])
+                times = calendar.locator("time")
+                expect(times).to_have_count(2)
+                expect(times.nth(0)).to_have_attribute("datetime", value["period_start"])
+                expect(times.nth(1)).to_have_attribute("datetime", value["period_end"])
                 count = len(reads)
                 name = f"daily-{role}-{days}.csv"
                 ui.save(page, a.artifacts_dir, name, value)

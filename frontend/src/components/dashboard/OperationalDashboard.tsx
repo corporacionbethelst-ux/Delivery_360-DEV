@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import DashboardCalendar from "./DashboardCalendar";
 import {
   Activity,
   Download,
@@ -193,6 +194,7 @@ export default function OperationalDashboard({
             })}{" "}
             · Calendario: {data.timezone}
           </p>
+          <DashboardCalendar period={data} />
           <p className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-blue-950">El CSV incluye la actividad diaria del período consultado. Pedidos y entregas son cohortes distintas; no incluye importes, destinos ni ubicaciones.</p>
           <p className="rounded-xl border border-indigo-100 bg-indigo-50 p-3 text-sm text-indigo-950">El resumen JSON separa la actividad del período y el estado actual. Incluye solo agregados: sin identidades, destinos, ubicaciones ni importes. Puedes adjuntarlo a una revisión; no acredita aceptación.</p>
           <section

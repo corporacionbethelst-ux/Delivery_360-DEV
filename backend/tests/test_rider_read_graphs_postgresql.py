@@ -1,10 +1,10 @@
 """Actual HTTP authentication and bounded profile/order reads on PostgreSQL."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select, update, text
 from sqlalchemy.orm import joinedload
 
 from tests.test_delivery_financial_postgresql import payment_db  # noqa: F401
@@ -14,6 +14,9 @@ from app.core.security import create_access_token
 from app.models.user import User, UserRole
 from app.models.rider import Rider
 from app.models.vehicle import Vehicle
+from app.models.order import Order, OrderStatus
+from app.core.config import settings
+from app.api.v1 import orders as orders_api
 
 
 @pytest.fixture
@@ -46,6 +49,58 @@ async def pg_read_graphs(payment_db):
 
 def headers(uid):
     return {"Authorization": "Bearer " + create_access_token(uid)}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("owner", [True, False])
+@pytest.mark.parametrize(
+    "created,included",
+    [
+        (datetime(2026, 10, 29, 23, 59), True),
+        (datetime(2026, 10, 30, 4), False),
+    ],
+)
+async def test_summary_calendar_and_owner_scope_use_real_postgresql(
+    pg_read_graphs, monkeypatch, owner, created, included
+):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            value = datetime(2026, 10, 30, 3, 30, tzinfo=timezone.utc)
+            return value.astimezone(tz) if tz else value.replace(tzinfo=None)
+
+    monkeypatch.setattr(orders_api, "datetime", Clock)
+    monkeypatch.setattr(settings, "CELERY_TIMEZONE", "America/Caracas")
+    _, sessions, ids, engine = pg_read_graphs
+    async with sessions() as db:
+        await db.execute(update(Order).values(created_at=created))
+        db.add(
+            Order(
+                customer_name="Calendar test",
+                customer_phone="123",
+                pickup_address="A",
+                delivery_address="B",
+                status=OrderStatus.EN_RUTA,
+                created_at=created,
+            )
+        )
+        await db.commit()
+    role = UserRole.REPARTIDOR if owner else UserRole.SUPERADMIN
+    uid = ids["owner"] if owner else ids["staff"]
+    async with sessions() as db:
+        await db.execute(text("SET LOCAL TIME ZONE 'Pacific/Honolulu'"))
+        with Statements(engine) as statements:
+            result = await orders_api.orders_summary(
+                db, SimpleNamespace(id=uid, role=role)
+            )
+        expected = (1 if owner else 2) if included else 0
+        assert result == {
+            "today": {"EN_RUTA": expected} if expected else {},
+            "total_today": expected,
+        }
+        assert len(statements) == (2 if owner else 1)
+        assert "date(" not in statements[-1]
+        assert not db.new and not db.dirty and not db.deleted
 
 
 @pytest.mark.asyncio
