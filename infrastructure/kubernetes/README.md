@@ -67,7 +67,7 @@ Un administrador debe preparar y verificar, antes de cualquier apply:
 - Protección real de los environments con revisores y restricciones de ramas,
   y protección de main descrita en [rulesets](../../.github/rulesets/README.md).
 
-Los chequeos de preflight verifican presencia de claves de runtime, volumen,
+Los chequeos de preflight verifican configuración de runtime, volumen,
 contexto y el certificado TLS para el mismo hostname del plan. Desde la entrega
 305, TLS requiere un Secret `kubernetes.io/tls` con base64 y PEM válidos, clave
 privada correspondiente y una cadena de servidor confiable para ese dominio.
@@ -90,8 +90,45 @@ workflow transmite el mismo `PUBLIC_HOST` utilizado para renderizar el plan.
 Se conservan la confirmación exacta del namespace, el contexto esperado y la
 declaración separada de migraciones/backup.
 
-Esto no prueba la calidad de los secretos de runtime, conectividad de proveedores,
-permisos de escritura, recuperación de backups o compatibilidad de migraciones.
+Desde la entrega 306, los campos inspeccionados del Secret de runtime deben tener
+base64 válido, texto UTF-8 no vacío, sin controles ni espacios en los extremos y
+un máximo de 16 KiB decodificados por valor. Se valida lo siguiente sin imprimir
+valores ni abrir conexiones:
+
+- `DATABASE_URL`: `postgresql://` (normalizado por la API) o
+  `postgresql+asyncpg://`, con host, base de datos y puerto válido si se indica.
+- `REDIS_URL`: `redis://` o `rediss://`, con host, puerto válido y base numérica
+  no negativa cuando se especifica. Se admite ACL, IPv6 y credenciales escapadas.
+- `DATABASE_URL_SYNC`, si se incluye: `postgresql://` o
+  `postgresql+psycopg2://`. Omitir la clave si no se usa; un valor vacío es inválido.
+- `SECRET_KEY`, `JWT_ALGORITHM`, `ALGORITHM` y duraciones JWT, cuando correspondan:
+  la misma política de autenticación de producción de la API, ahora compartida en
+  un módulo puro. Ambos despliegues, staging y producción, requieren clave distinta
+  del ejemplo y al menos 32/48/64 caracteres para HS256/HS384/HS512, sin espacios
+  extremos. Las duraciones deben ser enteros positivos. Se conservan los valores
+  predeterminados de la API: HS256, 30 minutos de acceso y 7 días de renovación.
+
+Los esquemas de las URLs deben estar escritos en minúsculas. Los demás parámetros
+del driver y la existencia, permisos, contraseñas, TLS y alcance de esos servicios
+requieren comprobación administrativa independiente. Los campos adicionales de
+proveedores no se validan ni se transforman en este paso. La configuración local
+de desarrollo conserva su política anterior. El CLI no carga `.env` ni inicializa
+la aplicación para inspeccionar el Secret.
+
+Los errores del runtime muestran únicamente códigos fijos:
+
+| Código | Revisar por canal seguro |
+|---|---|
+| `RUNTIME_SECRET` | Estructura del objeto y su campo `data` |
+| `RUNTIME_DATABASE_URL` | Codificación y formato de la URL de PostgreSQL |
+| `RUNTIME_DATABASE_URL_SYNC` | URL síncrona opcional |
+| `RUNTIME_REDIS_URL` | Codificación y formato de la URL de Redis |
+| `RUNTIME_AUTH` | Clave, algoritmos admitidos y duraciones JWT |
+
+No copiar credenciales en issues o logs para resolver esos errores. Un runtime
+inválido detiene el flujo antes de solicitar TLS/PVC o aplicar recursos. El
+preflight no comprueba conectividad de proveedores, permisos de escritura,
+recuperación de backups o compatibilidad de migraciones.
 La comprobación TLS local tampoco comprueba DNS, el certificado servido por el
 ingress, revocación/OCSP ni renovación futura. Esas verificaciones corresponden al
 entorno definitivo; el workflow mantiene su comprobación HTTPS después del
