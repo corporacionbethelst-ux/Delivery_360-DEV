@@ -1,6 +1,6 @@
 """Actual production catalog, synthetic bounded reads, zero business writes."""
 
-import argparse, csv, io, json
+import argparse, csv, io, json, subprocess, sys
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright, expect
@@ -392,6 +392,7 @@ def main():
             )
         )
         browser.close()
+    subprocess.run([sys.executable, str(Path(__file__).with_name("order-cancellation.browser.py")), "--base-url", base, "--chromium", args.chromium, "--artifacts-dir", str(args.artifacts_dir / "cancellation")], check=True)
 
 
 if __name__ == "__main__":

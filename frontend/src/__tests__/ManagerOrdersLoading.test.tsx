@@ -14,7 +14,7 @@ import { clearStoredTokens, storeTokens } from "@/lib/auth-session";
 import { FeedbackHost } from "@/components/layout/FeedbackHost";
 import { clearFeedback } from "@/lib/feedback";
 const mockRead = jest.fn();
-const mockRouter = { push: jest.fn() };
+const mockRouter = { push: jest.fn(), replace: jest.fn() };
 let mockUser = { id: "admin-a", role: "SUPERADMIN" };
 jest.mock("next/navigation", () => ({
   useRouter: () => mockRouter,
@@ -25,7 +25,7 @@ jest.mock("sonner", () => ({
   toast: { success: jest.fn(), info: jest.fn(), dismiss: jest.fn() },
 }));
 jest.mock("@/stores/authStore", () => ({
-  useAuthStore: () => ({ user: mockUser }),
+  useAuthStore: () => ({ user: mockUser, isAuthenticated: true }),
 }));
 jest.mock("@/lib/csv-export", () => ({ downloadCSV: jest.fn(() => true) }));
 jest.mock("@/lib/api", () => ({
@@ -65,6 +65,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 beforeEach(() => {
+  sessionStorage.clear();
   jest.resetAllMocks();
   jest.mocked(downloadCSV).mockReturnValue(true);
   jest.mocked(api.get).mockImplementation(async (url) => {

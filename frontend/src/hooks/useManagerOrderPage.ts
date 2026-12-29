@@ -76,6 +76,14 @@ export function useManagerOrderPage(
     eventsRef.current.retire();
     setError(catalogReadFailure(e));
   }
+  function invalidateDenied(error: unknown) {
+    if (!deliveryAccessDenied(error)) return;
+    sequence.current++;
+    deny(error);
+    setLoading(false);
+    setLastExport(null);
+    setMessage(catalogReadFailure(error));
+  }
   async function load(input: OrderPageQuery = wanted.current) {
     let query: PreparedOrderQuery;
     try {
@@ -213,6 +221,7 @@ export function useManagerOrderPage(
     blocked,
     exporting,
     lastExport,
+    invalidateDenied,
     load,
     apply,
     go,
