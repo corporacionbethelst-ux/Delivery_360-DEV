@@ -231,11 +231,12 @@ def main():
         expect(numbers.nth(1)).to_have_value("0.10")
         expect(numbers.nth(2)).to_have_value("0.20")
         numbers.nth(2).fill("0.30")
+        page.get_by_role("button", name=re.compile("Guardar cambios", re.I)).click()
         with page.expect_response(
             lambda r: r.request.method == "PATCH"
             and r.url.endswith("/api/v1/orders/" + oid)
         ) as patched:
-            page.get_by_role("button", name=re.compile("Guardar cambios", re.I)).click()
+            page.get_by_role("dialog", name="Confirmar cambios de la orden", exact=True).get_by_role("button", name="Confirmar cambios", exact=True).click()
         assert patched.value.status == 200, patched.value.text()
         assert patched.value.request.post_data_json["expected_pricing_revision"] == 1
         assert patched.value.json()["pricing"]["revision"] == 2
@@ -256,16 +257,19 @@ def main():
             {"delivery_fee": "0.40", "expected_pricing_revision": 2},
         )
         numbers.nth(2).fill("0.50")
+        page.get_by_role("button", name=re.compile("Guardar cambios", re.I)).click()
         with page.expect_response(
             lambda r: r.request.method == "PATCH"
             and r.url.endswith("/api/v1/orders/" + oid)
         ) as stale:
-            page.get_by_role("button", name=re.compile("Guardar cambios", re.I)).click()
+            page.get_by_role("dialog", name="Confirmar cambios de la orden", exact=True).get_by_role("button", name="Confirmar cambios", exact=True).click()
         assert stale.value.status == 412
+        conflict = page.get_by_role("dialog", name="Precio por revisar", exact=True)
+        expect(conflict).to_be_visible()
+        page.screenshot(path=str(out / "edit-conflict-modal.png"), full_page=True)
+        conflict.get_by_role("button", name="Volver", exact=True).click()
         expect(numbers.nth(2)).to_have_value("0.50")
-        expect(
-            page.get_by_role("alert").filter(has_text="precio cambió")
-        ).to_be_visible()
+        expect(page.get_by_role("button", name=re.compile("Guardar cambios", re.I))).to_be_disabled()
         current = call("GET", "/orders/" + oid)
         assert (
             current["pricing"]["revision"] == 3
