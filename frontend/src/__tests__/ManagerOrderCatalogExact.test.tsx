@@ -12,14 +12,14 @@ import { api } from "@/lib/api";
 import { clearStoredTokens, storeTokens } from "@/lib/auth-session";
 import { downloadCSV } from "@/lib/csv-export";
 import { priceOrder } from "@/lib/order-pricing";
-const mockRouter = { push: jest.fn() };
+const mockRouter = { push: jest.fn(), replace: jest.fn() };
 let mockUser = { id: "manager143", role: "GERENTE" };
 jest.mock("next/navigation", () => ({
   useRouter: () => mockRouter,
   usePathname: () => "/manager/operations/orders",
 }));
 jest.mock("@/stores/authStore", () => ({
-  useAuthStore: () => ({ user: mockUser }),
+  useAuthStore: () => ({ user: mockUser, isAuthenticated: true }),
 }));
 jest.mock("@/lib/csv-export", () => ({ downloadCSV: jest.fn(() => true) }));
 jest.mock("@/lib/api", () => ({
@@ -88,6 +88,7 @@ const search = (value: string) => {
 };
 const cards = () => screen.getAllByRole("article");
 beforeEach(() => {
+  sessionStorage.clear();
   jest.resetAllMocks();
   jest.mocked(downloadCSV).mockReturnValue(true);
   mockUser = { id: "manager143", role: "GERENTE" };

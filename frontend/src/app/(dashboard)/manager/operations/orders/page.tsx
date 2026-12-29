@@ -3,7 +3,6 @@ import { showAlert, toast } from "@/lib/feedback";
 import { confirmAction } from "@/lib/feedback";
 
 import { canAssignOrder, orderView } from "@/lib/order-view";
-import { isCancellationReasonValid } from "@/lib/delivery-status";
 import React, {
   useState,
   useEffect,
@@ -43,6 +42,9 @@ import { vehicleService, Vehicle } from "@/services/vehicle.service";
 import { OrderPriceAmount } from "@/components/orders/OperationalOrderPrice";
 import { catalogDate, catalogHttpStatus } from "@/lib/manager-order-catalog";
 import { useManagerOrderPage } from "@/hooks/useManagerOrderPage";
+import { useOrderCancellationGuard } from "@/hooks/useOrderCancellationGuard";
+import { OrderCancellationWorkflow } from "@/components/orders/OrderCancellationWorkflow";
+import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
 import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
 import { OrderFailureDialog } from "@/components/orders/OrderFailureDialog";
 import { OrderSkeleton } from "@/components/loaders/OrderSkeleton";
@@ -56,7 +58,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -76,9 +77,9 @@ export default function OrdersPage() {
   );
   const { user } = useAuthStore();
   return (
-    <SessionOrdersPage
-      key={JSON.stringify([generation, user?.id, user?.role])}
-    />
+    <ManagerPageBoundary scope="manager-order-catalog" roles={["SUPERADMIN", "GERENTE", "OPERADOR"]}>
+      <SessionOrdersPage key={JSON.stringify([generation, user?.id, user?.role])}/>
+    </ManagerPageBoundary>
   );
 }
 
@@ -108,6 +109,10 @@ function loadFailure(error: unknown): string {
 
 function SessionOrdersPage() {
   const { user } = useAuthStore();
+  const [pageGeneration] = useState(() => getCredentialGeneration());
+  const cancellationGuard = useOrderCancellationGuard(user?.id);
+  const [cancellationEpoch, setCancellationEpoch] = useState(0);
+  const canCancel = ["SUPERADMIN", "GERENTE"].includes(user?.role ?? "");
   const requestSequence = useRef(0),
     pageAlive = useRef(true);
   useEffect(() => {
@@ -145,7 +150,6 @@ function SessionOrdersPage() {
     id: string;
     externalId: string;
   } | null>(null);
-  const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
 
   // Estados para Asignación
@@ -177,6 +181,7 @@ function SessionOrdersPage() {
     sendingOtp ||
     changingStatus;
   function retireProposals() {
+    setCancellationEpoch(value => value + 1);
     setOrderToAssign(null);
     setSelectedRiderId("");
     setOrderToCancel(null);
@@ -274,49 +279,41 @@ function SessionOrdersPage() {
     await fetchInitialData();
   };
 
-  // --- Lógica de Cancelación ---
-  const handleDeleteClick = (id: string, externalId: string) => {
-    if (
-      read.blocked ||
-      orders.find((order) => order.id === id)?.assignment_review
-    )
-      return;
-    setOrderToCancel({ id, externalId });
-    setCancelReason("");
-  };
-
-  const confirmCancel = async () => {
-    if (
-      !orderToCancel ||
-      cancelling ||
-      read.blocked ||
-      orders.find((order) => order.id === orderToCancel.id)
-        ?.assignment_review ||
-      !isCancellationReasonValid(cancelReason)
-    )
-      return;
-    setCancelling(true);
-    const task = capturePageTask();
+  function cancellationBlocks(orderId: string) {
+    return read.blocked || cancellationGuard.isBlocked(orderId);
+  }
+  function captureMutationTask(orderId: string) {
+    if (!pageAlive.current || pageGeneration !== getCredentialGeneration()) return null;
     try {
-      await orderService.cancel(orderToCancel.id, cancelReason.trim());
+      const task = capturePageTask();
+      if (task.generation !== pageGeneration || !task.isCurrent()) return null;
+      cancellationGuard.assertAllowed(orderId);
       task.assertCurrent();
-
-      await fetchInitialData();
-      task.assertCurrent();
-      setOrderToCancel(null);
-    } catch (err: any) {
-      if (!task.isCurrent()) return;
-      showAlert(
-        "Error al cancelar: " + (err.response?.data?.detail || err.message),
-      );
-    } finally {
-      if (task.isCurrent()) setCancelling(false);
+      return task;
+    } catch {
+      if (pageAlive.current && pageGeneration === getCredentialGeneration()) {
+        cancellationGuard.refresh();
+        showAlert("Revisa los recordatorios de cancelación y la cuenta antes de enviar nuevos comandos.");
+      }
+      return null;
     }
+  }
+  function retireDeniedData(failure: unknown) {
+    requestSequence.current++;
+    setRiders([]); setCompanyVehicles([]); setRidersLoading(false);
+    setRidersError("El acceso requiere una consulta autorizada antes de usar el catálogo.");
+    setVehiclesError("El acceso requiere una consulta autorizada antes de usar el catálogo.");
+    read.invalidateDenied(failure);
+  }
+  const handleDeleteClick = (id: string, externalId: string) => {
+    if (!canCancel || cancellationBlocks(id) || orders.find(order => order.id === id)?.assignment_review) return;
+    if (!captureMutationTask(id)) return;
+    setOrderToCancel({ id, externalId });
   };
 
   // --- Lógica de Asignación ---
   const canOfferAssignment = (order: OperationalHttpOrder) =>
-    !read.blocked &&
+    !cancellationBlocks(order.id) &&
     !order.assignment_review &&
     (canAssignOrder(orderView(order)) ||
       (order.status === "ASIGNADO" &&
@@ -337,8 +334,9 @@ function SessionOrdersPage() {
       !canAssignOrder(orderView(orderToAssign))
     )
       return;
+    const task = captureMutationTask(orderToAssign.id);
+    if (!task) return;
     setAssigningAuto(true);
-    const task = capturePageTask();
     try {
       const result = await orderService.assignRiderAuto(orderToAssign.id);
       task.assertCurrent();
@@ -370,8 +368,9 @@ function SessionOrdersPage() {
       !canOfferAssignment(orderToAssign)
     )
       return;
+    const task = captureMutationTask(orderToAssign.id);
+    if (!task) return;
     setAssigningManual(true);
-    const task = capturePageTask();
     try {
       await orderService.assignRider(orderToAssign.id, selectedRiderId);
       task.assertCurrent();
@@ -397,10 +396,11 @@ function SessionOrdersPage() {
     nextStatus: OrderStatus,
   ) => {
     if (
-      read.blocked ||
+      cancellationBlocks(orderId) ||
       orders.find((order) => order.id === orderId)?.assignment_review
     )
       return;
+    if (!captureMutationTask(orderId)) return;
     if (nextStatus === "FALLIDO") {
       const order = orders.find((item) => item.id === orderId);
       if (!order || order.status !== "EN_RUTA") return;
@@ -426,12 +426,15 @@ function SessionOrdersPage() {
     quickStatusPending.current = true;
     let task: ReturnType<typeof capturePrivateTask> | undefined;
     try {
-      task = capturePageTask();
+      const captured = captureMutationTask(orderId);
+      if (!captured) return;
+      task = captured;
       if (
         !(await confirmAction(
           `¿Cambiar estado a ${nextStatus.replaceAll("_", " ")}?`,
         )) ||
-        !task.isCurrent()
+        !task.isCurrent() ||
+        !captureMutationTask(orderId)
       )
         return;
       setChangingStatus(true);
@@ -452,14 +455,16 @@ function SessionOrdersPage() {
   };
 
   const sendOtpEmail = async () => {
-    if (!orderToDeliver || deliveryPending.current || read.blocked) return;
+    if (!orderToDeliver || deliveryPending.current || cancellationBlocks(orderToDeliver.id)) return;
+    const captured = captureMutationTask(orderToDeliver.id);
+    if (!captured) return;
     deliveryPending.current = true;
     setSendingOtp(true);
     setDeliveryError(null);
     setOtpEmailNotice(null);
     let task: ReturnType<typeof capturePrivateTask> | undefined;
     try {
-      task = capturePageTask();
+      task = captured;
       const message = await orderService.sendDeliveryOtpEmail(
         orderToDeliver.id,
       );
@@ -476,11 +481,12 @@ function SessionOrdersPage() {
   };
 
   const confirmDelivery = async (checkOnly = false) => {
-    if (!orderToDeliver || deliveryPending.current || read.blocked) return;
+    if (!orderToDeliver || deliveryPending.current || cancellationBlocks(orderToDeliver.id)) return;
+    const task = captureMutationTask(orderToDeliver.id);
+    if (!task) return;
     deliveryPending.current = true;
     setDelivering(true);
     setDeliveryError(null);
-    const task = capturePageTask();
     try {
       const confirmed = checkOnly
         ? await orderService.getById(orderToDeliver.id)
@@ -649,6 +655,17 @@ function SessionOrdersPage() {
   return (
     <div className="p-3 sm:p-6 bg-gray-50 min-h-screen">
       <div className="max-w-7xl mx-auto">
+        <OrderCancellationWorkflow
+          key={cancellationEpoch}
+          owner={user?.id}
+          canCancel={canCancel}
+          proposal={orderToCancel}
+          guard={cancellationGuard}
+          onClose={() => setOrderToCancel(null)}
+          onBusy={setCancelling}
+          onRefresh={fetchInitialData}
+          onDenied={retireDeniedData}
+        />
         {/* Header */}
         <div className="flex min-w-0 flex-col xl:flex-row justify-between items-start xl:items-center gap-5 mb-6 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-violet-50 p-4 sm:p-6 shadow-sm">
           <div className="min-w-0">
@@ -990,7 +1007,7 @@ function SessionOrdersPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {orders.map((order) => {
               const nextActions: OrderStatus[] =
-                read.blocked || order.assignment_review
+                cancellationBlocks(order.id) || order.assignment_review
                   ? []
                   : getNextActions(order.status);
 
@@ -1249,7 +1266,7 @@ function SessionOrdersPage() {
                         </Button>
                       ))}
 
-                      {!read.blocked &&
+                      {canCancel && !cancellationBlocks(order.id) &&
                         !order.assignment_review &&
                         order.status !== "CANCELADO" &&
                         order.status !== "ENTREGADO" &&
@@ -1258,6 +1275,7 @@ function SessionOrdersPage() {
                             variant="outline"
                             size="sm"
                             className="text-red-600 hover:bg-red-50 hover:text-red-700 border-red-200"
+                             aria-label={`Cancelar orden ${reference(order.external_id)}`}
                             onClick={(e) => {
                               e.stopPropagation();
                               handleDeleteClick(order.id, order.external_id);
@@ -1451,7 +1469,7 @@ function SessionOrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {orderToFail && (
+      {orderToFail && !cancellationGuard.isBlocked(orderToFail.id) && (
         <OrderFailureDialog
           key={orderToFail.id}
           order={orderToFail}
@@ -1459,45 +1477,7 @@ function SessionOrdersPage() {
           onRefresh={fetchInitialData}
         />
       )}
-      {/* Diálogo de Cancelación */}
-      <Dialog
-        open={!!orderToCancel}
-        onOpenChange={() => setOrderToCancel(null)}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              ¿Cancelar Orden #{orderToCancel?.externalId}?
-            </DialogTitle>
-            <DialogDescription>
-              Esta acción cambiará el estado a <strong>CANCELADO</strong>.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="py-4">
-            <label className="text-sm font-medium mb-2 block">
-              Motivo obligatorio (8 a 500 caracteres)
-            </label>
-            <Textarea
-              value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              placeholder="..."
-              className="w-full"
-            />
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOrderToCancel(null)}>
-              Volver
-            </Button>
-            <Button
-              variant="destructive"
-              onClick={confirmCancel}
-              disabled={cancelling || !isCancellationReasonValid(cancelReason)}
-            >
-              {cancelling ? "Cancelando..." : "Confirmar"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+
     </div>
   );
 }
