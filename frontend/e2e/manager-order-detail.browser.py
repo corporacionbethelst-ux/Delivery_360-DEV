@@ -1,5 +1,5 @@
 """Production manager order UI with synthetic acknowledgements; no external API or data."""
-import argparse,copy,json,re
+import argparse,copy,json,re,subprocess,sys
 from pathlib import Path
 from urllib.parse import urlparse
 from playwright.sync_api import sync_playwright,expect
@@ -68,4 +68,5 @@ def main():
         state['order_status']=200;page.get_by_role('button',name='Reintentar',exact=True).click();expect(order).to_contain_text('Server Rider 140');passed('denied order reads retire private order and price until an explicit authorized query')
         assert not errors and not rejected and [w['method'] for w in writes]==['PATCH','POST'];passed('only the two allowed synthetic assignment writes occurred; no external traffic or browser exceptions')
         (args.artifacts_dir/'results.json').write_text(json.dumps({'synthetic_api':True,'actual_production_pages':True,'device_timezone':'Asia/Tokyo','checks':checks,'writes':writes,'rejected_mutations':rejected,'page_errors':errors},indent=2));browser.close()
+    subprocess.run([sys.executable,str(Path(__file__).with_name('order-edit.browser.py')),'--base-url',base,'--chromium',args.chromium,'--artifacts-dir',str(args.artifacts_dir/'edit')],check=True)
 if __name__=='__main__':main()

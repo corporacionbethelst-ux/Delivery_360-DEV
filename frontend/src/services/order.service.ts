@@ -312,54 +312,49 @@ export const orderService = {
     if (!id)
       throw new Error("[OrderService] ID de orden requerido para actualizar");
 
-    try {
-      if (data.currency !== undefined && data.currency !== "USD")
-        throw new Error("La moneda de la orden debe ser USD.");
-      const payload = preparePricePayload(data);
-      const task = capturePrivateTask();
-      const response = await api.patch<unknown>(
-        `/orders/${encodeURIComponent(id)}`,
-        payload,
-      );
-      task.assertCurrent();
-      const result = validateHttpOrder(extractData<unknown>(response), id);
+    if (data.currency !== undefined && data.currency !== "USD")
+      throw new Error("La moneda de la orden debe ser USD.");
+    const payload = preparePricePayload(data);
+    const task = capturePrivateTask();
+    const response = await api.patch<unknown>(
+      `/orders/${encodeURIComponent(id)}`,
+      payload,
+    );
+    task.assertCurrent();
+    const result = validateHttpOrder(extractData<unknown>(response), id);
+    if (
+      ["items", "subtotal", "delivery_fee", "total", "declared_value"].some(
+        (key) => key in data,
+      )
+    ) {
+      if (!result.pricing)
+        throw new Error("El servidor no confirmó la revisión de precio.");
+      const expected = data.expected_pricing_revision;
       if (
-        ["items", "subtotal", "delivery_fee", "total", "declared_value"].some(
-          (key) => key in data,
-        )
-      ) {
-        if (!result.pricing)
-          throw new Error("El servidor no confirmó la revisión de precio.");
-        const expected = data.expected_pricing_revision;
+        expected == null
+          ? result.pricing.revision !== 1
+          : ![expected, expected + 1].includes(result.pricing.revision)
+      )
+        throw new Error(
+          "La revisión confirmada no corresponde a la solicitud.",
+        );
+      if (payload.items) confirmItems(payload.items, result.pricing);
+      for (const field of [
+        "subtotal",
+        "delivery_fee",
+        "total",
+        "declared_value",
+      ] as const)
         if (
-          expected == null
-            ? result.pricing.revision !== 1
-            : ![expected, expected + 1].includes(result.pricing.revision)
+          payload[field] !== undefined &&
+          String(payload[field]) !==
+            result.pricing[field === "declared_value" ? "total" : field]
         )
           throw new Error(
-            "La revisión confirmada no corresponde a la solicitud.",
+            "El precio confirmado no coincide con el solicitado.",
           );
-        if (payload.items) confirmItems(payload.items, result.pricing);
-        for (const field of [
-          "subtotal",
-          "delivery_fee",
-          "total",
-          "declared_value",
-        ] as const)
-          if (
-            payload[field] !== undefined &&
-            String(payload[field]) !==
-              result.pricing[field === "declared_value" ? "total" : field]
-          )
-            throw new Error(
-              "El precio confirmado no coincide con el solicitado.",
-            );
-      }
-      return result;
-    } catch (error) {
-      console.error(`[OrderService] Error updating order ${id}:`, error);
-      throw error;
     }
+    return result;
   },
 
   /**

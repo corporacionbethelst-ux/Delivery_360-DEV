@@ -1,6 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, {
+  useEffect,
+  useMemo,
+  useState,
+  useRef,
+  useCallback,
+} from "react";
 import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -35,7 +41,30 @@ import {
   orderService,
   OrderItem,
   PriorityLevel,
+  type Order,
+  type OrderUpdateInput,
 } from "@/services/order.service";
+
+import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import { capturePrivateTask } from "@/lib/private-task";
+import { getCredentialGeneration } from "@/lib/auth-session";
+import { useAuthStore } from "@/stores/authStore";
+import { orderQuoteId } from "@/lib/order-currency-quote";
+import {
+  beginOrderEdit,
+  clearOrderEdit,
+  pendingOrderEdit,
+} from "@/lib/order-edit-session";
+import { saveOrderEdit } from "@/services/order-edit.service";
+import { toast } from "@/lib/feedback";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface EditableOrderItem extends Record<string, unknown> {
   product_name: string;
@@ -61,12 +90,37 @@ const normalizeItems = (
 
 export default function EditOrderPage() {
   const params = useParams();
-  const router = useRouter();
-  const orderId = Array.isArray(params.id) ? params.id[0] : params.id;
-
+  const orderId = typeof params.id === "string" ? params.id : "";
+  return (
+    <ManagerPageBoundary
+      scope={`order-edit:${orderId}`}
+      roles={["SUPERADMIN", "GERENTE", "OPERADOR"]}
+    >
+      <PrivateEditOrder orderId={orderId} />
+    </ManagerPageBoundary>
+  );
+}
+function PrivateEditOrder({ orderId }: { orderId: string }) {
+  const router = useRouter(),
+    { user } = useAuthStore(),
+    actorId = user?.id;
+  const generation = getCredentialGeneration(),
+    alive = useRef(false),
+    busy = useRef(false),
+    sequence = useRef(0);
+  const [needsReview, setNeedsReview] = useState(false);
+  const [loaded, setLoaded] = useState(false),
+    [pending, setPending] = useState(false),
+    [markerIssue, setMarkerIssue] = useState(false);
+  const [review, setReview] = useState<Order | null>(null),
+    [confirmation, setConfirmation] = useState<OrderUpdateInput | null>(null),
+    [adopt, setAdopt] = useState(false);
+  const [message, setMessage] = useState<{
+    title: string;
+    text: string;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const [priceLocked, setPriceLocked] = useState(false);
   const [lockedPricing, setLockedPricing] = useState<ReturnType<
@@ -99,49 +153,129 @@ export default function EditOrderPage() {
       return null;
     }
   }, [items, deliveryFee]);
-  const isEditable = EDITABLE_STATUSES.includes(status) && currency === "USD";
+  const isEditable =
+    loaded &&
+    !needsReview &&
+    !loading &&
+    !saving &&
+    !pending &&
+    !markerIssue &&
+    EDITABLE_STATUSES.includes(status) &&
+    currency === "USD";
 
-  useEffect(() => {
-    const loadOrder = async () => {
-      if (!orderId) return;
+  const applyOrder = useCallback((order: Order) => {
+    setExternalId(order.external_id || order.id.slice(0, 8));
+    setStatus(order.status);
+    setCurrency(order.currency ?? undefined);
+    setCustomerName(order.customer_name || "");
+    setCustomerPhone(order.customer_phone || "");
+    setCustomerEmail(order.customer_email || "");
+    setPickupAddress(order.pickup_address || "");
+    setPickupName(order.pickup_name || "");
+    setPickupPhone(order.pickup_phone || "");
+    setDeliveryAddress(order.delivery_address || "");
+    setDeliveryReference(order.delivery_reference || "");
+    setDeliveryInstructions(order.delivery_instructions || "");
+    setDeliveryFee(order.pricing?.delivery_fee ?? "");
+    setRevision(order.pricing?.revision ?? null);
+    setExactLoaded(!!order.pricing);
+    setPriceLocked(order.collection_locked === true);
+    setLockedPricing(order.pricing ?? null);
+    setPriority(order.priority || "NORMAL");
+    setItems(normalizeItems(order.pricing?.items ?? order.items));
+    setLoaded(true);
+    setNeedsReview(false);
+  }, []);
+  const retire = useCallback(() => {
+    setLoaded(false);
+    setNeedsReview(true);
+    setAdopt(false);
+    setExternalId("");
+    setStatus("");
+    setCurrency(undefined);
+    setDeliveryFee("");
+    setExactLoaded(false);
+    setPriceLocked(false);
+    setReview(null);
+    setConfirmation(null);
+    setCustomerName("");
+    setCustomerPhone("");
+    setCustomerEmail("");
+    setPickupAddress("");
+    setPickupName("");
+    setPickupPhone("");
+    setDeliveryAddress("");
+    setDeliveryReference("");
+    setDeliveryInstructions("");
+    setItems([{ product_name: "", quantity: "1", unit_price: "0.00" }]);
+    setLockedPricing(null);
+    setRevision(null);
+  }, []);
+  const loadOrder = useCallback(
+    async (initial = false) => {
+      if (!actorId || busy.current || generation !== getCredentialGeneration())
+        return;
+      busy.current = true;
+      const ticket = ++sequence.current;
+      let task: ReturnType<typeof capturePrivateTask> | undefined;
+      const current = () =>
+        alive.current &&
+        ticket === sequence.current &&
+        generation === getCredentialGeneration() &&
+        (!task || task.isCurrent());
       setLoading(true);
-      setError(null);
-
+      setReview(null);
+      setNeedsReview(true);
       try {
+        task = capturePrivateTask();
+        if (task.generation !== generation) return;
+        orderQuoteId(orderId);
         const order = await orderService.getById(orderId);
-        setExternalId(order.external_id || order.id.slice(0, 8));
-        setStatus(order.status);
-        setCurrency(order.currency ?? undefined);
-        setCustomerName(order.customer_name || "");
-        setCustomerPhone(order.customer_phone || "");
-        setCustomerEmail(order.customer_email || "");
-        setPickupAddress(order.pickup_address || "");
-        setPickupName(order.pickup_name || "");
-        setPickupPhone(order.pickup_phone || "");
-        setDeliveryAddress(order.delivery_address || "");
-        setDeliveryReference(order.delivery_reference || "");
-        setDeliveryInstructions(order.delivery_instructions || "");
-        setDeliveryFee(order.pricing?.delivery_fee ?? "");
-        setRevision(order.pricing?.revision ?? null);
-        setExactLoaded(!!order.pricing);
-        setPriceLocked(order.collection_locked === true);
-        setLockedPricing(order.pricing ?? null);
-        setPriority(order.priority || "NORMAL");
-        setItems(normalizeItems(order.pricing?.items ?? order.items));
-      } catch (err: any) {
-        console.error("Error cargando orden para edición:", err);
-        setError(
-          err.response?.data?.detail ||
-            err.message ||
-            "No se pudo cargar la orden.",
-        );
+        task.assertCurrent();
+        if (!current()) return;
+        if (order.id !== orderId)
+          throw new Error("Identidad de orden por confirmar");
+        setReview(order);
+        if (initial) applyOrder(order);
+        setMessage(null);
+      } catch (error) {
+        if (!current()) return;
+        const failure = error as {
+          status?: number;
+          response?: { status?: number };
+        };
+        if (
+          [401, 403].includes(failure?.status ?? failure?.response?.status ?? 0)
+        )
+          retire();
+        setMessage({
+          title: "Orden por confirmar",
+          text: "No se pudo confirmar esta consulta de la orden. Un fallo no significa que la orden esté vacía. Consulta de nuevo; el borrador de esta sesión, cuando existe, se conserva y no se envía automáticamente.",
+        });
       } finally {
-        setLoading(false);
+        if (current()) {
+          setLoading(false);
+          busy.current = false;
+        }
       }
+    },
+    [actorId, orderId, generation, applyOrder, retire],
+  );
+  useEffect(() => {
+    const requests = sequence;
+    alive.current = true;
+    try {
+      if (actorId) setPending(pendingOrderEdit(actorId, orderId));
+    } catch {
+      setMarkerIssue(true);
+    }
+    void loadOrder(true);
+    return () => {
+      alive.current = false;
+      requests.current++;
+      busy.current = false;
     };
-
-    void loadOrder();
-  }, [orderId]);
+  }, [actorId, orderId, loadOrder]);
 
   const addItem = () => {
     setItems((prev) => [
@@ -170,10 +304,15 @@ export default function EditOrderPage() {
     });
   };
 
-  const handleSave = async (event: React.FormEvent) => {
+  const prepareSave = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!orderId) return;
-
+    if (!actorId || busy.current || generation !== getCredentialGeneration())
+      return;
+    try {
+      if (capturePrivateTask().generation !== generation) return;
+    } catch {
+      return;
+    }
     if (
       !isEditable ||
       (!priceLocked &&
@@ -181,91 +320,359 @@ export default function EditOrderPage() {
       !pickupAddress.trim() ||
       !deliveryAddress.trim()
     ) {
-      setError(
-        "Completa dirección de recogida, dirección de entrega y al menos un producto válido.",
-      );
+      setMessage({
+        title: "Revisa el borrador",
+        text: "Completa dirección de recogida, dirección de entrega y productos válidos antes de guardar.",
+      });
       return;
     }
-
-    setSaving(true);
-    setError(null);
-
+    setConfirmation({
+      pickup_address: pickupAddress.trim(),
+      pickup_contact: pickupName.trim(),
+      pickup_phone: pickupPhone.trim(),
+      delivery_address: deliveryAddress.trim(),
+      delivery_reference: deliveryReference.trim(),
+      delivery_instructions: deliveryInstructions.trim(),
+      ...(!priceLocked && preview
+        ? {
+            items: preview.items.map((item) => ({
+              ...item,
+              product_name: String(item.product_name).trim(),
+              quantity: item.quantity!,
+              unit_price: item.unit_price!,
+            })),
+            currency: "USD",
+            expected_pricing_revision: revision,
+            subtotal: preview.subtotal,
+            delivery_fee: preview.delivery_fee,
+            total: preview.total,
+          }
+        : {}),
+      priority,
+    });
+  };
+  const confirmSave = async () => {
+    const payload = confirmation;
+    if (
+      !actorId ||
+      !payload ||
+      busy.current ||
+      !isEditable ||
+      generation !== getCredentialGeneration()
+    )
+      return;
+    let task: ReturnType<typeof capturePrivateTask>;
     try {
-      const updated = await orderService.update(orderId, {
-        pickup_address: pickupAddress.trim(),
-        pickup_contact: pickupName.trim() || undefined,
-        pickup_phone: pickupPhone.trim() || undefined,
-        delivery_address: deliveryAddress.trim(),
-        delivery_reference: deliveryReference.trim() || undefined,
-        delivery_instructions: deliveryInstructions.trim() || undefined,
-        ...(!priceLocked && preview
-          ? {
-              items: preview.items.map((item) => ({
-                ...item,
-                product_name: String(item.product_name).trim(),
-                quantity: item.quantity!,
-                unit_price: item.unit_price!,
-              })),
-              currency: "USD",
-              expected_pricing_revision: revision,
-              subtotal: preview.subtotal,
-              delivery_fee: preview.delivery_fee,
-              total: preview.total,
-            }
-          : {}),
-        priority,
-      });
-
+      task = capturePrivateTask();
+      if (task.generation !== generation) return;
+    } catch {
+      return;
+    }
+    const ticket = ++sequence.current;
+    const current = () =>
+      alive.current &&
+      ticket === sequence.current &&
+      task.isCurrent() &&
+      generation === getCredentialGeneration();
+    busy.current = true;
+    setSaving(true);
+    setConfirmation(null);
+    setReview(null);
+    try {
+      beginOrderEdit(actorId, orderId);
+      setPending(true);
+    } catch {
+      if (current()) {
+        setMarkerIssue(true);
+        setMessage({
+          title: "No se inició el guardado",
+          text: "No se pudo conservar el aviso local o ya existe uno. No se inició un nuevo PATCH. Revisa el estado actual antes de continuar.",
+        });
+        setSaving(false);
+        busy.current = false;
+      }
+      return;
+    }
+    try {
+      const updated = await saveOrderEdit(orderId, payload);
+      task.assertCurrent();
+      if (!current()) return;
+      try {
+        clearOrderEdit(actorId, orderId);
+      } catch {
+        setMarkerIssue(true);
+        setMessage({
+          title: "Guardado confirmado; aviso por retirar",
+          text: "El servidor confirmó los campos enviados, pero no se pudo retirar el aviso de esta pestaña. Consulta la versión actual antes de continuar.",
+        });
+        return;
+      }
+      setPending(false);
+      toast.success("El servidor confirmó los campos enviados.");
       router.push(`/manager/operations/orders/${updated.id}`);
-    } catch (err: any) {
-      console.error("Error actualizando orden:", err);
-      setError(
-        err.response?.status === 412
-          ? "El precio cambió mientras editabas. Tu borrador sigue aquí; revisa la versión actual en otra pestaña y recarga antes de volver a guardar."
-          : err.response?.data?.detail ||
-              err.message ||
-              "No se pudo actualizar la orden.",
-      );
+    } catch (error) {
+      if (!current()) return;
+      const failure = error as {
+          status?: number;
+          response?: { status?: number };
+        },
+        code = failure?.status ?? failure?.response?.status;
+      if (code === 401 || code === 403) retire();
+      setMessage({
+        title:
+          code === 412
+            ? "Precio por revisar"
+            : "Resultado del guardado por confirmar",
+        text:
+          code === 412
+            ? "El precio cambió mientras editabas. Tu borrador sigue aquí; consulta la versión actual antes de decidir qué conservar. No se repite el PATCH."
+            : "No se pudo confirmar el resultado. El aviso local bloquea nuevos envíos, incluso después de recargar. Consulta la versión actual; este aviso no prueba que el servidor rechazara ni cancelara la edición.",
+      });
     } finally {
-      setSaving(false);
+      if (current()) {
+        setSaving(false);
+        busy.current = false;
+      }
     }
   };
+  const adoptReview = () => {
+    if (
+      !actorId ||
+      !review ||
+      busy.current ||
+      saving ||
+      loading ||
+      generation !== getCredentialGeneration()
+    )
+      return;
+    try {
+      if (capturePrivateTask().generation !== generation) return;
+      clearOrderEdit(actorId, orderId);
+      applyOrder(review);
+      setPending(false);
+      setMarkerIssue(false);
+      setAdopt(false);
+      setMessage(null);
+    } catch {
+      setAdopt(false);
+      setMarkerIssue(true);
+      setMessage({
+        title: "Aviso local por revisar",
+        text: "No se pudo retirar el aviso. El guardado permanece bloqueado; no se envió ninguna edición.",
+      });
+    }
+  };
+  const dialogs = (
+    <>
+      <Dialog
+        open={!!message}
+        onOpenChange={(open) => {
+          if (!open) setMessage(null);
+        }}
+      >
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto rounded-xl sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="pr-6">{message?.title}</DialogTitle>
+            <DialogDescription>{message?.text}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setMessage(null)}>
+              Volver
+            </Button>
+            <Button
+              disabled={loading || saving}
+              onClick={() => void loadOrder(!loaded)}
+            >
+              Consultar estado actual
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={!!confirmation}
+        onOpenChange={(open) => {
+          if (!open) setConfirmation(null);
+        }}
+      >
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto rounded-xl sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="pr-6">
+              Confirmar cambios de la orden
+            </DialogTitle>
+            <DialogDescription>
+              Revisa los datos que se enviarán. Los campos opcionales vacíos se
+              guardarán vacíos. La confirmación no evita cambios concurrentes de
+              otros operadores.
+            </DialogDescription>
+          </DialogHeader>
+          <dl className="space-y-3 break-words text-sm">
+            <div>
+              <dt className="font-semibold">Recogida</dt>
+              <dd>{confirmation?.pickup_address}</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Entrega</dt>
+              <dd>{confirmation?.delivery_address}</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Prioridad</dt>
+              <dd>{confirmation?.priority}</dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Precio</dt>
+              <dd>
+                {priceLocked
+                  ? "Protegido: no se envían productos ni importes."
+                  : `${exactMoneyLabel(confirmation?.total as string | undefined)} · revisión cargada ${revision ?? "histórica sin revisión"}`}
+              </dd>
+            </div>
+          </dl>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setConfirmation(null)}>
+              Volver al borrador
+            </Button>
+            <Button
+              onClick={() => void confirmSave()}
+              disabled={saving || loading || pending || markerIssue}
+            >
+              Confirmar cambios
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={adopt} onOpenChange={setAdopt}>
+        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto rounded-xl sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="pr-6">
+              Usar la versión consultada
+            </DialogTitle>
+            <DialogDescription>
+              Se descartará el borrador visible y se cargará la versión obtenida
+              por GET. Si hay un aviso local, se retirará solo de esta pestaña.
+              Esta acción no cancela el PATCH anterior ni acredita que fallara;
+              tampoco es un comprobante de esa edición.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setAdopt(false)}>
+              Conservar borrador
+            </Button>
+            <Button
+              disabled={!review || loading || saving}
+              onClick={adoptReview}
+            >
+              Cargar versión y retirar aviso
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 
-  if (loading) {
+  if (!loaded)
     return (
-      <div className="p-8 flex flex-col items-center justify-center min-h-[60vh]">
-        <Loader2 className="h-10 w-10 animate-spin text-blue-600 mb-4" />
-        <p className="text-gray-500">Cargando orden...</p>
+      <div className="mx-auto max-w-5xl space-y-4 p-4 sm:p-6">
+        {dialogs}
+        <section className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-indigo-50 p-5">
+          <h1 className="text-2xl font-bold">Editar Orden</h1>
+          <p role="status" className="mt-3 text-sm text-slate-600">
+            {loading
+              ? "Consultando la orden…"
+              : "Orden por confirmar. No hay una versión verificada para mostrar."}
+          </p>
+          <Button
+            className="mt-4"
+            disabled={loading || saving}
+            onClick={() => void loadOrder(true)}
+          >
+            Consultar orden
+          </Button>
+        </section>
       </div>
     );
-  }
 
   return (
-    <div className="p-6 bg-gray-50 min-h-screen">
+    <div
+      aria-busy={loading || saving}
+      className="min-w-0 bg-gray-50 min-h-screen p-4 sm:p-6"
+    >
+      {dialogs}
       <div className="max-w-5xl mx-auto space-y-6">
-        <div className="flex items-center gap-4">
-          <Button variant="outline" size="icon" onClick={() => router.back()}>
+        <div className="flex min-w-0 items-start gap-4">
+          <Button
+            aria-label="Volver"
+            variant="outline"
+            size="icon"
+            onClick={() => router.back()}
+          >
             <ArrowLeft className="w-5 h-5" />
           </Button>
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+          <div className="min-w-0">
+            <h1 className="min-w-0 break-words text-2xl font-bold text-gray-900">
               <Package className="w-6 h-6 text-blue-600" />
               Editar Orden #{externalId}
             </h1>
             <p className="text-sm text-gray-500">
-              Reutiliza el flujo visual de nueva orden; los datos del cliente
-              quedan bloqueados.
+              Revisa direcciones, productos y precio antes de confirmar. Los
+              datos del cliente se conservan.
             </p>
           </div>
         </div>
 
-        {error && (
-          <Alert variant="destructive" className="bg-red-50 border-red-200">
-            <AlertCircle className="h-4 w-4" />
-            <AlertTitle>Error</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
+        <section
+          aria-label="Revisión de edición"
+          className="min-w-0 rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 via-white to-indigo-50 p-4 shadow-sm"
+        >
+          <h2 className="font-semibold text-sky-950">
+            Borrador y versión consultada
+          </h2>
+          <p className="mt-2 text-sm text-slate-600">
+            Consultar no reemplaza el borrador ni repite el guardado. El aviso
+            local, cuando existe, pertenece a esta cuenta, orden y pestaña; no
+            cancela cambios que ya se hayan procesado.
+          </p>
+          {(pending || markerIssue || needsReview) && (
+            <p
+              role="status"
+              className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
+            >
+              Hay una edición o consulta por revisar. Nuevos guardados
+              bloqueados hasta consultar y decidir qué versión conservar.
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loading || saving}
+              onClick={() => void loadOrder(false)}
+            >
+              Consultar estado actual
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!review || loading || saving}
+              onClick={() => setAdopt(true)}
+            >
+              Revisar versión consultada
+            </Button>
+          </div>
+          {review && (
+            <div className="mt-3 break-words text-xs leading-5 text-slate-600">
+              <p>
+                Versión leída: {review.status} · revisión de precio{" "}
+                {review.pricing?.revision ?? "sin confirmar"}.
+              </p>
+              <p>
+                Recogida consultada: {review.pickup_address || "No informada"}
+              </p>
+              <p>
+                Entrega consultada: {review.delivery_address || "No informada"}
+              </p>
+            </div>
+          )}
+        </section>
 
         {priceLocked && (
           <p
@@ -308,10 +715,10 @@ export default function EditOrderPage() {
         )}
 
         <form
-          onSubmit={handleSave}
+          onSubmit={prepareSave}
           className="grid grid-cols-1 lg:grid-cols-3 gap-6"
         >
-          <div className="lg:col-span-2 space-y-6">
+          <div className="min-w-0 lg:col-span-2 space-y-6">
             <Card className="border-gray-200 bg-gray-50/60">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base">
@@ -323,8 +730,9 @@ export default function EditOrderPage() {
               </CardHeader>
               <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Nombre *</Label>
+                  <Label htmlFor="edit-customerName">Nombre *</Label>
                   <Input
+                    id="edit-customerName"
                     value={customerName}
                     readOnly
                     disabled
@@ -332,8 +740,9 @@ export default function EditOrderPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Teléfono</Label>
+                  <Label htmlFor="edit-customerPhone">Teléfono</Label>
                   <Input
+                    id="edit-customerPhone"
                     value={customerPhone}
                     readOnly
                     disabled
@@ -341,8 +750,9 @@ export default function EditOrderPage() {
                   />
                 </div>
                 <div className="space-y-2 md:col-span-2">
-                  <Label>Email</Label>
+                  <Label htmlFor="edit-customerEmail">Email</Label>
                   <Input
+                    id="edit-customerEmail"
                     type="email"
                     value={customerEmail}
                     readOnly
@@ -361,8 +771,11 @@ export default function EditOrderPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <Label>Dirección de recogida *</Label>
+                  <Label htmlFor="edit-pickupAddress">
+                    Dirección de recogida *
+                  </Label>
                   <Input
+                    id="edit-pickupAddress"
                     value={pickupAddress}
                     onChange={(event) => setPickupAddress(event.target.value)}
                     disabled={!isEditable}
@@ -370,16 +783,22 @@ export default function EditOrderPage() {
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
-                    <Label>Nombre del punto de recogida</Label>
+                    <Label htmlFor="edit-pickupName">
+                      Nombre del punto de recogida
+                    </Label>
                     <Input
+                      id="edit-pickupName"
                       value={pickupName}
                       onChange={(event) => setPickupName(event.target.value)}
                       disabled={!isEditable}
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label>Teléfono de recogida</Label>
+                    <Label htmlFor="edit-pickupPhone">
+                      Teléfono de recogida
+                    </Label>
                     <Input
+                      id="edit-pickupPhone"
                       value={pickupPhone}
                       onChange={(event) => setPickupPhone(event.target.value)}
                       disabled={!isEditable}
@@ -387,16 +806,22 @@ export default function EditOrderPage() {
                   </div>
                 </div>
                 <div className="space-y-2">
-                  <Label>Dirección de entrega *</Label>
+                  <Label htmlFor="edit-deliveryAddress">
+                    Dirección de entrega *
+                  </Label>
                   <Input
+                    id="edit-deliveryAddress"
                     value={deliveryAddress}
                     onChange={(event) => setDeliveryAddress(event.target.value)}
                     disabled={!isEditable}
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Referencia de entrega</Label>
+                  <Label htmlFor="edit-deliveryReference">
+                    Referencia de entrega
+                  </Label>
                   <Input
+                    id="edit-deliveryReference"
                     value={deliveryReference}
                     onChange={(event) =>
                       setDeliveryReference(event.target.value)
@@ -405,8 +830,11 @@ export default function EditOrderPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Instrucciones</Label>
+                  <Label htmlFor="edit-deliveryInstructions">
+                    Instrucciones
+                  </Label>
                   <Textarea
+                    id="edit-deliveryInstructions"
                     value={deliveryInstructions}
                     onChange={(event) =>
                       setDeliveryInstructions(event.target.value)
@@ -442,6 +870,7 @@ export default function EditOrderPage() {
                     <div className="space-y-1">
                       <Label className="text-xs">Producto *</Label>
                       <Input
+                        aria-label={`Producto ${index + 1}`}
                         value={item.product_name}
                         onChange={(event) =>
                           updateItem(index, "product_name", event.target.value)
@@ -452,6 +881,7 @@ export default function EditOrderPage() {
                     <div className="space-y-1">
                       <Label className="text-xs">Cant.</Label>
                       <Input
+                        aria-label={`Cantidad ${index + 1}`}
                         type="number"
                         min="0.001"
                         step="0.001"
@@ -465,6 +895,7 @@ export default function EditOrderPage() {
                     <div className="space-y-1">
                       <Label className="text-xs">Precio</Label>
                       <Input
+                        aria-label={`Precio unitario ${index + 1}`}
                         type="number"
                         min="0"
                         step="0.01"
@@ -479,6 +910,7 @@ export default function EditOrderPage() {
                       type="button"
                       variant="ghost"
                       size="icon"
+                      aria-label={`Quitar producto ${index + 1}`}
                       onClick={() => removeItem(index)}
                       disabled={
                         !isEditable || priceLocked || items.length === 1
@@ -493,7 +925,7 @@ export default function EditOrderPage() {
           </div>
 
           <div>
-            <Card className="sticky top-6 shadow-lg border-blue-200 bg-white">
+            <Card className="min-w-0 sticky top-6 shadow-lg border-blue-200 bg-white">
               <CardHeader className="bg-blue-50 border-b border-blue-100">
                 <CardTitle className="text-lg text-blue-900">
                   Resumen Financiero
@@ -501,11 +933,15 @@ export default function EditOrderPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <Label className="flex items-center gap-2">
+                  <Label
+                    htmlFor="edit-deliveryFee"
+                    className="flex items-center gap-2"
+                  >
                     <DollarSign className="w-4 h-4 text-gray-500" /> Costo de
                     envío
                   </Label>
                   <Input
+                    id="edit-deliveryFee"
                     type="number"
                     min="0"
                     step="0.01"
@@ -515,8 +951,9 @@ export default function EditOrderPage() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Prioridad</Label>
+                  <Label htmlFor="edit-priority">Prioridad</Label>
                   <select
+                    id="edit-priority"
                     value={priority}
                     onChange={(event) =>
                       setPriority(event.target.value as PriorityLevel)
@@ -548,7 +985,7 @@ export default function EditOrderPage() {
                   </div>
                   <div className="flex justify-between text-lg font-bold border-t pt-2">
                     <span>Total</span>
-                    <span>
+                    <span className="break-all">
                       {exactMoneyLabel(
                         (priceLocked ? lockedPricing : preview)?.total,
                       )}
