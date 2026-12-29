@@ -128,3 +128,22 @@ it('shows online availability with GPS paused and allows explicit offline withou
   expect(geo.getCurrentPosition).not.toHaveBeenCalled(); expect(riderService.sendHeartbeat).not.toHaveBeenCalled();
   expect(riderService.toggleOnline).toHaveBeenCalledWith(mockFixture.report.rider_id, false);
 });
+it('forbidden profile refresh disposes the owned GPS watch without declaring an offline server acknowledgement', async () => {
+  await connect();
+  jest.mocked(riderService.getProfile).mockRejectedValueOnce({ status: 403 });
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  await screen.findByRole('dialog', { name: 'Panel por confirmar' });
+  expect(geo.clearWatch).toHaveBeenCalledWith(0);
+  expect(riderService.toggleOnline).not.toHaveBeenCalled();
+  expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
+});
+it('transient profile refresh does not restart or discard the current GPS intent', async () => {
+  await connect();
+  jest.mocked(riderService.getProfile).mockRejectedValueOnce({ status: 503 });
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar' }));
+  await screen.findByRole('dialog', { name: 'Panel por confirmar' });
+  expect(geo.clearWatch).not.toHaveBeenCalled();
+  expect(riderService.toggleOnline).not.toHaveBeenCalled();
+  expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
+  expect(geo.watchPosition).toHaveBeenCalledTimes(1);
+});

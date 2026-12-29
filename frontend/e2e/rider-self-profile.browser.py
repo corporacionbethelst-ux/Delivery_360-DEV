@@ -174,5 +174,6 @@ def main():
         browser.close()
     subprocess.run([sys.executable,str(Path(__file__).with_name('rider-self-documents.browser.py')),'--base-url',base,'--chromium',args.chromium,'--artifacts-dir',str(args.artifacts_dir/'documents')],check=True)
     subprocess.run([sys.executable,str(Path(__file__).with_name('rider-productivity.browser.py')),'--base-url',base,'--chromium',args.chromium,'--artifacts-dir',str(args.artifacts_dir/'productivity')],check=True)
+    subprocess.run([sys.executable,str(Path(__file__).with_name('rider-dashboard.browser.py')),'--base-url',base,'--chromium',args.chromium,'--artifacts-dir',str(args.artifacts_dir/'dashboard')],check=True)
 if __name__ == '__main__':
     main()

@@ -172,7 +172,7 @@ def main():
 
         page.on("request", track)
         # Reload to observe every financial consumer on the dashboard.
-        with page.expect_response(lambda response: response.request.method == "GET" and response.url.endswith("/api/v1/orders/my/overview")) as overview_response:
+        with page.expect_response(lambda response: response.request.method == "GET" and response.url.endswith("/api/v1/orders/my/overview")) as overview_response, page.expect_response(lambda response: response.request.method == "GET" and response.url.endswith("/api/v1/financial/riders/me/report")) as dashboard_report_response, page.expect_response(lambda response: response.request.method == "GET" and response.url.endswith("/api/v1/payouts/balance/exact")) as dashboard_balance_response:
             page.reload(wait_until="domcontentloaded")
         assert overview_response.value.status == 200
         overview = overview_response.value.json()
@@ -198,6 +198,14 @@ def main():
             queue.scroll_into_view_if_needed()
             assert queue.evaluate("e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth}")
             page.screenshot(path=str(out / f"rider-overview-{width}.png"), animations="disabled")
+        cuts = page.get_by_role("region", name="Cortes de las consultas del panel")
+        expect(cuts.locator("time").nth(0)).to_have_attribute("datetime", dashboard_report_response.value.json()["generated_at"])
+        expect(cuts.locator("time").nth(1)).to_have_attribute("datetime", dashboard_balance_response.value.json()["generated_at"])
+        for width in (1440, 390, 320):
+            page.set_viewport_size({"width":width,"height":950})
+            cuts.scroll_into_view_if_needed()
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            page.screenshot(path=str(out / f"rider-panel-cuts-{width}.png"), animations="disabled")
         page.route("**/api/v1/orders/my/overview", lambda route: route.fulfill(status=503, json={"detail":"Synthetic isolated read failure"}))
         page.get_by_role("button", name="Actualizar", exact=True).click()
         failure = page.get_by_role("dialog", name="Órdenes por confirmar")
@@ -208,6 +216,18 @@ def main():
         failure.get_by_role("button", name="Reintentar", exact=True).click()
         expect(page.get_by_role("dialog", name="Órdenes por confirmar")).to_have_count(0)
         expect(queue).to_be_visible()
+        page.route("**/api/v1/financial/riders/me/report", lambda route: route.fulfill(status=503, json={"detail":"Synthetic isolated panel financial failure"}))
+        page.get_by_role("button", name="Actualizar", exact=True).click()
+        financial_failure = page.get_by_role("dialog", name="Cifras USD por confirmar", exact=True)
+        expect(financial_failure).to_be_visible()
+        expect(page.get_by_role("dialog")).to_have_count(1)
+        assert page.locator('section[aria-label="Cortes de las consultas del panel"] time').count() == 1
+        page.screenshot(path=str(out / "rider-panel-money-error-320.png"), animations="disabled")
+        page.unroute("**/api/v1/financial/riders/me/report")
+        financial_failure.get_by_role("button", name="Reintentar", exact=True).click()
+        expect(financial_failure).to_have_count(0)
+        expect(cuts.locator("time")).to_have_count(2)
+        passed("real dashboard preserves independently confirmed balance and cutoffs through a financial read outage with centered GET recovery")
         page.set_viewport_size({"width":1440,"height":1100})
         with page.expect_response(lambda r: "/api/v1/deliveries/my/completed?limit=10&offset=0" in r.url and r.request.method == "GET") as history_response:
             page.goto(base + "/rider/productivity", wait_until="domcontentloaded")
