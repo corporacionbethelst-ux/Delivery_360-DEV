@@ -97,6 +97,7 @@ export function OrderCancellationWorkflow(props: Props) {
       return;
     }
     try {
+      captured.assertCurrent(); if (!current()) return;
       await orderService.cancel(order.id, reason.trim());
       captured.assertCurrent(); if (!current()) return;
       let cleared = true;
@@ -129,6 +130,7 @@ export function OrderCancellationWorkflow(props: Props) {
     setReview(null); setRetiring(false); setNotice(null);
     try {
       const raw = readCancellationReminder(owner!, order.id)?.raw ?? null;
+      captured.assertCurrent(); if (!current()) return;
       const result = await orderService.getById(order.id);
       captured.assertCurrent(); if (!current() || targetRef.current?.id !== order.id) return;
       if ((readCancellationReminder(owner!, order.id)?.raw ?? null) !== raw) {

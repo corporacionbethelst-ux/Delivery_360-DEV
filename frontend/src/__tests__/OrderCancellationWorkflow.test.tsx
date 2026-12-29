@@ -160,3 +160,13 @@ it("does not restore a private recovery read after unmount", async () => {
   expect(screen.queryByText(reason)).not.toBeInTheDocument(); expect(onRefresh).not.toHaveBeenCalled();
   expect(readCancellationReminder(owner, order.id)).not.toBeNull();
 });
+
+it("rejects a recovery GET for another order without enabling local retirement", async () => {
+  const raw = beginCancellationReminder(owner, order.id);
+  jest.mocked(api.get).mockResolvedValue({ ...order, id: "other-order", status: "CANCELADO", cancellation_reason: reason });
+  render(<Harness initiallyOpen={false}/>); const modal = await openReminder();
+  fireEvent.click(within(modal).getByRole("button", { name: "Consultar estado actual" }));
+  await within(modal).findByText(/No se pudo verificar la consulta/);
+  expect(within(modal).getByRole("button", { name: "Retirar recordatorio tras revisar" })).toBeDisabled();
+  expect(readCancellationReminder(owner, order.id)?.raw).toBe(raw); expect(api.patch).not.toHaveBeenCalled();
+});
