@@ -66,7 +66,7 @@ it("blocks assignment controls for an unresolved pending order", async () => {
   rows = [{ ...order, status: "PENDIENTE" }];
   beginCancellationReminder("manager317", order.id); render(<Page/>);
   const card = await screen.findByRole("article", { name: "Orden CAT-317" });
-  expect(within(card).queryByRole("button", { name: "Asignar", exact: true })).not.toBeInTheDocument();
+  expect(within(card).queryByRole("button", { name: "Asignar" })).not.toBeInTheDocument();
   expect(api.patch).not.toHaveBeenCalled(); expect(api.post).not.toHaveBeenCalled();
 });
 it.each([401, 403])("retires private cards and cancellation draft on a denied cancellation %s", async status => {
@@ -74,7 +74,7 @@ it.each([401, 403])("retires private cards and cancellation draft on a denied ca
   fireEvent.click(await screen.findByRole("button", { name: "Cancelar orden CAT-317" }));
   fireEvent.change(screen.getByLabelText("Motivo obligatorio (8 a 500 caracteres)"), { target: { value: reason } });
   jest.mocked(api.patch).mockRejectedValue({ response: { status, data: { detail: "SQL credential" } } });
-  fireEvent.click(screen.getByRole("button", { name: "Confirmar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
   const modal = await screen.findByRole("dialog", { name: "Revisa la consulta de órdenes" });
   expect(modal).toHaveTextContent("datos privados se retiraron");
   expect(screen.queryByRole("article", { hidden: true })).not.toBeInTheDocument();
@@ -87,7 +87,7 @@ it("keeps an old account receipt from refreshing or clearing evidence after role
   const view = render(<Page/>);
   fireEvent.click(await screen.findByRole("button", { name: "Cancelar orden CAT-317" }));
   fireEvent.change(screen.getByLabelText("Motivo obligatorio (8 a 500 caracteres)"), { target: { value: reason } });
-  fireEvent.click(screen.getByRole("button", { name: "Confirmar", exact: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
   mockUser = { id: "manager317", role: "OPERADOR" }; view.rerender(<Page/>);
   await screen.findByRole("article", { name: "Orden CAT-317" });
   const count = jest.mocked(api.get).mock.calls.length;

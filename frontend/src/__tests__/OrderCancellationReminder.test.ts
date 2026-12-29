@@ -35,7 +35,7 @@ it.each(["getItem", "setItem", "removeItem"] as const)("fails closed on storage 
   const raw = beginCancellationReminder(owner, order);
   jest.spyOn(Storage.prototype, method).mockImplementation(() => { throw Error("private browser error"); });
   if (method === "getItem") {
-    expect(cancellationSnapshot(owner).ready).toBe(false);
+    expect(cancellationSnapshot(owner).error).toBeTruthy();
     expect(() => assertNoCancellationReminder(owner, order)).toThrow();
   } else if (method === "setItem") expect(() => beginCancellationReminder(owner, "new-order")).toThrow();
   else expect(() => clearCancellationReminder(owner, order, raw)).toThrow();

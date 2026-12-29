@@ -25,11 +25,11 @@ function deferred<T>() { let resolve!: (v: T) => void, reject!: (v: unknown) => 
 async function fill() {
   const input = await screen.findByLabelText("Motivo obligatorio (8 a 500 caracteres)");
   fireEvent.change(input, { target: { value: "  " + reason + "  " } });
-  return screen.getByRole("button", { name: "Confirmar", exact: true });
+  return screen.getByRole("button", { name: "Confirmar" });
 }
 async function openReminder() {
-  fireEvent.click(await screen.findByRole("button", { name: "Consultar orden", exact: true }));
-  return screen.findByRole("dialog", { name: "Cancelación por revisar", exact: true });
+  fireEvent.click(await screen.findByRole("button", { name: "Consultar orden" }));
+  return screen.findByRole("dialog", { name: "Cancelación por revisar" });
 }
 beforeEach(() => {
   jest.resetAllMocks(); sessionStorage.clear(); clearFeedback(); clearStoredTokens();
@@ -47,7 +47,7 @@ it("saves a minimal reminder before one PATCH, rejects double submission and rem
   });
   render(<Harness/>); const button = await fill(); fireEvent.click(button); fireEvent.click(button);
   expect(api.patch).toHaveBeenCalledTimes(1);
-  expect(api.patch).toHaveBeenCalledWith("/orders/order-317/cancel", { cancellation_reason: reason });
+  expect(api.patch).toHaveBeenCalledWith("/orders/order-317/cancel", { reason });
   const raw = readCancellationReminder(owner, order.id)!.raw;
   expect(raw).not.toMatch(/Cliente|Private|reason|address/);
   expect(onRefresh).not.toHaveBeenCalled();

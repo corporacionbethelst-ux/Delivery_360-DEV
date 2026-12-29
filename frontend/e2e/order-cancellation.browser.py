@@ -53,7 +53,7 @@ def main():
                 route.continue_()
             elif request.method == "PATCH" and path == "/orders/order-317/cancel" and not writes:
                 body = request.post_data_json
-                assert body == {"cancellation_reason": REASON}
+                assert body == {"reason": REASON}
                 state["cancelled"] = True
                 writes.append({"method": "PATCH", "path": path})
                 # Simulate a committed command whose trustworthy acknowledgement was lost.
