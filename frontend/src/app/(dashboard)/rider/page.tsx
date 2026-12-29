@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/authStore";
 import {
@@ -10,27 +10,25 @@ import {
   TrendingUp,
   Clock,
   Bike,
-  AlertCircle,
   Wifi,
   WifiOff,
   Loader2,
   RefreshCw,
-  Phone,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
-import { riderService } from "@/services/rider.service";
-import { riderExactService } from "@/services/rider-earnings-exact.service";
 import { cashText } from "@/lib/customer-cashbook";
 import { capturePrivateTask } from "@/lib/private-task";
-import { PayoutSessionBoundary } from "@/components/financial/PayoutSessionBoundary";
+import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import { getCredentialGeneration } from "@/lib/auth-session";
+import { readRiderDashboard, RiderDashboardIdentityError } from "@/services/rider-dashboard.service";
 import { payoutAmountLabel } from "@/lib/payout-contract";
 import { useRiderPresence } from "@/hooks/useRiderPresence";
 
 import type { Order } from "@/services/order.service";
-import { readRiderOrderOverview, type RiderOrderOverview } from "@/services/rider-order-overview.service";
+import { type RiderOrderOverview } from "@/services/rider-order-overview.service";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { resolveOrderCollectAmount } from "@/lib/order-amount";
 
@@ -44,14 +42,15 @@ const collectLabel = (order: Order): string =>
 
 export default function RiderDashboard() {
   return (
-    <PayoutSessionBoundary>
+    <ManagerPageBoundary roles={["REPARTIDOR"]} scope="rider-dashboard">
       <PrivateRiderDashboard />
-    </PayoutSessionBoundary>
+    </ManagerPageBoundary>
   );
 }
 function PrivateRiderDashboard() {
   const router = useRouter();
-  const { user, isAuthenticated } = useAuthStore();
+  const { user } = useAuthStore();
+  const userId = user?.id, generation = getCredentialGeneration();
 
   // Estados de Datos
   const [earnings, setEarnings] = useState<{
@@ -61,24 +60,18 @@ function PrivateRiderDashboard() {
   }>({ today: null, week: null, pending: null });
   const [moneyError, setMoneyError] = useState<string | null>(null);
   const alive = useRef(false),
-    sequence = useRef(0);
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
+    sequence = useRef(0), busy = useRef(false);
   const [nextDelivery, setNextDelivery] = useState<Order | null>(null);
   const [overview, setOverview] = useState<RiderOrderOverview | null>(null);
   const [ordersError, setOrdersError] = useState(false);
-  const [dismissedOrdersError, setDismissedOrdersError] = useState(false);
+  const [dismissedReadError, setDismissedReadError] = useState(false);
   const [completedToday, setCompletedToday] = useState(0);
   const [loadingData, setLoadingData] = useState(true);
   const [dashboardError, setDashboardError] = useState<string | null>(null);
 
   // Estados de UI
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isMounted, setIsMounted] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [cuts, setCuts] = useState<{ report: string | null; balance: string | null }>({ report: null, balance: null });
 
   // Estados de Geolocalización
   const [riderId, setRiderId] = useState<string | null>(null);
@@ -87,101 +80,55 @@ function PrivateRiderDashboard() {
   const isOnline = phase === "online" || phase === "disconnecting" || phase === "unconfirmed";
   const sendingLocation = phase === "connecting" || phase === "disconnecting";
 
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
-
-  // Función de Carga de Datos
-  const loadDashboardData = async () => {
+  const loadDashboardData = useCallback(async () => {
+    if (!userId || busy.current || generation !== getCredentialGeneration()) return;
+    busy.current = true;
     const ticket = ++sequence.current;
     let task: ReturnType<typeof capturePrivateTask> | undefined;
-    const current = () =>
-      alive.current &&
-      ticket === sequence.current &&
-      (!task || task.isCurrent());
-    setLoadingData(true);
-    setDashboardError(null);
-
+    const current = () => alive.current && ticket === sequence.current && generation === getCredentialGeneration() && (!task || task.isCurrent());
+    setLoadingData(true); setDismissedReadError(false);
     try {
       task = capturePrivateTask();
-      const [profileResult, earningsResult, balanceResult, ordersResult] =
-        await Promise.allSettled([
-          riderService.getProfile(),
-          riderExactService.report(user!.id),
-          riderExactService.balance(user!.id),
-          readRiderOrderOverview(),
-        ]);
-
+      if (task.generation !== generation) return;
+      const result = await readRiderDashboard(userId);
       task.assertCurrent();
       if (!current()) return;
-      if (profileResult.status === "rejected") throw profileResult.reason;
-      const profile = profileResult.value;
-      if (profile.user_id != null && profile.user_id !== user!.id)
-        throw new Error("El perfil pertenece a otra cuenta");
-      const report =
-        earningsResult.status === "fulfilled" ? earningsResult.value : null;
-      const balance =
-        balanceResult.status === "fulfilled" ? balanceResult.value : null;
-      if (
-        (report && report.rider_id !== profile.id) ||
-        (balance && balance.rider_id !== profile.id)
-      )
-        throw new Error("La respuesta financiera pertenece a otra cuenta");
-      setRiderId(profile.user_id === user!.id ? profile.id : null);
-      setServerOnline(profile.user_id === user!.id && Boolean(profile.is_online));
-      setEarnings({
-        today: report?.day.credit_usd ?? null,
-        week: report?.week.credit_usd ?? null,
-        pending: balance?.available ?? null,
-      });
-      setCompletedToday(report?.day.completed_delivery_count ?? 0);
-      setMoneyError(
-        report && balance
-          ? null
-          : "No se pudieron confirmar todas las cifras USD. Las órdenes no se usan para inventar ganancias o disponibilidad.",
-      );
-
-      if (ordersResult.status === "fulfilled" && ordersResult.value.owner_rider_id === profile.id) {
-        setOverview(ordersResult.value);
-        setNextDelivery(ordersResult.value.next_order);
-        setOrdersError(false);
-      } else {
-        setOverview(null);
-        setNextDelivery(null);
-        setOrdersError(true);
-        setDismissedOrdersError(false);
-      }
+      setDashboardError(null);
+      setRiderId(result.gpsRiderId); setServerOnline(result.initiallyOnline);
+      setEarnings({ today: result.report?.day.credit_usd ?? null, week: result.report?.week.credit_usd ?? null, pending: result.balance?.available ?? null });
+      setCompletedToday(result.report?.day.completed_delivery_count ?? 0);
+      setCuts({ report: result.report?.generated_at ?? null, balance: result.balance?.generated_at ?? null });
+      setMoneyError(result.report && result.balance ? null : "No se pudieron confirmar todas las cifras USD. Las órdenes no se usan para inventar ganancias o disponibilidad.");
+      setOverview(result.overview); setNextDelivery(result.overview?.next_order ?? null); setOrdersError(!result.overview);
     } catch (error) {
       if (!current()) return;
-      console.error("Error cargando datos del dashboard:", error);
+      const failure = error as { status?: number; response?: { status?: number } };
+      const denied = failure?.status === 401 || failure?.status === 403 || failure?.response?.status === 401 || failure?.response?.status === 403 || error instanceof RiderDashboardIdentityError;
       setDashboardError("No se pudieron cargar tus datos. Revisa tu conexión.");
-      setEarnings({ today: null, week: null, pending: null });
-      setCompletedToday(0);
-      setNextDelivery(null);
-      setOverview(null);
-      setOrdersError(true);
-      setDismissedOrdersError(false);
+      if (denied) {
+        setEarnings({ today: null, week: null, pending: null }); setCompletedToday(0);
+        setCuts({ report: null, balance: null }); setNextDelivery(null); setOverview(null);
+        setRiderId(null); setServerOnline(false); setMoneyError(null); setOrdersError(false);
+      }
     } finally {
-      if (current()) setLoadingData(false);
+      if (current()) { setLoadingData(false); setLoaded(true); busy.current = false; }
     }
-  };
-
+  }, [userId, generation]);
   useEffect(() => {
-    if (!isMounted || !isAuthenticated || !user) return;
-
-    if (user.role !== "REPARTIDOR") {
-      router.push("/login");
-      return;
-    }
-
-    loadDashboardData();
-
-  }, [user?.id, user?.role, isAuthenticated, router, isMounted]);
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    await loadDashboardData();
-    setIsRefreshing(false);
+    alive.current = true; void loadDashboardData();
+    return () => { alive.current = false; sequence.current++; busy.current = false; };
+  }, [loadDashboardData]);
+  const handleRefresh = () => void loadDashboardData();
+  const isRefreshing = loadingData;
+  const readProblem = dashboardError ? 'panel' : moneyError ? 'money' : ordersError ? 'orders' : null;
+  const orderMessage = "No se pudo confirmar tu resumen operativo. La próxima orden y sus conteos requieren una nueva consulta; este fallo no significa que estés sin asignaciones.";
+  const readMessage = dashboardError || [moneyError, ordersError ? orderMessage : null].filter(Boolean).join(" ");
+  const readModal = <Dialog open={!!readProblem && !dismissedReadError && !loadingData} onOpenChange={open => { if (!open) setDismissedReadError(true); }}>
+    <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto rounded-xl sm:max-w-md"><DialogHeader><DialogTitle className="pr-6">{readProblem === 'panel' ? 'Panel por confirmar' : readProblem === 'money' ? 'Cifras USD por confirmar' : 'Órdenes por confirmar'}</DialogTitle><DialogDescription>{readMessage}</DialogDescription></DialogHeader><DialogFooter className="gap-2"><Button variant="outline" onClick={() => setDismissedReadError(true)}>Volver</Button><Button disabled={isRefreshing} onClick={handleRefresh}>Reintentar</Button></DialogFooter></DialogContent>
+  </Dialog>;
+  const allowOrderAction = () => {
+    if (loadingData || dashboardError || !overview) return false;
+    try { return capturePrivateTask().generation === generation; } catch { return false; }
   };
 
   const nextDeliveryCode = useMemo(() => {
@@ -189,7 +136,7 @@ function PrivateRiderDashboard() {
     return nextDelivery.external_id || nextDelivery.id.slice(0, 8);
   }, [nextDelivery]);
 
-  if (!isMounted || !isAuthenticated || !user || loadingData) {
+  if (!user || (!loaded && loadingData)) {
     return (
       <div className="flex items-center justify-center min-h-[60vh] bg-gray-50">
         <div className="text-center">
@@ -201,7 +148,9 @@ function PrivateRiderDashboard() {
   }
 
   return (
-    <div className="space-y-6">
+    <div aria-busy={loadingData} className="min-w-0 space-y-6">
+      {readModal}
+      {loadingData && <p role="status" className="text-sm text-slate-600">Consultando actualización del panel…</p>}
       {/* Panel de Control Superior (Sin saludo repetido, enfocado en acción) */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-xl border shadow-sm">
         <div>
@@ -249,7 +198,7 @@ function PrivateRiderDashboard() {
           <Button
             onClick={toggleOnlineMode}
             variant={isOnline ? "destructive" : "default"}
-            disabled={sendingLocation || !riderId}
+            disabled={sendingLocation || !riderId || ((phase === "offline" || phase === "paused") && (loadingData || !!dashboardError))}
             className={
               "flex-1 sm:flex-none min-w-0 whitespace-normal h-auto min-h-10 py-2 " + (isOnline
                 ? "bg-red-600 hover:bg-red-700"
@@ -283,31 +232,14 @@ function PrivateRiderDashboard() {
         </div>
       </div>
 
-      {/* Alertas de Error */}
-      {(locationError || dashboardError || moneyError) && (
-        <div className="p-4 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3 animate-in fade-in slide-in-from-top-2">
-          <AlertCircle className="w-5 h-5 text-red-600 mt-0.5" />
-          <div>
-            <h3 className="font-semibold text-red-800">Atención</h3>
-            <p className="text-sm text-red-700">
-              {locationError || dashboardError || moneyError}
-            </p>
-          </div>
-        </div>
-      )}
-
-      <Dialog open={ordersError && !dismissedOrdersError} onOpenChange={open => { if (!open) setDismissedOrdersError(true); }}>
-        <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto rounded-xl sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="pr-6">Órdenes por confirmar</DialogTitle>
-            <DialogDescription>No se pudo confirmar tu resumen operativo. La próxima orden y sus conteos requieren una nueva consulta; este fallo no significa que estés sin asignaciones.</DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setDismissedOrdersError(true)}>Volver</Button>
-            <Button onClick={handleRefresh} disabled={isRefreshing}>Reintentar</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {locationError && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">{locationError}</p>}
+      {readProblem && <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><p>{dashboardError ? "Actualización del panel por confirmar; el corte anterior, si existe, no se considera vigente." : moneyError ? "Cifras USD por confirmar; los importes ausentes no se sustituyen por cero." : "Resumen operativo por confirmar."}</p><Button variant="outline" className="mt-2" onClick={handleRefresh} disabled={isRefreshing}>Reintentar consulta</Button></div>}
+      <section aria-label="Cortes de las consultas del panel" className="min-w-0 rounded-2xl border border-sky-200 bg-gradient-to-br from-sky-50 via-white to-violet-50 p-4 shadow-sm sm:p-5">
+        <h2 className="font-semibold text-sky-950">Consultas independientes</h2>
+        <p className="mt-2 text-xs leading-5 text-slate-600">Los créditos USD, la disponibilidad para retiro y las órdenes proceden de consultas independientes; no forman una instantánea conjunta. Horas de America/Caracas.</p>
+        <dl className="mt-3 grid gap-3 sm:grid-cols-2">{([['Créditos USD consultados', cuts.report], ['Disponibilidad consultada', cuts.balance]] as const).map(([label, at]) => <div key={label} className="min-w-0 rounded-xl bg-white/80 p-3"><dt className="text-xs text-slate-600">{label}</dt><dd className="mt-1 break-words text-sm text-slate-900">{at ? <time dateTime={at}>{new Intl.DateTimeFormat('es-VE', { timeZone: 'America/Caracas', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(at))}</time> : 'Corte por confirmar'}</dd></div>)}</dl>
+        <p className="mt-3 text-xs leading-5 text-slate-600">Actualizar el panel no solicita GPS ni cambia tu disponibilidad. El estado local de ubicación sigue su control independiente; retirar una lectura no confirma una desconexión en el servidor.</p>
+      </section>
 
       <section aria-label="Resumen operativo de mis órdenes" className="min-w-0 rounded-2xl border border-teal-200 bg-gradient-to-br from-teal-50 via-white to-sky-50 p-5 shadow-sm">
         <h2 className="flex items-center gap-2 font-semibold text-teal-950"><Package aria-hidden="true" className="h-5 w-5 shrink-0 text-teal-700" />Resumen operativo de mis órdenes</h2>
@@ -328,7 +260,7 @@ function PrivateRiderDashboard() {
             <div className="flex justify-between items-start">
               <div>
                 <p className="text-sm font-medium text-green-800">Ganado Hoy</p>
-                <h3 className="text-3xl font-bold text-green-900 mt-1">
+                <h3 className="break-all text-3xl font-bold text-green-900 mt-1">
                   {earnings.today === null
                     ? "Por confirmar"
                     : cashText(earnings.today)}
@@ -354,7 +286,7 @@ function PrivateRiderDashboard() {
                 <p className="text-sm font-medium text-gray-500">
                   Últimos 7 días
                 </p>
-                <h3 className="text-2xl font-bold text-gray-900 mt-1">
+                <h3 className="break-all text-2xl font-bold text-gray-900 mt-1">
                   {earnings.week === null
                     ? "Por confirmar"
                     : cashText(earnings.week)}
@@ -377,7 +309,7 @@ function PrivateRiderDashboard() {
                 <p className="text-sm font-medium text-gray-500">
                   Disponible para Retiro
                 </p>
-                <h3 className="text-2xl font-bold text-gray-900 mt-1">
+                <h3 className="break-all text-2xl font-bold text-gray-900 mt-1">
                   {earnings.pending === null
                     ? "Por confirmar"
                     : cashText(earnings.pending)}
@@ -411,12 +343,12 @@ function PrivateRiderDashboard() {
               <p className="py-8 text-center text-amber-800">Próxima orden por confirmar.</p>
             ) : nextDelivery ? (
               <div className="space-y-4">
-                <div className="flex justify-between items-start">
-                  <div>
+                <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:justify-between sm:items-start">
+                  <div className="min-w-0">
                     <Badge className="mb-2 bg-blue-100 text-blue-800 border-blue-200">
                       {nextDelivery.status}
                     </Badge>
-                    <h3 className="font-bold text-lg text-gray-900">
+                    <h3 className="break-words font-bold text-lg text-gray-900">
                       Orden #{nextDeliveryCode}
                     </h3>
                   </div>
@@ -432,30 +364,33 @@ function PrivateRiderDashboard() {
                   <p className="text-xs text-gray-500 uppercase font-semibold mb-1">
                     Dirección
                   </p>
-                  <p className="text-sm font-medium text-gray-900">
+                  <p className="break-words text-sm font-medium text-gray-900">
                     {nextDelivery.delivery_address}
                   </p>
                 </div>
 
                 <div className="flex gap-2">
                   <Button
+                    disabled={loadingData || !!dashboardError}
                     className="flex-1 bg-blue-600 hover:bg-blue-700"
-                    onClick={() =>
-                      router.push(`/rider/my-orders/${nextDelivery.id}`)
-                    }
+                    onClick={() => { if (allowOrderAction()) router.push(`/rider/my-orders/${nextDelivery.id}`); }}
                   >
                     Ver Ruta
                   </Button>
                   <Button
                     variant="outline"
                     size="icon"
+                    aria-label="Abrir ubicación en mapa externo"
+                    disabled={loadingData || !!dashboardError}
                     onClick={() => {
+                      if (!allowOrderAction()) return;
                       const address = encodeURIComponent(
                         nextDelivery.delivery_address,
                       );
                       window.open(
                         `https://www.google.com/maps/search/?api=1&query=${address}`,
                         "_blank",
+                        "noopener,noreferrer",
                       );
                     }}
                   >
@@ -479,7 +414,7 @@ function PrivateRiderDashboard() {
           <CardHeader>
             <CardTitle>Gestión Rápida</CardTitle>
           </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-4">
+          <CardContent className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             <Button
               variant="outline"
               className="h-24 flex flex-col gap-2 hover:bg-green-50 hover:border-green-200"

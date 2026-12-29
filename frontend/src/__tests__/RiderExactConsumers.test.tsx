@@ -151,7 +151,7 @@ it.each([Dashboard, Productivity])(
     render(<Page />);
     expect(api.get).not.toHaveBeenCalled();
     expect(riderService.getProfile).not.toHaveBeenCalled();
-    expect(Page === Productivity ? mockRouter.replace : mockRouter.push).toHaveBeenCalledWith("/login");
+    expect(mockRouter.replace).toHaveBeenCalledWith("/login");
   },
 );
 
