@@ -289,11 +289,21 @@ def main():
             page.get_by_role("button", name="Guardar Cambios", exact=True)
         ).to_be_enabled()
         page.locator('input[value="Synthetic origin"]').fill("Synthetic origin revised")
+        page.get_by_role("button", name="Guardar Cambios", exact=True).click()
+        confirmation = page.get_by_role(
+            "dialog", name="Confirmar cambios de la orden", exact=True
+        )
+        expect(confirmation).to_be_visible()
+        expect(confirmation).to_contain_text(
+            "Protegido: no se envían productos ni importes."
+        )
         with page.expect_response(
             lambda r: r.request.method == "PATCH"
             and r.url.endswith("/api/v1/orders/" + oid)
         ) as edited:
-            page.get_by_role("button", name="Guardar Cambios", exact=True).click()
+            confirmation.get_by_role(
+                "button", name="Confirmar cambios", exact=True
+            ).click()
         assert edited.value.status == 200, edited.value.text()
         payload = edited.value.request.post_data_json
         assert payload["pickup_address"] == "Synthetic origin revised"

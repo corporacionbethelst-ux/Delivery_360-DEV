@@ -69,7 +69,9 @@ contra sus SHA256 de metadatos antes de revisar su contenido.
 Las pruebas nuevas utilizan la página de producción y una API sintética,
 permiten solo tres PATCH predeterminados y cubren confirmación, pérdida de
 respuesta, recarga, GET fallido, adopción explícita, conflicto 412 y guardado de
-metadatos con precio bloqueado. El escenario nativo de precios conserva sus
+metadatos con precio bloqueado. El escenario nativo de cobros confirma también el guardado de direcciones con
+precio protegido, conservando sus mismos PATCH y comprobaciones financieras.
+El escenario nativo de precios conserva sus
 escrituras y comprobaciones SQL originales; incorpora la confirmación y verifica
 que el 412 deje el borrador visible y el guardado bloqueado. El runner sintético
 se ejecuta desde el runner de detalle de órdenes ya presente en CI, propagando
