@@ -79,6 +79,8 @@ def main():
         page = ctx.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.goto(base + "/manager/operations/orders", wait_until="domcontentloaded")
+        # Measure final production layout, independently of opening transitions.
+        page.add_style_tag(content="*,*::before,*::after{animation-duration:0s!important;transition-duration:0s!important;scroll-behavior:auto!important}")
         page.get_by_role("button", name="Cancelar orden CANCEL-317", exact=True).click()
         page.get_by_label("Motivo obligatorio (8 a 500 caracteres)").fill("  " + REASON + "  ")
         page.get_by_role("button", name="Confirmar", exact=True).click()
@@ -96,8 +98,8 @@ def main():
             expect(modal).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
             box = modal.bounding_box()
-            assert box and box["x"] >= 0 and box["x"] + box["width"] <= width + 1
-            assert abs(box["x"] + box["width"]/2 - width/2) < 2
+            assert box and box["x"] >= 0 and box["x"] + box["width"] <= width + 1, {"viewport": width, "dialog": box}
+            assert abs(box["x"] + box["width"]/2 - width/2) < 2, {"viewport": width, "dialog": box}
             for button in modal.get_by_role("button").all():
                 button.scroll_into_view_if_needed()
                 button.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")

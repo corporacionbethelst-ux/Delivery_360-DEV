@@ -176,7 +176,7 @@ export function OrderCancellationWorkflow(props: Props) {
 
     <Dialog open={!!target || storageNotice} onOpenChange={open => { if (!open) close(); }}>
       <DialogContent className="w-[calc(100vw-2rem)] max-h-[85dvh] overflow-y-auto rounded-2xl sm:max-w-xl">
-        <DialogHeader>
+        <DialogHeader className="min-w-0">
           <DialogTitle className="break-words pr-6">{!target ? "Almacenamiento por revisar" : retiring ? "Retirar recordatorio de cancelación" : pending ? "Cancelación por revisar" : `¿Cancelar Orden #${target.externalId}?`}</DialogTitle>
           <DialogDescription>{!target ? "No se pudo verificar el almacenamiento de esta pestaña. Los cambios permanecen bloqueados mientras no pueda comprobarse." : retiring ? "Retirar este aviso solo modifica esta pestaña. No cancela una solicitud previa, no prueba que fallara y no atribuye la versión consultada a tu intento. Si aquella solicitud seguía en curso, todavía puede completarse." : pending ? "Consulta la versión actual de la orden. No se enviará otra cancelación y el motivo del borrador no se guarda al recargar." : "Esta acción cambiará el estado a CANCELADO. Revisa la orden y el motivo antes de confirmar."}</DialogDescription>
         </DialogHeader>
@@ -190,7 +190,7 @@ export function OrderCancellationWorkflow(props: Props) {
             <p className="mt-2 text-xs text-slate-600">Esta lectura no es el comprobante de la solicitud incierta.</p>
           </section>}
         </>}
-        <DialogFooter className="gap-2">
+        <DialogFooter className="gap-2 sm:flex-wrap sm:space-x-0">
           <Button type="button" variant="outline" onClick={retiring ? () => setRetiring(false) : close}>{retiring ? "Conservar recordatorio" : "Volver"}</Button>
           {!target ? <Button type="button" onClick={retryStorage}>Reintentar almacenamiento</Button> : retiring ? <Button type="button" disabled={phase !== "idle" || !review} onClick={() => void retire()}>Ya revisé; retirar recordatorio</Button> : pending ? <>
             <Button type="button" variant="outline" disabled={phase !== "idle"} onClick={() => void consult()}><RefreshCw aria-hidden="true" className="mr-2 h-4 w-4"/>{phase === "reading" ? "Consultando…" : "Consultar estado actual"}</Button>
