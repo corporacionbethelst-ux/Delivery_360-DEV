@@ -454,41 +454,50 @@ export const orderService = {
    * Eliminar orden
    */
   delete: async (id: string): Promise<void> => {
-    if (!id) throw new Error("[OrderService] ID requerido para eliminar");
-
-    try {
-      await api.delete<void>(`/orders/${id}`);
-    } catch (error) {
-      console.error(`[OrderService] Error deleting order ${id}:`, error);
-      throw error;
+    if (
+      typeof id !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+    ) {
+      throw new Error("[OrderService] Identificador UUID requerido para eliminar");
     }
+
+    const task = capturePrivateTask();
+    await api.delete<void>(`/orders/${encodeURIComponent(id)}`);
+    task.assertCurrent();
   },
 
   /**
-   * Cancelar orden con motivo
+   * Solicitar correo OTP de entrega.
    */
   sendDeliveryOtpEmail: async (id: string): Promise<string> => {
     if (!id) throw new Error("ID de orden requerido");
-    const response = await api.post(
+    const task = capturePrivateTask();
+    const response = await api.post<unknown>(
       `/orders/${encodeURIComponent(id)}/delivery-otp/email`,
     );
+    task.assertCurrent();
     const data = extractData<{
-      status: string;
-      channel: string;
-      message: string;
+      status?: unknown;
+      channel?: unknown;
+      message?: unknown;
     }>(response);
+    const rawMessage = typeof data?.message === "string" ? data.message : "";
+    const message = rawMessage.trim();
     if (
       data?.status !== "accepted" ||
       data.channel !== "EMAIL" ||
-      typeof data.message !== "string"
+      !message ||
+      rawMessage.length > 500 ||
+      /[\u0000-\u001f\u007f-\u009f]/u.test(rawMessage)
     ) {
       throw new Error(
         "No se pudo confirmar la aceptación del correo de entrega",
       );
     }
-    return data.message;
+    return message;
   },
 
+  /** Cancelar con motivo y comprobar la respuesta de la misma sesión. */
   cancel: async (id: string, reason?: string): Promise<Order> => {
     if (!id) throw new Error("[OrderService] ID requerido para cancelar");
     if (typeof reason !== "string" || !isCancellationReasonValid(reason)) {
@@ -497,16 +506,21 @@ export const orderService = {
       );
     }
 
-    try {
-      const response = await api.patch<Order>(
-        `/orders/${encodeURIComponent(id)}/cancel`,
-        { reason: reason.trim() },
-      );
-      return extractData<Order>(response);
-    } catch (error) {
-      console.error(`[OrderService] Error cancelling order ${id}:`, error);
-      throw error;
+    const normalizedReason = reason.trim();
+    const task = capturePrivateTask();
+    const response = await api.patch<unknown>(
+      `/orders/${encodeURIComponent(id)}/cancel`,
+      { reason: normalizedReason },
+    );
+    task.assertCurrent();
+    const order = validateHttpOrder(extractData<unknown>(response), id);
+    if (
+      order.status !== "CANCELADO" ||
+      order.cancellation_reason !== normalizedReason
+    ) {
+      throw new Error("El servidor no confirmó la cancelación solicitada");
     }
+    return order;
   },
 
   /**

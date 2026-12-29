@@ -1,9 +1,15 @@
 import { api } from '@/lib/api';
 import { orderService } from '@/services/order.service';
+import { clearStoredTokens, storeTokens } from '@/lib/auth-session';
 import { isDeliveryCancelled, isDeliveryTerminal, isCancellationReasonValid } from '@/lib/delivery-status';
 
 jest.mock('@/lib/api', () => ({ api: { patch: jest.fn() } }));
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  clearStoredTokens();
+  storeTokens({ access_token: 'cancel-test', refresh_token: 'cancel-refresh' });
+});
+afterEach(() => clearStoredTokens());
 
 it.each(['CANCELADA', 'CANCELADO'])('recognizes %s as cancellation and terminal', (status) => {
   expect(isDeliveryCancelled(status)).toBe(true);
@@ -29,7 +35,7 @@ it('requires an explicit reason and trims valid Unicode reasons', async () => {
   await expect(orderService.cancel('o')).rejects.toThrow('motivo');
   const reason = '😀'.repeat(500);
   expect(isCancellationReasonValid(reason)).toBe(true);
-  jest.mocked(api.patch).mockResolvedValue({ id: 'a/b', status: 'CANCELADO' });
+  jest.mocked(api.patch).mockResolvedValue({ id: 'a/b', status: 'CANCELADO', cancellation_reason: reason });
   await orderService.cancel('a/b', '  ' + reason + '  ');
   expect(api.patch).toHaveBeenCalledWith('/orders/a%2Fb/cancel', { reason });
 });
