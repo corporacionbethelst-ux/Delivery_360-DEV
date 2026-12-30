@@ -179,3 +179,43 @@ Los planes deben generarse previamente con `release.py manifest` y `render`; sus
 argumentos exigen SHA completo y dos digests. Usar valores sintéticos únicamente
 para pruebas offline. El JSON de `manifests/workloads.json` es una plantilla y
 debe renderizarse antes de validar o aplicar.
+
+## Fase 3: integridad del plan y verificación del destino
+
+El workflow manual ahora conserva un paquete reviewed-release-plan con el plan,
+release-images.json y deployment-review.json. La revisión offline compara todos
+los recursos con el render esperado y registra el SHA-256 de los bytes exactos.
+Apply recibe ese hash desde el job plan y vuelve a verificar el paquete antes
+de cargar kubeconfig. Cambiar solo el informe no permite cambiar el plan aprobado.
+
+Todas las operaciones kubectl de despliegue fijan --context y el namespace
+cuando corresponde. Se mantienen confirmación, migraciones preparadas, preflight
+TLS/runtime y dry-run antes del apply. El kubeconfig usa archivo único 0600,
+límite de 1 MiB y limpieza limitada a la ruta creada. Su secreto solo se entrega
+al paso que lo carga.
+
+Los recursos y pods incluyen delivery360.com/revision. Después de rollout status
+se comparan revisión, ambos digests, generaciones, réplicas y ajustes controlados.
+La prueba pública exige exactamente login 200 HTML y auth/me 401 JSON usando TLS
+validado, sin redirecciones ni cookies. Sus informes nunca conceden aceptación
+productiva. No se publica el objeto Kubernetes completo ni el kubeconfig.
+
+Consultar [fase 3](../../FASE_3_INFRAESTRUCTURA.md) para alcance, límites y
+procedimiento. El usuario no tiene todavía servidor/dominio; no hay staging
+desplegado por este bloque. Los ejemplos de CI son sintéticos.
+
+El plan offline de rollback actualiza únicamente las imágenes y sus anotaciones
+exactas de revisión, conservando configuración, réplicas, secretos referenciados,
+TLS, almacenamiento y probes. La comparación estricta del render sigue activa;
+no se admiten anotaciones ajenas ni cambios de esquema como parte del rollback.
+
+Se conserva la revisión offline de planes históricos que coincidan exactamente
+con la plantilla anterior sin anotaciones de revisión: en ese formato se cambian
+solo imágenes. Mezclas parciales de formatos y anotaciones ajenas se rechazan.
+El nuevo flujo de despliegue genera y exige el plan con revisión ligada.
+
+La evidencia del navegador conserva un archivo independiente por run_attempt,
+retenido 30 días, antes de actualizar local-functional-browser-checks. El nombre
+estable sigue representando el último intento, y los anteriores permanecen en
+sus copias. Esto permite reintentar trabajos sin colisiones ni ocultar fallos;
+los escenarios omitidos o fallidos siguen bloqueando la integración.

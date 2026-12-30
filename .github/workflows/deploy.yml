@@ -36,6 +36,10 @@ concurrency:
 jobs:
   plan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      plan_sha256: ${{ steps.review.outputs.plan_sha256 }}
+      publication_run: ${{ steps.publication.outputs.run_id }}
     env:
       GH_TOKEN: ${{ github.token }}
       REVISION: ${{ inputs.commit }}
@@ -43,6 +47,9 @@ jobs:
       PUBLIC_HOST: ${{ inputs.public_host }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.11'
@@ -50,20 +57,34 @@ jobs:
       - name: Verify reviewed immutable action references
         run: python scripts/check_workflow_actions.py
       - name: Require the latest successful publication workflow for this SHA
+        id: publication
         run: |
           python scripts/release.py images --repository "$GITHUB_REPOSITORY" --revision "$REVISION"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$REVISION&event=push&per_page=100" > runs.json
           run_id=$(python scripts/release.py select-run --repository "$GITHUB_REPOSITORY" --revision "$REVISION" --environment "$TARGET_ENVIRONMENT" --input runs.json)
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name release-images
           python scripts/release.py render --repository "$GITHUB_REPOSITORY" --revision "$REVISION" --environment "$TARGET_ENVIRONMENT" --host "$PUBLIC_HOST" --input release-images.json --output release-plan.json
+      - name: Bind immutable inputs to the exact reviewed plan
+        id: review
+        env:
+          PUBLICATION_RUN_ID: ${{ steps.publication.outputs.run_id }}
+        run: |
+          plan_sha256=$(python scripts/deployment_review.py prepare --repository "$GITHUB_REPOSITORY" --revision "$REVISION" --environment "$TARGET_ENVIRONMENT" --host "$PUBLIC_HOST" --publication-run "$PUBLICATION_RUN_ID" --plan release-plan.json --images release-images.json --review deployment-review.json)
+          echo "plan_sha256=$plan_sha256" >> "$GITHUB_OUTPUT"
       - run: python scripts/validate_manifest.py release-plan.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: reviewed-release-plan
-          path: release-plan.json
+          path: |
+            release-plan.json
+            release-images.json
+            deployment-review.json
+          if-no-files-found: error
 
   apply:
     needs: plan
+    timeout-minutes: 30
     if: ${{ inputs.apply }}
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
@@ -72,45 +93,90 @@ jobs:
       CONFIRMATION: ${{ inputs.confirmation }}
       EXPECTED_CONTEXT: ${{ vars.KUBE_CONTEXT }}
       MIGRATIONS_READY: ${{ inputs.migrations_ready }}
-      KUBECONFIG_B64: ${{ secrets.KUBECONFIG }}
       PUBLIC_HOST: ${{ inputs.public_host }}
+      TARGET_NAMESPACE: ${{ inputs.environment == 'staging' && 'delivery360-staging' || 'delivery360' }}
+      REVISION: ${{ inputs.commit }}
+      EXPECTED_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+      PUBLICATION_RUN_ID: ${{ needs.plan.outputs.publication_run }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+      - run: pip install -r scripts/requirements-release.txt
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: reviewed-release-plan
+      - name: Reverify exact plan and release inputs before credentials or cluster access
+        run: |
+          python scripts/deployment_review.py verify --repository "$GITHUB_REPOSITORY" --revision "$REVISION" --environment "$TARGET_ENVIRONMENT" --host "$PUBLIC_HOST" --publication-run "$PUBLICATION_RUN_ID" --plan release-plan.json --images release-images.json --review deployment-review.json --expected-plan-sha256 "$EXPECTED_PLAN_SHA256"
+          python scripts/validate_manifest.py release-plan.json
       - uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
         with:
           version: v1.34.1
       - name: Require explicit migration and recovery preparation
         run: test "$MIGRATIONS_READY" = true
       - name: Load environment kubeconfig without exposing its content
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG }}
         run: |
           python - <<'PY'
-          import base64, os
+          import base64, binascii, os, tempfile
           from pathlib import Path
-          path = Path(os.environ['RUNNER_TEMP']) / 'delivery360-kubeconfig'
+          path = None
           try:
-              data = base64.b64decode(os.environ['KUBECONFIG_B64'], validate=True)
-              if not data: raise ValueError()
-          except ValueError:
+              encoded = os.environ['KUBECONFIG_B64']
+              if not encoded or len(encoded) > 4 * ((1024 * 1024 + 2) // 3):
+                  raise ValueError()
+              data = base64.b64decode(encoded, validate=True)
+              if not data or len(data) > 1024 * 1024:
+                  raise ValueError()
+              descriptor, name = tempfile.mkstemp(prefix='delivery360-kubeconfig-', dir=os.environ['RUNNER_TEMP'])
+              path = Path(name)
+              with os.fdopen(descriptor, 'wb') as output:
+                  os.fchmod(output.fileno(), 0o600)
+                  output.write(data)
+              with open(os.environ['GITHUB_ENV'], 'a') as output:
+                  output.write('KUBECONFIG=' + str(path) + '\n')
+          except (OSError, ValueError, KeyError, binascii.Error):
+              if path is not None: path.unlink(missing_ok=True)
               raise SystemExit('Environment kubeconfig is missing or invalid') from None
-          descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-          with os.fdopen(descriptor, 'wb') as output: output.write(data)
-          with open(os.environ['GITHUB_ENV'], 'a') as output: output.write('KUBECONFIG=' + str(path) + '\n')
           PY
       - name: Verify context, trusted TLS, namespace, secrets, storage and server schema before applying
         run: |
           namespace=$(python scripts/release.py preflight --environment "$TARGET_ENVIRONMENT" --confirmation "$CONFIRMATION" --context "$EXPECTED_CONTEXT" --host "$PUBLIC_HOST")
-          kubectl apply --dry-run=server -f release-plan.json
-          kubectl apply -f release-plan.json
-          kubectl rollout status deployment/backend -n "$namespace" --timeout=600s
-          kubectl rollout status deployment/frontend -n "$namespace" --timeout=600s
-      - name: Verify public login and unauthenticated API boundary
+          kubectl apply --dry-run=server -f release-plan.json --context "$EXPECTED_CONTEXT" --namespace "$namespace"
+          kubectl apply -f release-plan.json --context "$EXPECTED_CONTEXT" --namespace "$namespace"
+          kubectl rollout status deployment/backend -n "$namespace" --context "$EXPECTED_CONTEXT" --timeout=600s
+          kubectl rollout status deployment/frontend -n "$namespace" --context "$EXPECTED_CONTEXT" --timeout=600s
+      - name: Compare observed deployments with the reviewed revision and digests
         run: |
-          curl --fail --silent --show-error --max-time 30 "https://$PUBLIC_HOST/login" > /dev/null
-          status=$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' "https://$PUBLIC_HOST/api/v1/auth/me")
-          test "$status" = 401
+          kubectl get deployments backend frontend --context "$EXPECTED_CONTEXT" --namespace "$TARGET_NAMESPACE" -o json > deployment-observed.json
+          python scripts/deployment_status.py --repository "$GITHUB_REPOSITORY" --revision "$REVISION" --environment "$TARGET_ENVIRONMENT" --plan release-plan.json --plan-sha256 "$EXPECTED_PLAN_SHA256" --observed deployment-observed.json --output deployment-status.json
+      - name: Verify public login and unauthenticated API boundary without redirects
+        run: python scripts/public_deployment_probe.py --environment "$TARGET_ENVIRONMENT" --host "$PUBLIC_HOST" --revision "$REVISION" --output public-deployment-probe.json
+      - name: Preserve only safe deployment observations
+        if: ${{ !cancelled() && hashFiles('deployment-status.json') != '' }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: deployment-observations
+          path: |
+            deployment-status.json
+            public-deployment-probe.json
+          if-no-files-found: error
+          retention-days: 30
       - name: Remove the temporary kubeconfig
         if: always()
-        run: rm -f "$RUNNER_TEMP/delivery360-kubeconfig"
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          name = os.environ.get('KUBECONFIG')
+          if name:
+              path = Path(name)
+              if path.parent == Path(os.environ['RUNNER_TEMP']) and path.name.startswith('delivery360-kubeconfig-'):
+                  path.unlink(missing_ok=True)
+          PY

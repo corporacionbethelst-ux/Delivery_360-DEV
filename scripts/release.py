@@ -116,6 +116,14 @@ def render(data, repository, revision, environment, host):
     )
     if "__" in json.dumps(result):
         raise ValueError("Unresolved manifest values")
+    for resource in result["items"]:
+        resource["metadata"].setdefault("annotations", {})[
+            "delivery360.com/revision"
+        ] = revision
+        if resource["kind"] == "Deployment":
+            resource["spec"]["template"]["metadata"].setdefault("annotations", {})[
+                "delivery360.com/revision"
+            ] = revision
     return result
 
 
@@ -152,7 +160,7 @@ def kubectl_json(arguments):
             timeout=30,
         )
         return json.loads(result.stdout)
-    except (subprocess.SubprocessError, ValueError):
+    except (OSError, subprocess.SubprocessError, ValueError):
         raise ValueError("Cluster prerequisites could not be verified") from None
 
 
@@ -160,7 +168,7 @@ def preflight(
     environment,
     confirmation,
     expected_context,
-    reader=kubectl_json,
+    reader=None,
     context_reader=None,
     *,
     expected_host,
@@ -182,12 +190,16 @@ def preflight(
                 text=True,
                 timeout=10,
             ).stdout.strip()
-        except subprocess.SubprocessError:
+        except (OSError, subprocess.SubprocessError):
             raise ValueError("Cluster context could not be verified") from None
     else:
         actual = context_reader()
     if actual != expected_context:
         raise ValueError("Unexpected cluster context")
+    if reader is None:
+        def reader(arguments):
+            return kubectl_json(["--context", expected_context, *arguments])
+
     reader(["get", "namespace", target])
     runtime = reader(["get", "secret", "delivery360-runtime", "-n", target])
     validate_runtime_secret(runtime)
