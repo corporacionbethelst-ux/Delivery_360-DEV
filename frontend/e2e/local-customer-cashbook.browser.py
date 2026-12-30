@@ -183,12 +183,18 @@ def main():
         grouped_download.value.save_as(grouped_path)
         grouped = list(csv.DictReader(io.StringIO(grouped_path.read_text(encoding="utf-8-sig"))))
         assert len(grouped) == len(expected_groups)
+
+        def exact_csv_money(amount):
+            text = format(amount, ".2f")
+            # The reviewed exporter keeps signed strings literal for spreadsheets.
+            return "'" + text if text.startswith("-") else text
+
         for row in grouped:
             group = expected_groups[(row["source_key"], row["currency"], row["method"])]
             for field in ("collection_usd", "refund_usd", "collection_original", "refund_original"):
-                assert Decimal(row[field]) == group[field]
-            assert Decimal(row["net_usd"]) == group["collection_usd"] - group["refund_usd"]
-            assert Decimal(row["net_original"]) == group["collection_original"] - group["refund_original"]
+                assert row[field] == exact_csv_money(group[field])
+            assert row["net_usd"] == exact_csv_money(group["collection_usd"] - group["refund_usd"])
+            assert row["net_original"] == exact_csv_money(group["collection_original"] - group["refund_original"])
             assert int(row["entry_count"]) == group["entry_count"]
             assert row["snapshot_origen_sha256"] == exported[0]["huella_sha256"]
             assert row["movimientos_origen"] == str(len(value["rows"]))

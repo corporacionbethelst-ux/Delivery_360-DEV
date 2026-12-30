@@ -37,6 +37,8 @@ certifican aceptación humana.
 - Búsqueda y páginas del resumen son locales. Su CSV incluye todos los grupos
   del rango confirmado; el CSV original conserva todos los movimientos.
   Ambos corresponden al mismo snapshot. Ninguno acredita saldo bancario o utilidad.
+  El exportador conserva los negativos como texto literal protegido con apóstrofo;
+  el ensayo contrasta exactamente esa representación, sin convertir a flotantes.
 - Las alertas del libro y de recuperación se presentan en modales centrales.
   Los mensajes informativos se muestran abajo a la derecha. Se conservan los
   estilos financieros esmeralda/violeta y controles verticales/horizontales.

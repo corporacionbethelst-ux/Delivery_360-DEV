@@ -1,3 +1,4 @@
+import { serializeCSV } from "@/lib/csv-export";
 import { cashbookSources, cashbookSourcesCSV } from "@/lib/cashbook-sources";
 import { cashReport,cashRows } from "../../test-utils/customer-cashbook-fixtures";
 import { validateCashReport, type CashRow } from "@/lib/customer-cashbook";
@@ -46,4 +47,11 @@ it("keeps empty exports explicit and does not invent accounts or balances", () =
   const report=cashReport([]);
   expect(cashbookSources(report)).toEqual([]);
   expect(cashbookSourcesCSV(report)).toEqual([expect.objectContaining({grupos_completos:0,movimientos_origen:0,nota:"Sin movimientos verificados en el rango"})]);
+});
+
+it("preserves the spreadsheet-literal protection and exact negative cents in the serialized summary",()=>{
+  const csv=serializeCSV(cashbookSourcesCSV(cashReport()));
+  expect(csv).toContain('"\'-0.01"');
+  expect(csv).not.toContain('"-0.01"');
+  expect(csv).toContain('"0.75"');
 });
