@@ -177,6 +177,20 @@ class BrowserSummaryTests(unittest.TestCase):
         self.assertIn("trivy-local-mail-results.json", upload["with"]["path"])
         self.assertIn("trivy-*-results.sarif", upload["with"]["path"])
 
+    def test_attempt_evidence_is_preserved_before_updating_the_stable_artifact(self):
+        workflow=yaml.load((ROOT/".github/workflows/ci-cd.yml").read_text(),Loader=yaml.BaseLoader)
+        steps=workflow["jobs"]["local-functional-test"]["steps"]
+        latest=next(s for s in steps if s.get("with",{}).get("name")=="local-functional-browser-checks")
+        archive=next(s for s in steps if s.get("with",{}).get("name")=="local-functional-browser-attempt-${{ github.run_attempt }}")
+        self.assertLess(steps.index(archive),steps.index(latest))
+        self.assertEqual(archive["with"]["path"],latest["with"]["path"])
+        self.assertEqual(archive["if"],latest["if"])
+        self.assertEqual(archive["uses"],latest["uses"])
+        self.assertNotIn("overwrite",archive["with"])
+        self.assertEqual(latest["with"]["overwrite"],"true")
+        self.assertEqual(archive["with"]["retention-days"],"30")
+        self.assertFalse(any("continue-on-error" in s for s in (archive,latest)))
+
     def test_cli_writes_only_sanitized_summary_and_appends_existing_notes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

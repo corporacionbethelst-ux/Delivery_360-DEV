@@ -213,3 +213,9 @@ Se conserva la revisión offline de planes históricos que coincidan exactamente
 con la plantilla anterior sin anotaciones de revisión: en ese formato se cambian
 solo imágenes. Mezclas parciales de formatos y anotaciones ajenas se rechazan.
 El nuevo flujo de despliegue genera y exige el plan con revisión ligada.
+
+La evidencia del navegador conserva un archivo independiente por run_attempt,
+retenido 30 días, antes de actualizar local-functional-browser-checks. El nombre
+estable sigue representando el último intento, y los anteriores permanecen en
+sus copias. Esto permite reintentar trabajos sin colisiones ni ocultar fallos;
+los escenarios omitidos o fallidos siguen bloqueando la integración.

@@ -1463,9 +1463,18 @@ jobs:
             }
           SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python scripts/ci_browser_summary.py --output-dir browser-real
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+      - name: Preserve each real browser attempt independently
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('browser-real/**') != '' }}
         with:
+          name: local-functional-browser-attempt-${{ github.run_attempt }}
+          path: browser-real
+          retention-days: 30
+      - name: Publish latest real browser evidence after preserving this attempt
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: ${{ !cancelled() && hashFiles('browser-real/**') != '' }}
+        with:
+          overwrite: true
           name: local-functional-browser-checks
           path: browser-real
       - name: Stop only this laboratory and retain its volumes
