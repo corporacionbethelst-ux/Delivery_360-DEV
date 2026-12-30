@@ -13,6 +13,7 @@ KEY = "delivery360-manager-assignment-v1:staff318:order-318"
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--operator-entry", action="store_true")
     parser.add_argument("--base-url", required=True)
     parser.add_argument("--chromium", default="/usr/bin/chromium")
     parser.add_argument("--artifacts-dir", required=True, type=Path)
@@ -78,11 +79,21 @@ def main():
         ctx.route("**/*", intercept)
         page = ctx.new_page()
         page.on("pageerror", lambda error: errors.append(str(error)))
-        catalog = base + "/manager/operations/orders"
-        assignment = catalog + "/order-318/assignment"
+        catalog = base + ("/operator/orders" if args.operator_entry else "/manager/operations/orders")
+        assignment = base + "/manager/operations/orders/order-318/assignment"
         page.goto(catalog, wait_until="domcontentloaded")
-        page.get_by_role("button", name="Asignar", exact=True).click()
+        page.get_by_role("button", name="Asignar orden ASSIGN-318" if args.operator_entry else "Asignar", exact=True).click()
         page.wait_for_url(assignment)
+        if args.operator_entry:
+            expect(page.get_by_role("combobox", name="Seleccionar Repartidor", exact=True)).to_be_visible()
+            assert not writes
+            page.goto(catalog, wait_until="domcontentloaded")
+            page.get_by_role("button", name="Ver detalle ASSIGN-318", exact=True).click()
+            page.wait_for_url(base + "/operator/orders/order-318")
+            expect(page.get_by_role("region", name="Orden consultada", exact=True)).to_contain_text("ASSIGN-318")
+            page.get_by_role("button", name="Gestionar asignación", exact=True).click()
+            page.wait_for_url(assignment)
+            passed("natural operator catalogue and detail both open the verified assignment route without a business write")
         select = page.get_by_role("combobox", name="Seleccionar Repartidor", exact=True)
         expect(select).to_be_visible()
         assert not writes
@@ -123,9 +134,9 @@ def main():
         expect(notice).to_contain_text(ORDER["id"])
         expect(page.get_by_role("button", name="Reasignar", exact=True)).to_have_count(0)
         expect(page.get_by_role("button", name="RECOLECTADO", exact=True)).to_have_count(0)
-        page.get_by_label("Buscar órdenes").fill("absent")
+        page.get_by_label("Búsqueda en el servidor" if args.operator_entry else "Buscar órdenes", exact=True).fill("absent")
         page.get_by_role("button", name="Consultar filtros", exact=True).click()
-        expect(page.get_by_text("No se encontraron órdenes.", exact=True)).to_be_visible()
+        expect(page.get_by_text("No se encontraron órdenes" if args.operator_entry else "No se encontraron órdenes.", exact=True)).to_be_visible()
         expect(notice).to_be_visible()
         notice.get_by_role("button", name="Revisar asignación", exact=True).click()
         page.wait_for_url(assignment)
@@ -162,9 +173,13 @@ def main():
         page.reload(wait_until="domcontentloaded")
         expect(page.get_by_role("region", name="Cancelación pendiente antes de asignar", exact=True)).to_be_visible()
         expect(page.get_by_role("button", name="Revisar reasignación", exact=True)).to_have_count(0)
+        if args.operator_entry:
+            page.goto(base + "/operator/orders/order-318", wait_until="domcontentloaded")
+            expect(page.get_by_role("region", name="Acceso a asignación de la orden", exact=True)).to_contain_text("cancelación pendiente de revisión")
+            expect(page.get_by_role("button", name="Gestionar asignación", exact=True)).to_have_count(0)
         assert len(writes) == 2 and not unexpected and not errors
         passed("cancellation reminders also fence the shared assignment flow; two permitted synthetic writes, zero replay or JavaScript exceptions")
-        (args.artifacts_dir / "results.json").write_text(json.dumps({"synthetic_api": True, "actual_production_pages": True, "role": "OPERADOR", "checks": checks, "writes": writes, "unexpected_writes": unexpected, "page_errors": errors, "order_reads": reads, "widths": [320, 390, 1440]}, indent=2))
+        (args.artifacts_dir / "results.json").write_text(json.dumps({"synthetic_api": True, "actual_production_pages": True, "operator_entry": args.operator_entry, "role": "OPERADOR", "checks": checks, "writes": writes, "unexpected_writes": unexpected, "page_errors": errors, "order_reads": reads, "widths": [320, 390, 1440]}, indent=2))
         browser.close()
 
 if __name__ == "__main__":

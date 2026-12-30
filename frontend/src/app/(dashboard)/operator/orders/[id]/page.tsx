@@ -3,6 +3,8 @@ import { useParams } from "next/navigation";
 import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
 import { OrderReadView } from "@/components/orders/OrderReadView";
 import { useOrderDetail } from "@/hooks/useOrderDetail";
+import { useOperatorOrderAccess } from "@/hooks/useOperatorOrderAccess";
+import { OperatorAssignmentAccess } from "@/components/orders/OperatorAssignmentAccess";
 export default function OperatorOrderDetailPage() {
   const params = useParams() as { id?: string };
   return (
@@ -15,6 +17,8 @@ export default function OperatorOrderDetailPage() {
   );
 }
 function Content({ id }: { id: string }) {
-  const read = useOrderDetail(id);
-  return <OrderReadView read={read} />;
+  const read = useOrderDetail(id), access = useOperatorOrderAccess();
+  return <OrderReadView read={read}>
+    <OperatorAssignmentAccess read={read} access={access}/>
+  </OrderReadView>;
 }
