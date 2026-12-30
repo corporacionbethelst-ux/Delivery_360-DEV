@@ -82,3 +82,48 @@ export function clearAssignmentIntent(
   if (sessionStorage.getItem(name(owner, order)) !== null)
     throw Error("No se pudo cerrar el recordatorio.");
 }
+
+/** Catalogue visibility over the existing detail-flow reminders; never a receipt or queue. */
+export interface AssignmentReminderSnapshot {
+  ready: boolean;
+  error: string | null;
+  entries: { orderId: string; valid: boolean }[];
+}
+function scopePart(value: unknown): string {
+  if (typeof value !== "string" || !value.trim() || value.length > 200 || /[\u0000-\u001f\u007f-\u009f]/u.test(value))
+    throw Error("Referencia de asignación no verificable.");
+  return value;
+}
+export function assignmentReminders(owner: string | null | undefined): AssignmentReminderSnapshot {
+  if (!owner) return { ready: false, error: null, entries: [] };
+  const entries: AssignmentReminderSnapshot["entries"] = [];
+  let unknown = false;
+  try {
+    const prefix = `delivery360-manager-assignment-v1:${encodeURIComponent(scopePart(owner))}:`;
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const key = sessionStorage.key(i);
+      if (!key?.startsWith(prefix)) continue;
+      try {
+        const encoded = key.slice(prefix.length), orderId = scopePart(decodeURIComponent(encoded));
+        if (encodeURIComponent(orderId) !== encoded) throw Error("Referencia no verificable.");
+        let valid = false, exists = true;
+        try {
+          const found = readAssignmentIntent(owner, orderId);
+          exists = found.raw !== null;
+          valid = !!found.intent;
+        } catch { /* Keep malformed reminders visible; no automatic deletion. */ }
+        if (exists) entries.push({ orderId, valid });
+        if (entries.length > 100) { entries.length = 100; unknown = true; break; }
+      } catch { unknown = true; }
+    }
+    return { ready: true, entries, error: unknown ? "Hay recordatorios de asignación que requieren revisión. Los nuevos comandos permanecen bloqueados." : null };
+  } catch {
+    return { ready: false, entries: [], error: "No se pudo comprobar el almacenamiento de esta pestaña. Reintenta antes de enviar cambios." };
+  }
+}
+export function assertNoAssignmentIntent(owner: string | null | undefined, order: string): void {
+  scopePart(order);
+  const state = assignmentReminders(owner);
+  if (!owner || !state.ready || state.error || assignmentRaw(owner, order) !== null)
+    throw Error("Revisa el recordatorio de asignación antes de enviar otro comando.");
+}

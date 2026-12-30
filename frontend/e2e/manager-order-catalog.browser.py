@@ -394,6 +394,8 @@ def main():
         browser.close()
     subprocess.run([sys.executable, str(Path(__file__).with_name("order-cancellation.browser.py")), "--base-url", base, "--chromium", args.chromium, "--artifacts-dir", str(args.artifacts_dir / "cancellation")], check=True)
 
+    subprocess.run([sys.executable, str(Path(__file__).with_name("order-assignment-catalog.browser.py")), "--base-url", base, "--chromium", args.chromium, "--artifacts-dir", str(args.artifacts_dir / "assignment")], check=True)
+
 
 if __name__ == "__main__":
     main()
