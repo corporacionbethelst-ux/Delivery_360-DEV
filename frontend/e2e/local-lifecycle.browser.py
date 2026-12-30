@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 from uuid import UUID, uuid4
+from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts import local_test
@@ -83,11 +84,41 @@ def main():
             args=["--no-sandbox", "--disable-dev-shm-usage"],
         )
 
+        def rate_key(headers, path):
+            # The real middleware gives orders and deliveries separate quotas.
+            path = urlparse(path).path.removeprefix("/api/v1").rstrip("/")
+            policy = next(
+                (prefix for prefix in ("/orders", "/deliveries")
+                 if path == prefix or path.startswith(prefix + "/")),
+                "default",
+            )
+            return headers.get("Authorization") or headers["authorization"], policy
+
+        def remember_budget(headers, path, response_headers):
+            if not (headers.get("Authorization") or headers.get("authorization")):
+                return
+            if not all(name in response_headers for name in (
+                "x-ratelimit-remaining", "x-ratelimit-reset"
+            )):
+                return
+            key = rate_key(headers, path)
+            remaining = int(response_headers["x-ratelimit-remaining"])
+            reset = float(response_headers["x-ratelimit-reset"])
+            previous = budget.get(key)
+            if previous and previous[1] > time.time():
+                # Concurrent UI replies must not restore an already spent quota.
+                remaining = min(remaining, previous[0])
+                reset = max(reset, previous[1])
+            budget[key] = remaining, reset
+
         def login(account, home):
             context = browser.new_context(viewport={"width": 1440, "height": 1050})
             contexts.append(context)
             page = context.new_page()
             page.on("pageerror", lambda error: errors.append(str(error)))
+            page.on("response", lambda response: remember_budget(
+                response.request.all_headers(), response.url, response.headers
+            ) if urlparse(response.url).path.startswith("/api/v1/") else None)
             page.on(
                 "dialog",
                 lambda dialog: (
@@ -105,7 +136,7 @@ def main():
             return page, {"Authorization": "Bearer " + token}
 
         def call(page, headers, method, path, *, expected=200, **kwargs):
-            key = headers["Authorization"]
+            key = rate_key(headers, path)
             remaining, reset = budget.get(key, (60, 0))
             if remaining <= 3 and reset > time.time():
                 # Keep the application's real quotas, including during CI.
@@ -113,10 +144,7 @@ def main():
             response = page.request.fetch(
                 api + path, method=method, headers=headers, **kwargs
             )
-            budget[key] = (
-                int(response.headers.get("x-ratelimit-remaining", "60")),
-                float(response.headers.get("x-ratelimit-reset", "0")),
-            )
+            remember_budget(headers, path, response.headers)
             assert (
                 response.status == expected
             ), f"{method} {path}: {response.status} {response.text()}"
@@ -404,6 +432,17 @@ def main():
                         expect(rider_page.get_by_text("Orden: ENTREGADO", exact=True)).to_be_visible(timeout=30000)
                         assert transition_notice() == original_notice
                         expect(rider_page.get_by_role("button", name="Revisar retiro del recordatorio", exact=True)).to_have_count(0)
+                        rider_page.goto(base + "/rider/my-orders", wait_until="domcontentloaded")
+                        pending_directory = rider_page.get_by_role("region", name="Envíos de entrega pendientes", exact=True)
+                        expect(pending_directory).to_be_visible(timeout=30000)
+                        rider_page.get_by_label("Búsqueda en el servidor", exact=True).fill("phase-one-no-match-" + order_id)
+                        rider_page.get_by_role("button", name="Consultar filtros", exact=True).click()
+                        expect(rider_page.get_by_text("No se encontraron órdenes", exact=True)).to_be_visible(timeout=30000)
+                        expect(pending_directory).to_be_visible()
+                        pending_directory.get_by_role("button", name="Revisar envío de " + order_id, exact=True).click()
+                        expect(rider_page.get_by_text("Orden: ENTREGADO", exact=True)).to_be_visible(timeout=30000)
+                        assert transition_notice() == original_notice and len(rider_transition_requests) == before_recovery_writes
+                        expect(rider_page.get_by_role("button", name="Revisar retiro del recordatorio", exact=True)).to_have_count(0)
                         with rider_page.expect_response(lambda response: "/orders/" + order_id in response.url and response.request.method == "GET"):
                             rider_page.get_by_role("button", name="Consultar estado actual", exact=True).click()
                         expect(rider_page.get_by_text("Consulta explícita confirmada", exact=True)).to_be_visible(timeout=30000)
@@ -412,7 +451,7 @@ def main():
                         assert committed == [200] and len(rider_transition_requests) == before_recovery_writes
                         rider_page.context.unroute(completion_route, lose_committed_ack)
                         statuses.append(200)
-                        rider_otp_proof = {"order_id":order_id, "delivery_id":delivery_id, "server_statuses":statuses, "confirmation_above_notifications":True, "body_only_code":True, "leading_zeros_preserved":True, "rejected_money_unchanged":True, "protected_monetary_tables":list(original_money), "mobile_widths":[320,390], "real_commit_with_lost_ack":True, "accepted_completion_requests":1, "recovered_by_get_without_replay":True, "pending_notice_survived_reload":True, "get_and_local_retirement_separate":True, "no_otp_or_notes_in_reminder":True}
+                        rider_otp_proof = {"order_id":order_id, "delivery_id":delivery_id, "server_statuses":statuses, "confirmation_above_notifications":True, "body_only_code":True, "leading_zeros_preserved":True, "rejected_money_unchanged":True, "protected_monetary_tables":list(original_money), "mobile_widths":[320,390], "real_commit_with_lost_ack":True, "accepted_completion_requests":1, "recovered_by_get_without_replay":True, "pending_notice_survived_reload":True, "catalogue_recovery_outside_filter":True, "get_and_local_retirement_separate":True, "no_otp_or_notes_in_reminder":True}
                     expect(
                         rider_page.get_by_text("Orden: " + state_value, exact=True)
                     ).to_be_visible(timeout=20000)
@@ -739,7 +778,7 @@ def main():
         assert (
             exact["available"] == "11.00" and exact["user_id"] == identity_rider["id"]
         )
-        remaining, reset = budget[own["Authorization"]]
+        remaining, reset = budget[rate_key(own, "/payouts/balance/exact")]
         if remaining < 15 and reset > time.time():
             time.sleep(min(60, reset - time.time() + 0.25))
         financial_reads, form_posts, lost = [], [], {}

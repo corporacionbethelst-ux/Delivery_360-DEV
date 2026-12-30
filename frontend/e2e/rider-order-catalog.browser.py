@@ -139,6 +139,27 @@ def main():
             page.get_by_role('article').evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
             page.screenshot(path=str(args.artifacts_dir/f'rider-card-{width}.png'),animations='disabled')
         passed('responsive cards and complete controls remain operable at320/390px without horizontal overflow')
+        warning_key='delivery360-rider-transition-v1:rider149:order-2047'
+        warning=json.dumps(dict(version=1,owner='rider149',order='order-2047',delivery='pending-delivery',target='COMPLETADA',key='a'*32),separators=(',',':'))
+        page.evaluate("([key,value])=>{sessionStorage.setItem(key,value);window.dispatchEvent(new Event('focus'));}",[warning_key,warning])
+        pending=page.get_by_role('region',name='Envíos de entrega pendientes',exact=True);expect(pending).to_be_visible()
+        for viewport in (dict(width=320,height=844),dict(width=390,height=844),dict(width=844,height=390)):
+            page.set_viewport_size(viewport)
+            for control in (pending.get_by_role('button',name='Revisar envío de order-2047',exact=True),pending.get_by_role('button',name='Verificar avisos de entrega',exact=True)):
+                control.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+                page.wait_for_function("e=>{const r=e.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.left>=0&&r.right<=innerWidth+1&&(h===e||e.contains(h));}",arg=control.element_handle())
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            page.screenshot(path=str(args.artifacts_dir/f"rider-pending-{viewport['width']}x{viewport['height']}.png"),animations='disabled')
+        passed('account-scoped delivery warning controls fit portrait and landscape without exposing their body or writing')
+        search.fill('phase-one-no-match');page.get_by_role('button',name='Consultar filtros',exact=True).click();expect(page.get_by_text('No se encontraron órdenes',exact=True)).to_be_visible();expect(pending).to_be_visible()
+        state['status']=403;page.get_by_role('button',name='Actualizar',exact=True).click();expect(modal).to_be_visible();modal.get_by_role('button',name='Cerrar',exact=True).click();expect(pending).to_have_count(0)
+        assert page.evaluate('(key)=>sessionStorage.getItem(key)',warning_key)==warning
+        state['status']=503;page.get_by_role('button',name='Reintentar',exact=True).click();expect(modal).to_be_visible();modal.get_by_role('button',name='Cerrar',exact=True).click();expect(pending).to_have_count(0)
+        state['status']=200;page.get_by_role('button',name='Reintentar',exact=True).click();expect(pending).to_be_visible()
+        pending.get_by_role('button',name='Revisar envío de order-2047',exact=True).click();page.wait_for_url(base+'/rider/my-orders/order-2047')
+        expect(page.get_by_role('heading',name='Esperando confirmación',exact=True)).to_be_visible();assert page.evaluate('(key)=>sessionStorage.getItem(key)',warning_key)==warning
+        passed('filtered-out warning survives denial and reload; only a fresh authorized page restores it and review navigates without replay')
+        page.goto(base+'/rider/my-orders',wait_until='domcontentloaded');expect(page.get_by_role('button',name='Ver detalle OP-1',exact=True)).to_be_enabled()
         page.get_by_role('button',name='Ver detalle OP-1',exact=True).click();page.wait_for_url(base+'/rider/my-orders/order-1')
         expect(page.get_by_role('heading',name='Esperando confirmación',exact=True)).to_be_visible()
         passed('detail navigation opens the canonical order identity')

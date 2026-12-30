@@ -1,0 +1,37 @@
+# Plan de fases para preparación productiva
+
+Base: entrega 320, 23/35 criterios verificados (66%), doce pendientes.
+Este plan agrupa trabajo y evidencia; no crea criterios ni certifica producción.
+El catálogo vigente sigue en frontend/src/data/production-acceptance.json.
+
+| Fase | Alcance y criterios que deben cerrar los responsables | Meta acumulada condicionada |
+|---|---|---:|
+| 1. Operación e interfaz | operations.acceptance y frontend.devices: cinco recorridos de operación y cinco de interfaz, correcciones y aceptación en los dispositivos habituales | 25/35, 71% |
+| 2. Finanzas USD/VES | finance.acceptance: cinco recorridos de BCV, efectivo, transferencia/pago móvil, devoluciones y conciliación | 26/35, 74% |
+| 3. Infraestructura y seguridad | infrastructure.server-domain, infrastructure.tls-secrets, infrastructure.staging y security.production-review | 30/35, 86% |
+| 4. Monitoreo y capacidad definitiva | infrastructure.monitoring y capacity.target-hardware | 32/35, 91% |
+| 5. Copias y recuperación | recovery.production-drill: RPO/RTO acordados y restauración medida en infraestructura definitiva | 33/35, 94% |
+| 6. Proveedores habilitados | providers.scope-config y providers.homologation: solo los canales aprobados por negocio | 35/35, 100% |
+
+Las metas suponen cerrados los criterios anteriores con evidencia y aprobación
+responsable. Terminar código o declarar casos conformes no eleva esos porcentajes.
+Una fase puede agrupar mejoras relacionadas en un PR con commits revisables.
+Las pruebas dirigidas acompañan el desarrollo y la regresión completa condiciona
+su integración. Los errores se corrigen antes de pasar al cierre de la fase.
+
+Cada cierre registra alcance, SHA probado, CI, publicación previa, merge real,
+evidencia automatizada, incidencias y aceptación humana pendiente o recibida.
+El control técnico y la aceptación responsable se informan por separado.
+
+La referencia de capacidad permanece: 50 repartidores simultáneos, 900 s,
+15 órdenes y 30 tareas SLA con worker; p95 global por endpoint <= 1000 ms.
+Debe repetirse sobre el servidor final; no acredita cada intervalo.
+No se cambian cuotas o umbrales para obtener una aprobación.
+
+Se mantienen base USD y conversión VES con BCV, efectivo y transferencia/pago
+móvil con verificación manual, devoluciones en moneda y tasa originales.
+La conciliación bancaria automática solo se abordará si se habilita y contrata.
+
+Fase 1: ver FASE_1_OPERACION_INTERFAZ.md y AVANCE_FASE_1.md.
+Cloud no pudo utilizarse al preparar este bloque; no se escribe sobre el checkout
+local ni sus respaldos. El cierre del PR registra las verificaciones disponibles.

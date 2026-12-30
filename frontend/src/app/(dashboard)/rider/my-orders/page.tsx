@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Package,
@@ -19,6 +18,8 @@ import { deliveryDate } from "@/lib/delivery-detail";
 import { orderInstant } from "@/lib/operator-order-detail";
 import { readMyOrderCatalogPage } from "@/services/order-catalog-page.service";
 import { useOperatorOrderPage } from "@/hooks/useOperatorOrderPage";
+import { useRiderOrderAccess } from "@/hooks/useRiderOrderAccess";
+import { RiderTransitionDirectoryNotice } from "@/components/deliveries/RiderTransitionDirectoryNotice";
 import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
 import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
 import { OrderPriceAmount } from "@/components/orders/OperationalOrderPrice";
@@ -62,7 +63,7 @@ export default function MyOrdersPage() {
 }
 
 function SessionOrdersPage() {
-  const router = useRouter();
+  const access = useRiderOrderAccess();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
   const [limit, setLimit] = useState(20);
@@ -108,7 +109,7 @@ function SessionOrdersPage() {
             variant="outline"
             className="w-full shrink-0 gap-2 bg-white sm:w-auto"
             disabled={read.loading}
-            onClick={() => void read.refresh()}
+            onClick={() => { access.refresh(); void read.refresh(); }}
           >
             <RefreshCw
               aria-hidden="true"
@@ -117,6 +118,7 @@ function SessionOrdersPage() {
             {read.loading ? "Consultando…" : "Actualizar"}
           </Button>
         </header>
+        {!read.accessDenied && <RiderTransitionDirectoryNotice snapshot={access.snapshot} refresh={access.refresh} review={access.open}/>}
         <form
           aria-label="Filtros de órdenes"
           onSubmit={(e) => {
@@ -318,15 +320,13 @@ function SessionOrdersPage() {
                   className="w-full gap-2 border-blue-200 text-blue-700 hover:bg-blue-50 lg:w-auto"
                   disabled={read.blocked}
                   aria-label={`Ver detalle ${reference}`}
-                  onClick={() =>
-                    router.push(
-                      `/rider/my-orders/${encodeURIComponent(order.id)}`,
-                    )
-                  }
+                  onClick={() => access.open(order.id)}
                 >
                   Ver detalle{" "}
                   <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                 </Button>
+                {!read.accessDenied && access.snapshot.entries.some(entry => entry.orderId === order.id) &&
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 lg:col-span-6">Esta orden tiene un envío pendiente de revisión. Consúltalo desde su detalle antes de preparar otro cambio.</p>}
                 {order.assignment_review && (
                   <p className="flex min-w-0 items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 lg:col-span-6">
                     <AlertCircle

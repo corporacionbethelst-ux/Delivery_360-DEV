@@ -159,3 +159,87 @@ it('retires an open capacity plan portal when the current credentials are withdr
     expect(URL.createObjectURL).not.toHaveBeenCalled(); expect(mockReplace).toHaveBeenCalledWith('/login');
   } finally { window.removeEventListener('delivery360-session-expired', logout); }
 });
+
+async function phaseOneDownloadedReport() {
+  const text = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(Error("read failed"));
+    reader.readAsText(downloaded!);
+  });
+  return JSON.parse(text);
+}
+it("focuses phase 1 without discarding hidden financial results or narrowing the complete report", async () => {
+  render(<Page/>); start();
+  fireEvent.change(screen.getByLabelText("Resultado: Referencia BCV y cotización"), { target: { value: "passed" } });
+  fireEvent.change(screen.getByLabelText("Resultado: Crear una orden USD"), { target: { value: "failed" } });
+  fireEvent.change(screen.getByLabelText("Observación: Crear una orden USD"), { target: { value: "Controlled incident" } });
+  click("Trabajar fase 1 · 10 casos");
+  expect(screen.getAllByRole("combobox")).toHaveLength(10);
+  expect(screen.queryByLabelText("Resultado: Referencia BCV y cotización")).not.toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "Guía de validación funcional" })).not.toBeInTheDocument();
+  expect(screen.getByTestId("phase-one-declared-count")).toHaveTextContent("0/10");
+  click("Fallos y bloqueos"); expect(screen.getAllByRole("combobox")).toHaveLength(1);
+  click("Revisar siguiente de fase 1");
+  expect(document.activeElement).toBe(document.getElementById("acceptance-case-op.create"));
+  expect(screen.getAllByRole("combobox")).toHaveLength(10);
+  expect(screen.getByLabelText("Observación: Crear una orden USD")).toHaveValue("Controlled incident");
+  click("Descargar informe JSON");
+  const report = await phaseOneDownloadedReport();
+  expect(report.results).toHaveLength(15); expect(report.counts).toEqual({ not_run: 13, passed: 1, failed: 1, blocked: 0 });
+  expect(report.acceptance_verified).toBe(false); expect(report.changes_readiness).toBe(false);
+  click("Ver ronda completa · 15 casos");
+  expect(screen.getAllByRole("combobox")).toHaveLength(15);
+  expect(screen.getByLabelText("Resultado: Referencia BCV y cotización")).toHaveValue("passed");
+  expect(screen.getByLabelText("Resultado: Crear una orden USD")).toHaveValue("failed");
+  expect(screen.getByTestId("declared-count")).toHaveTextContent("1/15");
+});
+it("retains the 66 percent baseline and partial-report status after ten declared phase passes", async () => {
+  render(<Page/>); start(); click("Trabajar fase 1 · 10 casos");
+  screen.getAllByRole("combobox").forEach(input => fireEvent.change(input, { target: { value: "passed" } }));
+  expect(screen.getByTestId("phase-one-declared-count")).toHaveTextContent("10/10");
+  expect(screen.getByTestId("declared-count")).toHaveTextContent("10/15");
+  expect(screen.getByLabelText("Avance verificado")).toHaveTextContent("66%");
+  click("Descargar informe JSON");
+  const report = await phaseOneDownloadedReport();
+  expect(report.counts).toEqual({ not_run: 5, passed: 10, failed: 0, blocked: 0 });
+  expect(report.acceptance_verified).toBe(false); expect(report.changes_readiness).toBe(false); expect(report.ready_for_review).toBe(false);
+  expect(report.baseline).toEqual({ verified: 23, total: 35 });
+});
+it("shows the actual pending count and keeps scope changes distinct from accepting criteria", () => {
+  render(<Page/>);
+  expect(screen.getByLabelText("Todos los pendientes")).toHaveTextContent(`${catalog.pending.length} criterios pendientes`);
+  click("Trabajar fase 1 · 10 casos");
+  expect(screen.getAllByRole("combobox")).toHaveLength(10);
+  screen.getAllByRole("combobox").forEach(input => expect(input).toBeDisabled());
+  expect(screen.getByTestId("declared-count")).toHaveTextContent("0/15");
+  expect(screen.getByTestId("phase-one-declared-count")).toHaveTextContent("0/10");
+});
+it("conserves focused results when a reset is cancelled and restores the complete blank round only after confirmation", () => {
+  render(<Page/>); start(); click("Trabajar fase 1 · 10 casos");
+  fireEvent.change(screen.getByLabelText("Resultado: Crear una orden USD"), { target: { value: "passed" } });
+  click("Preparar otra ronda"); click("Conservar ronda");
+  expect(screen.getAllByRole("combobox")).toHaveLength(10);
+  expect(screen.getByTestId("phase-one-declared-count")).toHaveTextContent("1/10");
+  click("Preparar otra ronda"); click("Retirar borrador y continuar");
+  expect(screen.getAllByRole("combobox")).toHaveLength(15);
+  expect(screen.getByTestId("phase-one-declared-count")).toHaveTextContent("0/10");
+});
+it.each(["actor", "role", "logout"])("refuses a captured phase navigation control after %s", change => {
+  render(<Page/>); start();
+  const button = screen.getByRole("button", { name: "Trabajar fase 1 · 10 casos" });
+  if (change === "actor") mockAuth = { ...mockAuth, user: { ...mockAuth.user, id: "22222222-2222-4222-8222-222222222222" } };
+  if (change === "role") mockAuth = { ...mockAuth, user: { ...mockAuth.user, role: "OPERADOR" } };
+  if (change === "logout") mockAuth = { ...mockAuth, isAuthenticated: false };
+  act(() => fireEvent.click(button));
+  expect(screen.getByRole("dialog", { name: "Revisa la ronda" })).toHaveTextContent("La sesión cambió");
+  expect(document.querySelectorAll("[data-case]")).toHaveLength(15);
+  expect(screen.getByTestId("phase-one-declared-count")).toHaveTextContent("0/10");
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+it("retires phase declarations along with the private round when raw credentials change", () => {
+  render(<Page/>); start(); click("Trabajar fase 1 · 10 casos");
+  fireEvent.change(screen.getByLabelText("Resultado: Crear una orden USD"), { target: { value: "passed" } });
+  act(() => storeTokens({ access_token: "phase1-new", refresh_token: "phase1-new-refresh" }));
+  expect(screen.getByTestId("phase-one-declared-count")).toHaveTextContent("0/10");
+  expect(screen.queryByRole("button", { name: "Descargar informe JSON" })).not.toBeInTheDocument();
+  expect(screen.getByLabelText("Dispositivo")).toHaveValue("");
+});

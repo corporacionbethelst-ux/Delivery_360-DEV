@@ -24,6 +24,7 @@ export function useOperatorOrderPage(
 ) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -89,10 +90,12 @@ export function useOperatorOrderPage(
       const next = { ...page, query };
       latest.current = next;
       setSnapshot(next);
+      setAccessDenied(false);
     } catch (failure) {
       if (!current()) return;
       const denied = !task || deliveryAccessDenied(failure);
       if (denied) {
+        setAccessDenied(true);
         latest.current = null;
         setSnapshot(null);
       }
@@ -126,6 +129,7 @@ export function useOperatorOrderPage(
   }
   return {
     snapshot,
+    accessDenied,
     loading,
     error,
     message,

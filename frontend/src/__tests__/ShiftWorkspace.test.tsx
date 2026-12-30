@@ -13,7 +13,7 @@ import { useAuthStore } from "@/stores/authStore";
 import { storeTokens, clearStoredTokens } from "@/lib/auth-session";
 import { shiftWorkflow } from "@/services/shift-workflow.service";
 import { riderService } from "@/services/rider.service";
-import { checkedShift, readShiftIntent } from "@/lib/shift-workflow";
+import { checkedShift, readShiftIntent, saveShiftIntent } from "@/lib/shift-workflow";
 import { credentials, profile, deferred } from "../../test-utils/realtime";
 jest.mock("@/services/shift-workflow.service", () => ({
   shiftWorkflow: {
@@ -627,4 +627,61 @@ it("never reads or removes a different owner reminder", async () => {
   expect(sessionStorage.getItem("delivery360-shift-create-v1:other")).toBe(
     foreign,
   );
+});
+
+function phaseOneShiftIntent() {
+  return { version: 1 as const, owner: profile.id, key: "phase1", rider_id: "r",
+    start_time: "2026-12-01T12:00:00Z", end_time: "2026-12-01T20:00:00Z" };
+}
+it("discovers a scheduling warning from the ordinary catalogue even when filters hide every row", async () => {
+  const raw = saveShiftIntent(phaseOneShiftIntent());
+  render(<ScopedShifts mode="list"/>);
+  const notice = await screen.findByRole("region", { name: "Solicitud de turno pendiente" });
+  await screen.findByRole("article", { name: "Turno s" });
+  fireEvent.change(screen.getByLabelText("Buscar en esta página"), { target: { value: "Absent" } });
+  expect(screen.queryByRole("article")).not.toBeInTheDocument();
+  expect(within(notice).getByRole("link", { name: "Revisar solicitud de turno" })).toHaveAttribute("href", "/operator/shifts/new");
+  expect(readShiftIntent(profile.id).raw).toBe(raw);
+  expect(schedule).not.toHaveBeenCalled(); expect(receipt).not.toHaveBeenCalled(); expect(change).not.toHaveBeenCalled();
+});
+it("refreshes catalogue warnings on focus without a server read or creation", async () => {
+  render(<ScopedShifts mode="list"/>);
+  await screen.findByRole("article", { name: "Turno s" });
+  const raw = saveShiftIntent(phaseOneShiftIntent());
+  act(() => window.dispatchEvent(new Event("focus")));
+  const notice = await screen.findByRole("region", { name: "Solicitud de turno pendiente" });
+  fireEvent.click(within(notice).getByRole("button", { name: "Verificar aviso de turno" }));
+  expect(page).toHaveBeenCalledTimes(1);
+  expect(readShiftIntent(profile.id).raw).toBe(raw);
+  expect(schedule).not.toHaveBeenCalled(); expect(receipt).not.toHaveBeenCalled();
+});
+it("hides local recovery information after a denied catalogue read until a fresh read confirms access", async () => {
+  const raw = saveShiftIntent(phaseOneShiftIntent());
+  render(<ScopedShifts mode="list"/>);
+  await screen.findByRole("article", { name: "Turno s" });
+  page.mockRejectedValueOnce({ response: { status: 403 } });
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+  const dialog = await screen.findByRole("dialog", { name: "No se pudieron consultar los turnos" });
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar" }));
+  expect(screen.queryByRole("region", { name: "Solicitud de turno pendiente" })).not.toBeInTheDocument();
+  const link = screen.getByRole("link", { name: "Nuevo turno" });
+  expect(link).toHaveAttribute("aria-disabled", "true"); expect(fireEvent.click(link)).toBe(false);
+  page.mockRejectedValueOnce({ response: { status: 503 } });
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+  const retry = await screen.findByRole("dialog", { name: "No se pudieron consultar los turnos" });
+  fireEvent.click(within(retry).getByRole("button", { name: "Cerrar" }));
+  expect(screen.queryByRole("region", { name: "Solicitud de turno pendiente" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+  await screen.findByRole("article", { name: "Turno s" });
+  expect(screen.getByRole("region", { name: "Solicitud de turno pendiente" })).toBeVisible();
+  expect(readShiftIntent(profile.id).raw).toBe(raw);
+  expect(schedule).not.toHaveBeenCalled();
+});
+it("keeps malformed scheduling content private in catalogue recovery", async () => {
+  sessionStorage.setItem("delivery360-shift-create-v1:" + profile.id, '{"notes":"PRIVATE-PHASE1"}');
+  render(<ScopedShifts mode="list"/>);
+  const notice = await screen.findByRole("region", { name: "Solicitud de turno pendiente" });
+  expect(notice).toHaveTextContent("no verificable");
+  expect(document.body).not.toHaveTextContent("PRIVATE-PHASE1");
+  expect(schedule).not.toHaveBeenCalled(); expect(receipt).not.toHaveBeenCalled();
 });

@@ -1,4 +1,4 @@
-import { checkedRiderDelivery, clearRiderTransition, reserveRiderTransition, riderTransitionSnapshot, riderTransitionStorageKey, verifiedRiderTransition } from "@/lib/rider-transition-reminder";
+import { riderTransitionDirectory, riderOrderDetailPath, checkedRiderDelivery, clearRiderTransition, reserveRiderTransition, riderTransitionSnapshot, riderTransitionStorageKey, verifiedRiderTransition } from "@/lib/rider-transition-reminder";
 beforeEach(() => sessionStorage.clear());
 afterEach(() => jest.restoreAllMocks());
 it("stores only bounded identities, target and a local comparison nonce without overwriting", () => {
@@ -62,4 +62,38 @@ it.each([null, [], {}, { id: "", order_id: "o", status: "EN_ROUTE" }, { id: "d",
 it.each(["ENTREGADO", "FALLIDO", "CANCELADO"])("preserves a historical terminal %s read without accepting it as a canonical write acknowledgement", status => {
   expect(checkedRiderDelivery({ id: "d", order_id: "o", status }, "o")).toBe(true);
   expect(verifiedRiderTransition({ id: "d", order_id: "o", status }, "d", "o", "COMPLETADA")).toBe(false);
+});
+
+it("discovers this account's warnings independently of catalogue rows without reading other bodies", () => {
+  const one = reserveRiderTransition("a", "one", "d1", "EN_ROUTE");
+  reserveRiderTransition("b", "foreign", "d2", "COMPLETADA");
+  sessionStorage.setItem(riderTransitionStorageKey("a", "two"), '{"otp":"PRIVATE-BODY"}');
+  const before = Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i));
+  const found = riderTransitionDirectory("a");
+  expect(found).toEqual({ ready: true, error: false, entries: [{ orderId: "one", valid: true }, { orderId: "two", valid: false }] });
+  expect(JSON.stringify(found)).not.toContain("PRIVATE-BODY");
+  expect(sessionStorage.getItem(riderTransitionStorageKey("a", "one"))).toBe(one);
+  expect(Array.from({ length: sessionStorage.length }, (_, i) => sessionStorage.key(i))).toEqual(before);
+});
+it.each(["%", "%6Fne", "", "%00"])("keeps noncanonical scoped keys fenced and unchanged %s", suffix => {
+  const key = "delivery360-rider-transition-v1:a:" + suffix;
+  sessionStorage.setItem(key, "PRIVATE");
+  const found = riderTransitionDirectory("a");
+  expect(found.ready).toBe(true); expect(found.error).toBe(true); expect(found.entries).toEqual([]);
+  expect(sessionStorage.getItem(key)).toBe("PRIVATE");
+});
+it("bounds catalogue discovery and reports an incomplete directory instead of silently declaring it empty", () => {
+  for (let i = 0; i < 101; i++) reserveRiderTransition("a", "o-" + i, "d", "COMPLETADA");
+  const found = riderTransitionDirectory("a");
+  expect(found.ready).toBe(true); expect(found.error).toBe(true); expect(found.entries).toHaveLength(100);
+  expect(sessionStorage.length).toBe(101);
+});
+it("returns an unavailable directory when storage cannot be enumerated", () => {
+  jest.spyOn(Storage.prototype, "key").mockImplementation(() => { throw Error("PRIVATE"); });
+  sessionStorage.setItem("unrelated", "x");
+  expect(riderTransitionDirectory("a")).toEqual({ ready: false, error: true, entries: [] });
+});
+it("uses encoded canonical read navigation without allowing control characters or oversized identities", () => {
+  expect(riderOrderDetailPath("o/?# %")).toBe("/rider/my-orders/o%2F%3F%23%20%25");
+  for (const value of ["", "x".repeat(201), "bad\u0000id"]) expect(() => riderOrderDetailPath(value)).toThrow();
 });

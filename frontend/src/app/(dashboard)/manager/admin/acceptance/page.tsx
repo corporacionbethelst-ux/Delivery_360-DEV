@@ -15,6 +15,8 @@ import { baseline, catalog, initialResults, makeReport, validateContext, type Ca
 import { readAcceptanceFile, type AcceptanceReport, type ResumeIdentity } from '@/lib/acceptance-file';
 
 import { FunctionalAcceptanceGuide } from '@/components/acceptance/FunctionalAcceptanceGuide';
+import { PhaseOneAcceptanceGuide } from '@/components/acceptance/PhaseOneAcceptanceGuide';
+import { isPhaseOneCase } from '@/lib/phase-one-acceptance';
 import { acceptanceHandoff } from '@/lib/acceptance-handoff';
 
 import { acceptanceCriteria, visibleAcceptanceCases, type AcceptanceFilter } from '@/lib/acceptance-triage';
@@ -33,6 +35,7 @@ function AcceptanceCenter() {
   const identityKey = JSON.stringify([revision.trim(), device.trim(), browser.trim(), user?.id, user?.role]);
   const identityNow = useRef(identityKey); identityNow.current = identityKey;
   const [filter, setFilter] = useState<AcceptanceFilter>('all');
+  const [caseScope, setCaseScope] = useState<'all' | 'phase1'>('all');
   const [caseToReview, setCaseToReview] = useState<string | null>(null);
   useEffect(() => {
     if (!caseToReview) return;
@@ -40,10 +43,20 @@ function AcceptanceCenter() {
     target?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
     target?.focus({ preventScroll: true });
     setCaseToReview(null);
-  }, [caseToReview, filter]);
-  const reviewCase = (id: string) => { setFilter('all'); setCaseToReview(id); };
+  }, [caseToReview, filter, caseScope]);
+  const reviewCase = (id: string, phase = false) => {
+    try {
+      assertOwner();
+      if (!alive.current || !catalog.cases.some(item => item.id === id) || (phase && !isPhaseOneCase(id))) return;
+      setCaseScope(phase ? 'phase1' : 'all'); setFilter('all'); setCaseToReview(id);
+    } catch { if (alive.current) setError('La sesión cambió. Revisa el acceso antes de continuar.'); }
+  };
+  const focusScope = (value: 'all' | 'phase1') => {
+    try { assertOwner(); if (alive.current) { setCaseScope(value); setFilter('all'); } }
+    catch { if (alive.current) setError('La sesión cambió. Revisa el acceso antes de continuar.'); }
+  };
 
-  const visible = visibleAcceptanceCases(results, filter).map(r => r.id);
+  const visible = visibleAcceptanceCases(results, filter).filter(row => caseScope === 'all' || isPhaseOneCase(row.id)).map(r => r.id);
   const criteria = acceptanceCriteria(results);
   const mountedGeneration = useRef(getCredentialGeneration()).current;
   useEffect(() => {
@@ -90,7 +103,7 @@ function AcceptanceCenter() {
     try {
       assertOwner();
       if (!preview || JSON.stringify([preview.context.revision, preview.context.device, preview.context.browser, preview.context.operator_id, preview.context.operator_role]) !== identityNow.current) throw Error('Identidad cambiada');
-      setFilter('all'); setContext({ ...preview.context }); setResults(preview.results.map(r => ({ ...r }))); setPreview(null);
+      setCaseScope('all'); setFilter('all'); setContext({ ...preview.context }); setResults(preview.results.map(r => ({ ...r }))); setPreview(null);
       toast.info('Ronda retomada. Conserva el archivo original y descarga los cambios antes de salir.');
     } catch { setPreview(null); setError('La sesión o los datos de la ronda cambiaron. Revisa de nuevo el archivo.'); }
   };
@@ -99,7 +112,7 @@ function AcceptanceCenter() {
       assertOwner();
       const next: RoundContext = { revision: revision.trim(), device: device.trim(), browser: browser.trim(),
         operator_id: user!.id, operator_role: user!.role as RoundContext['operator_role'], started_at: new Date().toISOString() };
-      validateContext(next); setFilter('all'); setContext(next); toast.info('Ronda local iniciada. Descarga los resultados antes de cerrar sesión.');
+      validateContext(next); setCaseScope('all'); setFilter('all'); setContext(next); toast.info('Ronda local iniciada. Descarga los resultados antes de cerrar sesión.');
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo iniciar la ronda.'); }
   };
   const download = (handoff = false) => {
@@ -156,7 +169,9 @@ function AcceptanceCenter() {
       <p className="text-sm text-slate-600">Puedes descargar resultados parciales. Un fallo o bloqueo requiere una observación. Ninguna selección modifica órdenes, pagos ni el porcentaje verificado.</p>
       <div className="rounded-xl border border-cyan-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-4 text-sm text-slate-700"><strong className="text-blue-950">Una revisión conjunta, tres responsables.</strong> El recorrido descargable reúne los 15 casos con su página, acción, resultado esperado y estado declarado. Comparte ese recorrido sin observaciones ni cuentas; conserva los informes JSON privados para revisar las incidencias.</div>
     </section>
-    <FunctionalAcceptanceGuide results={results} onSelect={reviewCase} />
+    <PhaseOneAcceptanceGuide results={results} focused={caseScope === 'phase1'} onSelect={id => reviewCase(id, true)}
+      onFocus={() => focusScope('phase1')} onShowAll={() => focusScope('all')} />
+    {caseScope === 'all' && <FunctionalAcceptanceGuide results={results} onSelect={id => reviewCase(id)} />}
     <section className={`${styles.panel} space-y-4 p-5`} aria-label="Resultados por criterio">
       <SectionHeading icon={ListChecks} title="Resultados por criterio" description="Estos contadores describen la ronda. Cada criterio conserva su revisión responsable pendiente." />
       <div className="grid gap-3 lg:grid-cols-3">{criteria.map((c, i) => <article key={c.id} aria-label={`Resumen: ${c.title}`} className={`min-w-0 rounded-xl border p-4 ${['border-blue-200 bg-blue-50', 'border-violet-200 bg-violet-50', 'border-emerald-200 bg-emerald-50'][i]}`}>
@@ -183,13 +198,13 @@ function AcceptanceCenter() {
       })}</div>
     </section>)}
     <section className={`${styles.panel} space-y-4 p-5`} aria-label="Todos los pendientes">
-      <SectionHeading icon={ClipboardList} title="Qué falta cerrar" description="13 criterios pendientes. Un informe declarado debe revisarse con el responsable y contrastarse con la revisión probada; completar casillas no cierra criterios." />
+      <SectionHeading icon={ClipboardList} title="Qué falta cerrar" description={`${catalog.pending.length} criterios pendientes. Un informe declarado debe revisarse con el responsable y contrastarse con la revisión probada; completar casillas no cierra criterios.`} />
       <div className="grid gap-3 lg:grid-cols-2">{catalog.pending.map(p => <article key={p.id} className="min-w-0 rounded-xl border border-slate-200 p-4"><h3 className="font-semibold">{p.title}</h3><p className="mt-1 text-xs font-semibold text-blue-800">{p.owner}</p><p className="mt-2 text-sm text-slate-600">{p.required_evidence}</p></article>)}</div>
     </section>
     <Dialog open={!!preview} onOpenChange={open => { if (!open) setPreview(null); }}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>Revisar ronda guardada</DialogTitle><DialogDescription>Coinciden cuenta, rol, revisión, dispositivo y navegador declarados. Esto no autentica el archivo ni acredita aceptación. Conserva el original; aplicar mantiene el inicio y las observaciones de esa ronda.</DialogDescription></DialogHeader>
       {preview && <div className="min-w-0 space-y-2 text-sm"><p className="break-all font-mono">{preview.context.revision}</p><p>Inicio UTC: {preview.context.started_at}</p><p>Conformes: {preview.counts.passed} · Fallos: {preview.counts.failed} · Bloqueados: {preview.counts.blocked} · Sin ejecutar: {preview.counts.not_run}</p></div>}
       <DialogFooter><button className={styles.button} onClick={() => setPreview(null)}>Conservar formulario</button><button className={styles.primaryButton} onClick={resume}>Retomar ronda revisada</button></DialogFooter></DialogContent></Dialog>
     <Dialog open={!!error} onOpenChange={open => { if (!open) setError(''); }}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>Revisa la ronda</DialogTitle><DialogDescription>{error}</DialogDescription></DialogHeader><DialogFooter><button className={styles.primaryButton} onClick={() => setError('')}>Entendido</button></DialogFooter></DialogContent></Dialog>
-    <Dialog open={confirmReset} onOpenChange={setConfirmReset}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>¿Preparar otra ronda?</DialogTitle><DialogDescription>Los resultados de esta pestaña se retirarán. Descarga primero el informe si necesitas conservarlos.</DialogDescription></DialogHeader><DialogFooter><button className={styles.button} onClick={() => setConfirmReset(false)}>Conservar ronda</button><button className={styles.primaryButton} onClick={() => { setFilter('all'); setContext(null); setResults(initialResults()); setRevision(''); setDevice(''); setBrowser(''); setConfirmReset(false); }}>Retirar borrador y continuar</button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={confirmReset} onOpenChange={setConfirmReset}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>¿Preparar otra ronda?</DialogTitle><DialogDescription>Los resultados de esta pestaña se retirarán. Descarga primero el informe si necesitas conservarlos.</DialogDescription></DialogHeader><DialogFooter><button className={styles.button} onClick={() => setConfirmReset(false)}>Conservar ronda</button><button className={styles.primaryButton} onClick={() => { setCaseScope('all'); setFilter('all'); setContext(null); setResults(initialResults()); setRevision(''); setDevice(''); setBrowser(''); setConfirmReset(false); }}>Retirar borrador y continuar</button></DialogFooter></DialogContent></Dialog>
   </div>;
 }
