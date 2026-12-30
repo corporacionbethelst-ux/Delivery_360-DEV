@@ -92,10 +92,10 @@ def main():
                  if path == prefix or path.startswith(prefix + "/")),
                 "default",
             )
-            return headers["Authorization"], policy
+            return headers.get("Authorization") or headers["authorization"], policy
 
         def remember_budget(headers, path, response_headers):
-            if not headers.get("Authorization"):
+            if not (headers.get("Authorization") or headers.get("authorization")):
                 return
             if not all(name in response_headers for name in (
                 "x-ratelimit-remaining", "x-ratelimit-reset"
@@ -117,8 +117,8 @@ def main():
             page = context.new_page()
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.on("response", lambda response: remember_budget(
-                response.request.headers, response.url, response.headers
-            ) if response.url.startswith(api + "/") else None)
+                response.request.all_headers(), response.url, response.headers
+            ) if urlparse(response.url).path.startswith("/api/v1/") else None)
             page.on(
                 "dialog",
                 lambda dialog: (
