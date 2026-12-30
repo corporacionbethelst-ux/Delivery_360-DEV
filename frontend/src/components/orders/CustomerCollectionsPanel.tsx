@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Banknote, RefreshCw, ShieldCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,6 +23,9 @@ import {
 } from "@/lib/customer-collections";
 import { customerCollectionsService as service } from "@/services/customer-collections.service";
 import { useAuthStore } from "@/stores/authStore";
+import { getCredentialGeneration, onCredentialsChanged } from "@/lib/auth-session";
+import { useFinancialPanelSession } from "@/hooks/useFinancialPanelSession";
+import { FinancialRequestRecoveryNotice, useFinancialRequestRecovery } from "@/components/financial/FinancialRequestRecoveryNotice";
 
 type Proposal =
   | { kind: "declare"; body: CollectionInput }
@@ -55,15 +58,17 @@ const statusName = {
 };
 export function CustomerCollectionsPanel({ orderId }: { orderId: string }) {
   const user = useAuthStore((s) => s.user),
-    generation = useAuthStore((s) => s.sessionRevision);
+    revision = useAuthStore((s) => s.sessionRevision),
+    authenticated = useAuthStore((s) => s.isAuthenticated);
+  const generation = useSyncExternalStore(onCredentialsChanged, getCredentialGeneration, () => 0);
   if (
-    !user ||
+    !authenticated || !user?.is_active ||
     !["SUPERADMIN", "GERENTE", "OPERADOR", "AUDITOR"].includes(user.role)
   )
     return null;
   return (
     <Panel
-      key={JSON.stringify([orderId, user.id, user.role, generation])}
+      key={JSON.stringify([orderId, user.id, user.role, revision, generation])}
       orderId={orderId}
       actorId={user.id}
       canDeclare={user.role !== "AUDITOR"}
@@ -82,6 +87,10 @@ function Panel({
   canDeclare: boolean;
   canReview: boolean;
 }) {
+  const session = useFinancialPanelSession();
+  const [deniedRead, setDeniedRead] = useState(false);
+  const denied = useRef(false);
+  const recoveryCurrent = useCallback(() => session.current() && !denied.current, [session.current]);
   const [context, setContext] = useState<CollectionContext | null>(null),
     [loading, setLoading] = useState(true),
     [saving, setSaving] = useState(false),
@@ -101,27 +110,51 @@ function Panel({
     [note, setNote] = useState(""),
     [evidence, setEvidence] = useState(false),
     [refund, setRefund] = useState(false);
-  const [proposal, setProposal] = useState<Proposal | null>(null),
-    [pending, setPending] = useState<Proposal | null>(null),
+  const [proposal, setProposalState] = useState<Proposal | null>(null),
+    [pending, setPendingState] = useState<Proposal | null>(null),
     [saved, setSaved] = useState<CustomerCollection | null>(null);
   const alive = useRef(true),
     sequence = useRef(0),
     busy = useRef(false);
-  const load = async () => {
+  const proposalRef = useRef<Proposal | null>(null), pendingRef = useRef<Proposal | null>(null);
+  const setProposal = (value: Proposal | null) => { proposalRef.current = value; setProposalState(value); };
+  const setPending = (value: Proposal | null) => { pendingRef.current = value; setPendingState(value); };
+  const denyRead = () => {
+    if (!session.current()) return;
+    recovery.invalidate();
+    denied.current = true; setDeniedRead(true); setContext(null); setSaved(null); setEntry(null);
+    setError("Acceso no confirmado. Revalida la sesión y los permisos.");
+  };
+  const load = async (): Promise<boolean> => {
+    if (!session.current()) return false;
     const seq = ++sequence.current;
     setLoading(true);
     try {
       const value = await service.context(orderId);
-      if (alive.current && seq === sequence.current) setContext(value);
-    } catch (p) {
-      if (alive.current && seq === sequence.current) {
-        setContext(null);
-        setError(problemText(p));
+      if (alive.current && session.current() && seq === sequence.current) {
+        setContext(value); denied.current = false; setDeniedRead(false);
+        return true;
       }
+      return false;
+    } catch (p) {
+      if (alive.current && session.current() && seq === sequence.current) {
+        setContext(null);
+        const status = (p as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403) denyRead();
+        else setError(problemText(p));
+      }
+      return false;
     } finally {
-      if (alive.current && seq === sequence.current) setLoading(false);
+      if (alive.current && session.current() && seq === sequence.current) setLoading(false);
     }
   };
+  const recovery = useFinancialRequestRecovery({
+    owner: actorId, order: orderId, domain: "collections", current: recoveryCurrent,
+    readContext: load,
+    recovered: value => { if (value.domain === "collections") showReceipt(value.receipt); },
+    retired: () => { setPending(null); setProposal(null); setEntry(null); setError(null); },
+    denied: denyRead,
+  });
   useEffect(() => {
     alive.current = true;
     void load();
@@ -132,10 +165,14 @@ function Panel({
       void service
         .receipt(orderId, id)
         .then((value) => {
-          if (alive.current) setSaved(value);
+          if (alive.current && session.current() && !denied.current) setSaved(value);
         })
         .catch((p) => {
-          if (alive.current) setError(problemText(p));
+          if (alive.current && session.current()) {
+            const status = (p as { response?: { status?: number } })?.response?.status;
+            if (status === 401 || status === 403) denyRead();
+            else setError(problemText(p));
+          }
         });
     return () => {
       alive.current = false;
@@ -145,7 +182,7 @@ function Panel({
   const terminal =
       !!context &&
       ["CANCELADO", "FALLIDO"].includes(context.order_status ?? ""),
-    disabled = saving || !!pending || loading;
+    disabled = saving || !!pending || loading || deniedRead || recovery.blocked || recovery.busy;
   const quote = context?.ves_quotes.find((q) => q.id === quoteId);
   let equivalent: string | null = null;
   try {
@@ -238,23 +275,34 @@ function Panel({
     });
   };
   const showReceipt = (value: CustomerCollection) => {
+    if (!session.current()) return;
     setSaved(value);
     const url = new URL(window.location.href);
     url.searchParams.set("customer_collection", value.id);
     window.history.replaceState(null, "", url);
   };
   const save = async (value: Proposal) => {
-    if (busy.current) return;
+    if (busy.current || recovery.busy || !session.current() || denied.current ||
+        (value !== proposalRef.current && value !== pendingRef.current)) return;
+    const wasPending = pendingRef.current !== null;
+    let raw: string | null = null;
     busy.current = true;
     setSaving(true);
     setPending(value);
     setError(null);
     try {
+      raw = recovery.reserve({
+        version: 1, owner: actorId, order: orderId, domain: "collections",
+        kind: value.kind === "declare" ? "collection_declare" : "collection_review",
+        key: value.body.request_key, target: value.kind === "review" ? value.id : null,
+        action: null, revision: null,
+      });
       const result =
         value.kind === "declare"
           ? await service.declare(orderId, value.body)
           : await service.review(orderId, value.id, value.body);
-      if (!alive.current) return;
+      if (!alive.current || !session.current()) return;
+      recovery.acknowledge(raw);
       showReceipt(result);
       setPending(null);
       setProposal(null);
@@ -265,9 +313,14 @@ function Panel({
       setReceived(false);
       void load();
     } catch (p) {
-      if (!alive.current) return;
+      if (!alive.current || !session.current()) return;
       const code = (p as { response?: { status?: number } }).response?.status;
+      if (raw === null) setPending(null);
+      if (code === 401 || code === 403) denyRead();
       if (code === 409 || code === 412) {
+        if (!wasPending && raw !== null) {
+          try { recovery.acknowledge(raw); } catch { recovery.refresh(); }
+        }
         setPending(null);
         setProposal(null);
         setEntry(null);
@@ -276,7 +329,7 @@ function Panel({
       setError(problemText(p));
     } finally {
       busy.current = false;
-      if (alive.current) setSaving(false);
+      if (alive.current && session.current()) setSaving(false);
     }
   };
   const inputClass =
@@ -330,6 +383,7 @@ function Panel({
         </Button>
       </div>
       <div className="space-y-4 p-4">
+        {!deniedRead && <FinancialRequestRecoveryNotice recovery={recovery} domain="collections" disabled={saving}/>} 
         <p className="text-sm text-slate-600">
           Verificación manual por otro responsable, sin integración bancaria.
           Este registro de cobros no modifica los bonos ni retiros del
@@ -704,7 +758,7 @@ function Panel({
             </p>
             <Button
               type="button"
-              disabled={saving}
+              disabled={saving || recovery.busy || deniedRead}
               onClick={() => void save(pending)}
             >
               Reintentar solicitud de cobro
@@ -744,6 +798,7 @@ function Panel({
               variant="outline"
               size="sm"
               onClick={() => {
+                if (!session.current() || denied.current) return;
                 const url = new URL(window.location.href);
                 url.searchParams.set("customer_collection", saved.id);
                 void navigator.clipboard

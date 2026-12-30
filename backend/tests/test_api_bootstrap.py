@@ -44,6 +44,7 @@ MODULES = (
     "customer_collections",
     "customer_refunds",
     "customer_cashbook",
+    "financial_requests",
 )
 ALIASES = (
     "deliveries",
@@ -69,6 +70,9 @@ READINESS_SURFACE = Path(__file__).parent / "fixtures/api_surface_after_readines
 FRAMEWORK_SURFACE = Path(__file__).parent / "fixtures/api_surface_after_framework.json"
 EXPECTED = Path(__file__).parent / "fixtures/api_surface_after_delivery_catalog.json"
 FRAMEWORK_DELTA = Path(__file__).parent / "fixtures/openapi_framework_delta.json"
+FINANCIAL_LOOKUP_DELTA = (
+    Path(__file__).parent / "fixtures/financial_request_lookup_delta.json"
+)
 BACKEND = Path(__file__).resolve().parents[1]
 
 
@@ -84,6 +88,16 @@ CURRENCY_PATHS = {
 
 def before_currency_schema(application):
     schema = deepcopy(application.openapi())
+    lookup_delta = json.loads(FINANCIAL_LOOKUP_DELTA.read_text())
+    lookup_paths = {
+        path
+        for path in schema["paths"]
+        if path.startswith("/api/v1/financial-requests/")
+    }
+    assert lookup_paths == set(lookup_delta["paths"])
+    for path, expected in lookup_delta["paths"].items():
+        assert schema["paths"].pop(path) == expected
+    assert lookup_delta["schemas"] == {}
     completed_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/rider_completed_deliveries_delta.json"
@@ -402,6 +416,26 @@ def before_currency_schema(application):
 
 def surface_before_currency(application):
     current = api_surface(application)
+    lookup_delta = json.loads(FINANCIAL_LOOKUP_DELTA.read_text())
+    added_lookup = [
+        row
+        for row in current["routes"]
+        if row["path"].startswith("/api/v1/financial-requests/")
+    ]
+    assert len(added_lookup) == 1
+    expected_lookup = deepcopy(lookup_delta["route"])
+    expected_lookup["dependency_contract"] = added_lookup[0]["dependency_contract"]
+    assert added_lookup == [expected_lookup]
+
+    def expanded(key):
+        node = deepcopy(current["dependencies"][key])
+        node["dependencies"] = [expanded(child) for child in node["dependencies"]]
+        return node
+
+    assert (
+        expanded(added_lookup[0]["dependency_contract"]) == lookup_delta["dependency"]
+    )
+    current["routes"] = [row for row in current["routes"] if row not in added_lookup]
     completed_delta = json.loads(
         (
             Path(__file__).parent / "fixtures/rider_completed_deliveries_delta.json"

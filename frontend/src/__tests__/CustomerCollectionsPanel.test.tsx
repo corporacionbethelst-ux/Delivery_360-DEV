@@ -7,6 +7,10 @@ import {
   act,
 } from "@testing-library/react";
 import { CustomerCollectionsPanel } from "@/components/orders/CustomerCollectionsPanel";
+import { financialReminderKey, reserveFinancialReminder } from "@/lib/financial-request-reminder";
+import { recoverFinancialRequest } from "@/services/financial-request-recovery.service";
+jest.mock("@/services/financial-request-recovery.service", () => ({ recoverFinancialRequest: jest.fn() }));
+jest.mock("@/lib/feedback", () => ({ toast: { info: jest.fn() } }));
 import { customerCollectionsService as service } from "@/services/customer-collections.service";
 import {
   collection,
@@ -18,11 +22,11 @@ import {
 import { orderId } from "../../test-utils/order-currency-fixtures";
 import { actorId, nextId } from "../../test-utils/currency-fixtures";
 let mockState: any = {
-  user: { id: actorId, role: "OPERADOR" },
+  isAuthenticated: true, user: { is_active: true, id: actorId, role: "OPERADOR" },
   sessionRevision: 1,
 };
 jest.mock("@/stores/authStore", () => ({
-  useAuthStore: (select: any) => select(mockState),
+  useAuthStore: Object.assign((select: any) => select(mockState), { getState: () => mockState }),
 }));
 jest.mock("@/services/customer-collections.service", () => ({
   customerCollectionsService: {
@@ -34,13 +38,17 @@ jest.mock("@/services/customer-collections.service", () => ({
 }));
 const descriptor = Object.getOwnPropertyDescriptor(window.crypto, "randomUUID");
 beforeEach(() => {
+  jest.restoreAllMocks();
   jest.resetAllMocks();
+  sessionStorage.clear();
+  localStorage.setItem("access_token", "phase2-unit-access");
+  localStorage.setItem("refresh_token", "phase2-unit-refresh");
   window.history.replaceState(
     null,
     "",
     "/manager/operations/orders/" + orderId,
   );
-  mockState = { user: { id: actorId, role: "OPERADOR" }, sessionRevision: 1 };
+  mockState = { isAuthenticated: true, user: { is_active: true, id: actorId, role: "OPERADOR" }, sessionRevision: 1 };
   Object.defineProperty(window.crypto, "randomUUID", {
     configurable: true,
     value: () => nextId,
@@ -131,7 +139,7 @@ it("refreshes and requires a new review after a definitive freshness conflict", 
   ).not.toBeInTheDocument();
 });
 it("prevents self review and allows another supervisor with evidence and note", async () => {
-  mockState.user = { id: reviewerId, role: "GERENTE" };
+  mockState.user = { is_active: true, id: reviewerId, role: "GERENTE" };
   jest.mocked(service.context).mockResolvedValue(pendingContext);
   render(<CustomerCollectionsPanel orderId={orderId} />);
   fireEvent.click(
@@ -170,7 +178,7 @@ it("hides review of own declarations and all write controls for auditors", async
   expect(
     screen.queryByRole("button", { name: "Revisar este cobro" }),
   ).not.toBeInTheDocument();
-  mockState = { user: { id: reviewerId, role: "AUDITOR" }, sessionRevision: 2 };
+  mockState = { isAuthenticated: true, user: { is_active: true, id: reviewerId, role: "AUDITOR" }, sessionRevision: 2 };
   view.rerender(<CustomerCollectionsPanel orderId={orderId} />);
   await screen.findByText("Pendiente de revisión");
   expect(
@@ -187,7 +195,7 @@ it("retires delayed private history when the account changes", async () => {
     .mockReturnValueOnce(new Promise((yes) => (resolve = yes)))
     .mockResolvedValueOnce(collectionContext);
   const view = render(<CustomerCollectionsPanel orderId={orderId} />);
-  mockState = { user: { id: reviewerId, role: "GERENTE" }, sessionRevision: 2 };
+  mockState = { isAuthenticated: true, user: { is_active: true, id: reviewerId, role: "GERENTE" }, sessionRevision: 2 };
   view.rerender(<CustomerCollectionsPanel orderId={orderId} />);
   await screen.findByText("Declarar un abono recibido");
   await act(async () => resolve(pendingContext));
@@ -219,4 +227,99 @@ it("recovers a retained declaration by link even outside the recent list", async
   render(<CustomerCollectionsPanel orderId={orderId} />);
   await screen.findByRole("generic", { name: "Registro de cobro conservado" });
   expect(service.receipt).toHaveBeenCalledWith(orderId, collection.id);
+});
+
+const retainedCollection = () => {
+  const marker = { version:1 as const,owner:actorId,order:orderId,domain:"collections" as const,kind:"collection_declare" as const,key:nextId,target:null,action:null,revision:null };
+  const raw = reserveFinancialReminder(marker);
+  return { marker,raw,key:financialReminderKey(actorId,orderId,"collections") };
+};
+it("survives a lost acknowledgement and reload with identifiers only, then recovers without POST", async () => {
+  jest.mocked(service.declare).mockRejectedValueOnce(new Error("lost"));
+  const view = render(<CustomerCollectionsPanel orderId={orderId}/>);
+  const modal = await openDeclaration();
+  fireEvent.click(within(modal).getByRole("button",{name:"Confirmar y guardar"}));
+  await within(modal).findByRole("button",{name:"Reintentar misma solicitud"});
+  const key = financialReminderKey(actorId,orderId,"collections"), raw = sessionStorage.getItem(key)!;
+  expect(JSON.parse(raw)).toMatchObject({ kind:"collection_declare",key:nextId });
+  expect(raw).not.toMatch(/RECIBO-94|CAJA|0.20|confirmed_received/);
+  view.unmount();
+  render(<CustomerCollectionsPanel orderId={orderId}/>);
+  const notice = await screen.findByRole("region",{name:"Recuperación de cobro"});
+  expect(service.declare).toHaveBeenCalledTimes(1);
+  expect(recoverFinancialRequest).not.toHaveBeenCalled();
+  jest.mocked(recoverFinancialRequest).mockResolvedValue({
+    domain:"collections",receipt:collection,
+    reference:{version:1,scope:"manual_financial_request",bank_verified:false,kind:"collection_declare",request_key:nextId,actor_id:actorId,order_id:orderId,record_id:collection.id,collection_id:collection.id,refund_id:null,action:null,revision:null},
+  });
+  fireEvent.click(within(notice).getByRole("button",{name:"Consultar solicitud original de cobro"}));
+  await screen.findByText(/Referencia original localizada/);
+  expect(sessionStorage.getItem(key)).toBe(raw);
+  fireEvent.click(within(notice).getByRole("button",{name:"Revisar retiro del aviso de cobro"}));
+  const retirement = await screen.findByRole("dialog",{name:"Retirar aviso de cobro"});
+  fireEvent.click(within(retirement).getByRole("button",{name:"Conservar aviso"}));
+  expect(sessionStorage.getItem(key)).toBe(raw);
+  fireEvent.click(within(notice).getByRole("button",{name:"Revisar retiro del aviso de cobro"}));
+  fireEvent.click(within(await screen.findByRole("dialog",{name:"Retirar aviso de cobro"})).getByRole("button",{name:"He revisado; retirar aviso local"}));
+  await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull());
+  expect(service.declare).toHaveBeenCalledTimes(1); expect(service.review).not.toHaveBeenCalled();
+});
+it("keeps a 404 warning until a separate current read and explicit local retirement", async () => {
+  const {raw,key} = retainedCollection();
+  jest.mocked(recoverFinancialRequest).mockRejectedValue({response:{status:404}});
+  render(<CustomerCollectionsPanel orderId={orderId}/>);
+  const notice = await screen.findByRole("region",{name:"Recuperación de cobro"});
+  fireEvent.click(within(notice).getByRole("button",{name:"Consultar solicitud original de cobro"}));
+  const dialog = await screen.findByRole("dialog",{name:"Revisa la recuperación de cobro"});
+  expect(dialog).toHaveTextContent("no demuestra");
+  fireEvent.click(within(dialog).getByRole("button",{name:"Cerrar"}));
+  expect(within(notice).getByRole("button",{name:"Revisar retiro del aviso de cobro"})).toBeDisabled();
+  expect(sessionStorage.getItem(key)).toBe(raw);
+  fireEvent.click(within(notice).getByRole("button",{name:"Consultar estado actual de cobro"}));
+  await screen.findByText(/Estado actual consultado/);
+  expect(service.context).toHaveBeenCalledTimes(2);
+  expect(service.declare).not.toHaveBeenCalled();
+});
+it("retires private recovery after 403 and a later 503 cannot restore it", async () => {
+  const {raw,key} = retainedCollection();
+  jest.mocked(recoverFinancialRequest).mockRejectedValue({response:{status:403}});
+  render(<CustomerCollectionsPanel orderId={orderId}/>);
+  const notice = await screen.findByRole("region",{name:"Recuperación de cobro"});
+  fireEvent.click(within(notice).getByRole("button",{name:"Consultar solicitud original de cobro"}));
+  await waitFor(() => expect(screen.queryByRole("region",{name:"Recuperación de cobro"})).not.toBeInTheDocument());
+  jest.mocked(service.context).mockRejectedValueOnce({response:{status:503}});
+  fireEvent.click(screen.getByRole("button",{name:"Actualizar cobros"}));
+  await waitFor(() => expect(service.context).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole("region",{name:"Recuperación de cobro"})).not.toBeInTheDocument();
+  jest.mocked(service.context).mockResolvedValueOnce(collectionContext);
+  await waitFor(() => expect(screen.getByRole("button",{name:"Actualizar cobros"})).toBeEnabled());
+  fireEvent.click(screen.getByRole("button",{name:"Actualizar cobros"}));
+  await screen.findByRole("region",{name:"Recuperación de cobro"});
+  expect(sessionStorage.getItem(key)).toBe(raw);
+});
+it("blocks a retained confirmation when the live account changed before rerender", async () => {
+  render(<CustomerCollectionsPanel orderId={orderId}/>);
+  const modal = await openDeclaration();
+  mockState.user = {is_active:true,id:reviewerId,role:"GERENTE"};
+  fireEvent.click(within(modal).getByRole("button",{name:"Confirmar y guardar"}));
+  expect(service.declare).not.toHaveBeenCalled();
+});
+it("blocks dispatch if the minimal reference cannot be written", async () => {
+  render(<CustomerCollectionsPanel orderId={orderId}/>);
+  const modal = await openDeclaration();
+  const spy = jest.spyOn(Storage.prototype,"setItem").mockImplementation(() => { throw Error("Storage unavailable"); });
+  fireEvent.click(within(modal).getByRole("button",{name:"Confirmar y guardar"}));
+  await screen.findByRole("alert");
+  expect(service.declare).not.toHaveBeenCalled();
+  spy.mockRestore();
+});
+it("leaves corrupt stored bodies hidden and requires a current read before retirement", async () => {
+  const key = financialReminderKey(actorId,orderId,"collections");
+  sessionStorage.setItem(key,'{"secret":"PRIVATE_BANK_REFERENCE"}');
+  render(<CustomerCollectionsPanel orderId={orderId}/>);
+  const notice = await screen.findByRole("region",{name:"Recuperación de cobro"});
+  expect(notice).not.toHaveTextContent("PRIVATE_BANK_REFERENCE");
+  expect(within(notice).getByRole("button",{name:"Consultar solicitud original de cobro"})).toBeDisabled();
+  expect(service.declare).not.toHaveBeenCalled();
+  expect(sessionStorage.getItem(key)).toContain("PRIVATE_BANK_REFERENCE");
 });

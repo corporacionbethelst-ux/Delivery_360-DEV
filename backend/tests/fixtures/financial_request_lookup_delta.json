@@ -1,0 +1,140 @@
+{
+  "paths": {
+    "/api/v1/financial-requests/orders/{order_id}/{kind}/{request_key}": {
+      "get": {
+        "tags": [
+          "Financial Request Recovery"
+        ],
+        "summary": "Find Request",
+        "operationId": "find_request_api_v1_financial_requests_orders__order_id___kind___request_key__get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "collection_declare",
+                "collection_review",
+                "refund_request",
+                "refund_event"
+              ],
+              "type": "string",
+              "title": "Kind"
+            }
+          },
+          {
+            "name": "request_key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Request Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "route": {
+    "path": "/api/v1/financial-requests/orders/{order_id}/{kind}/{request_key}",
+    "name": "find_request",
+    "route_class": "APIRoute",
+    "methods": [
+      "GET"
+    ],
+    "status_code": null,
+    "tags": [
+      "Financial Request Recovery"
+    ],
+    "include_in_schema": true
+  },
+  "dependency": {
+    "call": "app.api.v1.financial_requests.find_request",
+    "name": null,
+    "use_cache": true,
+    "security_scopes": [],
+    "dependencies": [
+      {
+        "call": "app.core.database.get_db",
+        "name": "db",
+        "use_cache": true,
+        "security_scopes": [],
+        "dependencies": []
+      },
+      {
+        "call": "app.api.v1.auth.require_role.<locals>.checker",
+        "name": "actor",
+        "use_cache": true,
+        "security_scopes": [],
+        "roles": [
+          "SUPERADMIN",
+          "GERENTE",
+          "OPERADOR",
+          "AUDITOR"
+        ],
+        "dependencies": [
+          {
+            "call": "app.api.v1.auth.get_current_user",
+            "name": "current_user",
+            "use_cache": true,
+            "security_scopes": [],
+            "dependencies": [
+              {
+                "call": "fastapi.security.oauth2.OAuth2PasswordBearer",
+                "name": "token",
+                "use_cache": true,
+                "security_scopes": [],
+                "dependencies": []
+              },
+              {
+                "call": "app.core.database.get_db",
+                "name": "db",
+                "use_cache": true,
+                "security_scopes": [],
+                "dependencies": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "schemas": {}
+}
