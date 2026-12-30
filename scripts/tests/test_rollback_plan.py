@@ -109,7 +109,8 @@ class RollbackPlanTests(unittest.TestCase):
         for name in ("backend","frontend"):
             workload(restored,name)["spec"]["template"]["spec"]["containers"][0]["image"]=CURRENT["images"][name]
         self.assertEqual(restored,legacy)
-        self.assertTrue(all("annotations" not in row["metadata"] for row in result["plan"]["items"]))
+        self.assertTrue(all("delivery360.com/revision" not in row["metadata"].get("annotations",{}) for row in result["plan"]["items"]))
+        self.assertEqual(result["plan"]["items"][-1]["metadata"]["annotations"],legacy["items"][-1]["metadata"]["annotations"])
         self.assertFalse(result["application_deployed"])
 
     def test_mixed_annotation_formats_cannot_bypass_strict_plan_comparison(self):
