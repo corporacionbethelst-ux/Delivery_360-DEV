@@ -32,6 +32,7 @@ afterEach(() => {
 });
 beforeEach(() => {
   jest.clearAllMocks();
+  sessionStorage.clear();
   storeTokens({ access_token: "rider150", refresh_token: "refresh150" });
 });
 
@@ -98,7 +99,7 @@ it.each(["INICIADA", "EN_PICKUP"])(
           locked_bonus_type: "FAILED_ATTEMPT",
         },
       } as any);
-    jest.mocked(deliveryService.failDelivery).mockResolvedValue({} as any);
+    jest.mocked(deliveryService.failDelivery).mockResolvedValue({ id: "delivery-1", order_id: "order-1", status: "FALLIDA" } as any);
     render(<RiderOrder />);
     const report = await screen.findByRole("button", {
       name: "Reportar Fallo",
@@ -127,5 +128,7 @@ it.each(["INICIADA", "EN_PICKUP"])(
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
     );
     expect(deliveryService.updateStatus).not.toHaveBeenCalled();
+    expect(await screen.findByText("Orden: FALLIDO")).toBeInTheDocument();
+    expect(sessionStorage.getItem("delivery360-rider-transition-v1:rider-1:order-1")).toBeNull();
   },
 );
