@@ -93,6 +93,9 @@ def main():
   page.get_by_role('button',name='Recolectar Pedido',exact=True).click();expect(page.get_by_text('Entrega: EN PICKUP',exact=True)).to_be_visible();assert stored() is None
   page.get_by_role('button',name='En Ruta',exact=True).click();expect(page.get_by_text('Entrega: EN ROUTE',exact=True)).to_be_visible();assert stored() is None and len(writes)==n+2;passed('pickup and route each require matching delivery acknowledgements and fresh GET before clearing their local reminder')
   page.get_by_role('button',name='Reportar Fallo',exact=True).click();failure=page.get_by_role('dialog',name='Reportar Entrega Fallida',exact=True);expect(failure).to_be_visible();assert len(writes)==n+2
+  expect(failure.get_by_role('button',name='Confirmar Reporte',exact=True)).to_be_disabled();failure.get_by_label('Causa del fallo *').select_option('CLIENTE_NO_ESTA')
+  expect(failure.get_by_role('button',name='Confirmar Reporte',exact=True)).to_be_enabled();assert len(writes)==n+2
+  failure.evaluate("el=>Promise.all(el.getAnimations({subtree:false}).map(a=>a.finished))")
   for width in (320,390):
    page.set_viewport_size(dict(width=width,height=844));page.wait_for_function("document.querySelector('aside').getBoundingClientRect().right<=1")
    for control in (failure.get_by_label('Causa del fallo *'),failure.get_by_label('Notas adicionales (Opcional)'),failure.get_by_role('button',name='Cancelar',exact=True),failure.get_by_role('button',name='Confirmar Reporte',exact=True)):
