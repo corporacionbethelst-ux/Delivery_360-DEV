@@ -89,8 +89,8 @@ function SessionOrdersPage() {
         close={read.closeMessage}
       />
       <div className="mx-auto max-w-7xl space-y-5">
-        <AssignmentReminderNotice guard={access.assignment} onReview={id => access.openAssignment(id, true)}/>
-        {(access.cancellation.error || access.cancellation.entries.length > 0) && <section aria-label="Cancelaciones pendientes del operador" className="space-y-3 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 text-sm text-amber-950">
+        {!read.accessDenied && <AssignmentReminderNotice guard={access.assignment} onReview={id => access.openAssignment(id, true)}/>}
+        {!read.accessDenied && (access.cancellation.error || access.cancellation.entries.length > 0) && <section aria-label="Cancelaciones pendientes del operador" className="space-y-3 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 text-sm text-amber-950">
           <p>{access.cancellation.error ?? "Hay cancelaciones pendientes de revisión. Las órdenes afectadas no permiten iniciar otra asignación; solicita su revisión a Gerencia."}</p>
           <Button type="button" variant="outline" className="h-auto min-h-10 whitespace-normal" onClick={access.refresh}>Verificar cancelaciones</Button>
         </section>}

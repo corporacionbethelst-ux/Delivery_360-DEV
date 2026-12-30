@@ -79,6 +79,14 @@ def main():
         err=p.get_by_role('dialog',name='Revisa la programación',exact=True);expect(err).to_be_visible();err.get_by_role('button',name='Cerrar',exact=True).click();expect(p.get_by_role('region',name='Solicitud pendiente de revisión',exact=True)).to_be_visible()
         passed('new route exists, controls work at 320/390px, review is centered and Tokyo device timezone cannot change Caracas schedule')
         p.reload(wait_until='domcontentloaded');expect(p.get_by_role('region',name='Solicitud pendiente de revisión',exact=True)).to_be_visible();assert len(writes)==1
+        p.goto(base+'/operator/shifts',wait_until='domcontentloaded');notice=p.get_by_role('region',name='Solicitud de turno pendiente',exact=True);expect(notice).to_be_visible()
+        p.get_by_label('Buscar en esta página',exact=True).fill('phase-one-no-match');expect(p.get_by_role('article')).to_have_count(0);expect(notice).to_be_visible()
+        for viewport in (dict(width=320,height=844),dict(width=390,height=844),dict(width=844,height=390)):
+            p.set_viewport_size(viewport)
+            hit(notice.get_by_role('link',name='Revisar solicitud de turno',exact=True));hit(notice.get_by_role('button',name='Verificar aviso de turno',exact=True))
+            assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+        notice.get_by_role('link',name='Revisar solicitud de turno',exact=True).click();expect(p.get_by_role('region',name='Solicitud pendiente de revisión',exact=True)).to_be_visible();assert len(writes)==1
+        passed('ordinary shift catalogue preserves the pending creation across filters and mobile orientations and opens review without reposting')
         assert not any('/shifts/creation-requests/' in r for r in reads)
         state['created'].update(start_time='2026-12-01T13:00:00Z',end_time='2026-12-01T21:00:00Z',notes='Programación revisada 137')
         before_catalog=sum('/api/v1/shifts?' in r for r in reads)

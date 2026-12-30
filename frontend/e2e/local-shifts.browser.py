@@ -80,6 +80,11 @@ def main():
             # its persisted receipt even though original time/notes no longer match.
             sql("UPDATE shifts SET shift_date='2026-11-28 13:00:00',start_time='13:00:00',end_time='21:00:00',notes='"+tag+"_review' WHERE id='"+state['created']+"'::uuid AND rider_id='"+rider+"'::uuid AND status='PROGRAMADO'")
             p.reload(wait_until='domcontentloaded');expect(p.get_by_role('region',name='Solicitud pendiente de revisión',exact=True)).to_be_visible();assert len(writes)==1 and not receipt_reads
+            p.goto(base+'/operator/shifts',wait_until='domcontentloaded');notice=p.get_by_role('region',name='Solicitud de turno pendiente',exact=True);expect(notice).to_be_visible()
+            p.get_by_label('Buscar en esta página',exact=True).fill('phase-one-no-match-'+tag);expect(p.get_by_role('article')).to_have_count(0);expect(notice).to_be_visible()
+            notice.get_by_role('link',name='Revisar solicitud de turno',exact=True).click();expect(p.get_by_role('region',name='Solicitud pendiente de revisión',exact=True)).to_be_visible()
+            assert len(writes)==1 and not receipt_reads
+            passed('real shift catalogue discovers the scoped creation outside its filtered page and opens recovery with no extra creation or implicit receipt GET')
             p.get_by_role('button',name='Consultar resultado del envío',exact=True).click();result=p.get_by_role('region',name='Resultado de la solicitud',exact=True);expect(result).to_contain_text(tag+'_review');expect(result).to_contain_text('28/11/2026, 09:00');assert len(receipt_reads)==1
             p.get_by_role('link',name='Revisar turno del comprobante',exact=True).click();expect(p.get_by_role('region',name='Turno consultado',exact=True)).to_contain_text(tag+'_review');assert len(writes)==1
             passed('owner reminder survives reload; actor/key receipt GET identifies the original shift despite revised schedule and notes without another creation')

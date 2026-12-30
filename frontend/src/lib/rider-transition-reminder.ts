@@ -75,3 +75,37 @@ export function checkedRiderDelivery(value: unknown, order: string): value is {
   return record(value) && reference(value.id) && value.order_id === order &&
     typeof value.status === "string" && (Object.values(DeliveryStatus).includes(value.status as DeliveryStatus) || isDeliveryTerminal(value.status));
 }
+
+/** Catalogue discovery of this account's existing warnings; never a business lock. */
+export interface RiderTransitionDirectory {
+  ready: boolean;
+  error: boolean;
+  entries: { orderId: string; valid: boolean }[];
+}
+export const unknownRiderTransitionDirectory = (): RiderTransitionDirectory =>
+  ({ ready: false, error: false, entries: [] });
+export function riderTransitionDirectory(owner: string | null | undefined): RiderTransitionDirectory {
+  const entries: RiderTransitionDirectory["entries"] = [];
+  try {
+    if (!reference(owner)) return unknownRiderTransitionDirectory();
+    const prefix = `delivery360-rider-transition-v1:${encodeURIComponent(owner)}:`;
+    let error = false;
+    for (let index = 0; index < sessionStorage.length; index++) {
+      const key = sessionStorage.key(index);
+      if (!key?.startsWith(prefix)) continue;
+      try {
+        const encoded = key.slice(prefix.length), orderId = decodeURIComponent(encoded);
+        if (!reference(orderId) || encodeURIComponent(orderId) !== encoded) throw Error("Referencia no verificable.");
+        const found = riderTransitionSnapshot(owner, orderId);
+        if (!found.ready) return { ready: false, error: true, entries: [] };
+        if (found.raw !== null) entries.push({ orderId, valid: !found.invalid && !!found.intent });
+        if (entries.length > 100) { entries.length = 100; error = true; break; }
+      } catch { error = true; }
+    }
+    return { ready: true, error, entries };
+  } catch { return { ready: false, error: true, entries: [] }; }
+}
+export function riderOrderDetailPath(id: string): string {
+  if (!reference(id)) throw Error("Referencia no verificable.");
+  return `/rider/my-orders/${encodeURIComponent(id)}`;
+}

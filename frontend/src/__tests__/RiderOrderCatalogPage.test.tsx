@@ -9,10 +9,11 @@ import {
 } from "@testing-library/react";
 import Page from "@/app/(dashboard)/rider/my-orders/page";
 import { api } from "@/lib/api";
+import { reserveRiderTransition, riderTransitionStorageKey } from "@/lib/rider-transition-reminder";
 import { clearStoredTokens, storeTokens } from "@/lib/auth-session";
 jest.mock("next/navigation", () => ({ useRouter: () => mockRouter }));
 jest.mock("@/stores/authStore", () => ({
-  useAuthStore: () => ({ isAuthenticated: true, user: mockUser }),
+  useAuthStore: Object.assign(() => ({ isAuthenticated: true, user: mockUser }), { getState: () => ({ isAuthenticated: true, user: { ...mockUser, is_active: true } }) }),
 }));
 jest.mock("@/lib/api", () => ({ api: { get: jest.fn() } }));
 const mockRouter = { push: jest.fn(), replace: jest.fn() };
@@ -62,12 +63,13 @@ const submit = () =>
   fireEvent.click(screen.getByRole("button", { name: "Consultar filtros" }));
 beforeEach(() => {
   jest.resetAllMocks();
+  sessionStorage.clear();
   mockUser = { id: "operator", role: "REPARTIDOR" };
   clearStoredTokens();
   storeTokens({ access_token: "a", refresh_token: "ra" });
   get.mockResolvedValue(result());
 });
-afterEach(() => clearStoredTokens());
+afterEach(() => { jest.restoreAllMocks(); clearStoredTokens(); });
 it("uses the server page, original exact USD and Caracas dates rather than legacy totals", async () => {
   render(<Page />);
   const card = await screen.findByRole("article", { name: "Orden REF-1" });
@@ -299,4 +301,57 @@ it("contradictory monetary data fails the page instead of claiming verified pric
   render(<Page />);
   await screen.findByRole("dialog");
   expect(screen.queryByText("#REF-1")).not.toBeInTheDocument();
+});
+
+it("keeps pending deliveries discoverable when their order is outside the page or filter", async () => {
+  const raw = reserveRiderTransition(mockUser.id, "order-2047", "d", "COMPLETADA");
+  render(<Page/>);
+  const notice = await screen.findByRole("region", { name: "Envíos de entrega pendientes" });
+  expect(notice).toHaveTextContent("order-2047");
+  get.mockResolvedValueOnce(result([], 0));
+  fireEvent.change(screen.getByLabelText("Búsqueda en el servidor"), { target: { value: "No match" } });
+  submit();
+  await screen.findByText("No se encontraron órdenes");
+  fireEvent.click(within(notice).getByRole("button", { name: "Revisar envío de order-2047" }));
+  expect(mockRouter.push).toHaveBeenCalledWith("/rider/my-orders/order-2047");
+  expect(sessionStorage.getItem(riderTransitionStorageKey(mockUser.id, "order-2047"))).toBe(raw);
+  expect(get).toHaveBeenCalledTimes(2);
+});
+it("keeps malformed bodies private and refreshes local warnings without an API call", async () => {
+  sessionStorage.setItem(riderTransitionStorageKey(mockUser.id, "order-1"), '{"otp":"PRIVATE-PHASE1"}');
+  render(<Page/>);
+  const notice = await screen.findByRole("region", { name: "Envíos de entrega pendientes" });
+  await screen.findByText("#REF-1");
+  expect(document.body).not.toHaveTextContent("PRIVATE-PHASE1");
+  expect(notice).toHaveTextContent("no verificable");
+  fireEvent.click(within(notice).getByRole("button", { name: "Verificar avisos de entrega" }));
+  expect(get).toHaveBeenCalledTimes(1);
+  expect(sessionStorage.getItem(riderTransitionStorageKey(mockUser.id, "order-1"))).not.toBeNull();
+});
+it("retires catalogue warning identities after denied access and requires a successful read to show them again", async () => {
+  const raw = reserveRiderTransition(mockUser.id, "order-1", "d", "COMPLETADA");
+  render(<Page/>);
+  await screen.findByText("#REF-1");
+  expect(screen.getByRole("region", { name: "Envíos de entrega pendientes" })).toBeVisible();
+  get.mockRejectedValueOnce({ response: { status: 403 } });
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar" }));
+  await screen.findByRole("alert"); close();
+  expect(screen.queryByRole("region", { name: "Envíos de entrega pendientes" })).not.toBeInTheDocument();
+  expect(sessionStorage.getItem(riderTransitionStorageKey(mockUser.id, "order-1"))).toBe(raw);
+  get.mockRejectedValueOnce({ response: { status: 503 } });
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+  await screen.findByRole("alert"); close();
+  expect(screen.queryByRole("region", { name: "Envíos de entrega pendientes" })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+  expect(await screen.findByRole("region", { name: "Envíos de entrega pendientes" })).toBeVisible();
+  expect(await screen.findByRole("article", { name: "Orden REF-1" })).toBeVisible();
+});
+it("allows an explicit read-only warning review while draft filters are dirty", async () => {
+  reserveRiderTransition(mockUser.id, "order-1", "d", "COMPLETADA");
+  render(<Page/>); await screen.findByText("#REF-1");
+  fireEvent.change(screen.getByLabelText("Búsqueda en el servidor"), { target: { value: "Draft only" } });
+  expect(screen.getByRole("button", { name: "Ver detalle REF-1" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Revisar envío de order-1" }));
+  expect(mockRouter.push).toHaveBeenCalledTimes(1);
+  expect(get).toHaveBeenCalledTimes(1);
 });

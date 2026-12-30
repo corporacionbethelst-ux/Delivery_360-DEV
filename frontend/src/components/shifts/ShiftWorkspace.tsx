@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
+import { ShiftCreationNotice, useShiftCreationNotice } from "@/components/shifts/ShiftCreationNotice";
 import {
   CalendarClock,
   RefreshCw,
@@ -185,7 +186,7 @@ function PanelDialog({
         if (!open && !busy) close();
       }}
     >
-      <DialogContent className="max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="z-[1000000000] max-h-[90dvh] w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="whitespace-pre-line break-words">
@@ -193,11 +194,11 @@ function PanelDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogFooter className="gap-2">
-          <Button variant="outline" disabled={busy} onClick={close}>
+          <Button variant="outline" className="h-auto min-h-11 whitespace-normal" disabled={busy} onClick={close}>
             Cerrar
           </Button>
           {confirm && (
-            <Button disabled={busy} onClick={confirm}>
+            <Button className="h-auto min-h-11 whitespace-normal" disabled={busy} onClick={confirm}>
               {label}
             </Button>
           )}
@@ -358,6 +359,9 @@ function ShiftCatalog({ scope }: { scope: Scope }) {
     [offset, status],
   );
   const read = useRead(current, reader, `${offset}:${status}`);
+  const creation = useShiftCreationNotice(current, scope.userId);
+  const deniedRead = useRef(read.denied); deniedRead.current = read.denied;
+  const allowed = () => current() && !deniedRead.current;
   useEffect(() => {
     if (read.error) setModal(true);
   }, [read.error]);
@@ -376,15 +380,17 @@ function ShiftCatalog({ scope }: { scope: Scope }) {
           <Button
             variant="outline"
             disabled={read.loading}
-            onClick={() => void read.load()}
+            onClick={() => { creation.refresh(); void read.load(); }}
           >
             <RefreshCw aria-hidden="true" className="mr-2 h-4 w-4" />
             Actualizar
           </Button>
           <Link
             href="/operator/shifts/new"
+            aria-disabled={read.denied}
+            tabIndex={read.denied ? -1 : undefined}
             onClick={(e) => {
-              if (!current()) e.preventDefault();
+              if (!allowed()) e.preventDefault();
             }}
             className="inline-flex min-h-10 items-center rounded-md bg-violet-600 px-4 text-sm font-medium text-white"
           >
@@ -393,6 +399,7 @@ function ShiftCatalog({ scope }: { scope: Scope }) {
           </Link>
         </div>
       </Header>
+      {!read.denied && <ShiftCreationNotice snapshot={creation.snapshot} refresh={creation.refresh} allowed={allowed}/>}
       <section
         aria-label="Filtros de turnos"
         className="flex flex-wrap gap-3 rounded-2xl border bg-white p-4"
@@ -449,7 +456,7 @@ function ShiftCatalog({ scope }: { scope: Scope }) {
             <Link
               href={`/operator/shifts/${encodeURIComponent(row.id)}`}
               onClick={(e) => {
-                if (!current()) e.preventDefault();
+                if (!allowed()) e.preventDefault();
               }}
               className="mt-4 inline-flex min-h-10 items-center font-medium text-indigo-700"
             >

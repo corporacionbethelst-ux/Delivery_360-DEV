@@ -404,6 +404,17 @@ def main():
                         expect(rider_page.get_by_text("Orden: ENTREGADO", exact=True)).to_be_visible(timeout=30000)
                         assert transition_notice() == original_notice
                         expect(rider_page.get_by_role("button", name="Revisar retiro del recordatorio", exact=True)).to_have_count(0)
+                        rider_page.goto(base + "/rider/my-orders", wait_until="domcontentloaded")
+                        pending_directory = rider_page.get_by_role("region", name="Envíos de entrega pendientes", exact=True)
+                        expect(pending_directory).to_be_visible(timeout=30000)
+                        rider_page.get_by_label("Búsqueda en el servidor", exact=True).fill("phase-one-no-match-" + order_id)
+                        rider_page.get_by_role("button", name="Consultar filtros", exact=True).click()
+                        expect(rider_page.get_by_text("No se encontraron órdenes", exact=True)).to_be_visible(timeout=30000)
+                        expect(pending_directory).to_be_visible()
+                        pending_directory.get_by_role("button", name="Revisar envío de " + order_id, exact=True).click()
+                        expect(rider_page.get_by_text("Orden: ENTREGADO", exact=True)).to_be_visible(timeout=30000)
+                        assert transition_notice() == original_notice and len(rider_transition_requests) == before_recovery_writes
+                        expect(rider_page.get_by_role("button", name="Revisar retiro del recordatorio", exact=True)).to_have_count(0)
                         with rider_page.expect_response(lambda response: "/orders/" + order_id in response.url and response.request.method == "GET"):
                             rider_page.get_by_role("button", name="Consultar estado actual", exact=True).click()
                         expect(rider_page.get_by_text("Consulta explícita confirmada", exact=True)).to_be_visible(timeout=30000)
@@ -412,7 +423,7 @@ def main():
                         assert committed == [200] and len(rider_transition_requests) == before_recovery_writes
                         rider_page.context.unroute(completion_route, lose_committed_ack)
                         statuses.append(200)
-                        rider_otp_proof = {"order_id":order_id, "delivery_id":delivery_id, "server_statuses":statuses, "confirmation_above_notifications":True, "body_only_code":True, "leading_zeros_preserved":True, "rejected_money_unchanged":True, "protected_monetary_tables":list(original_money), "mobile_widths":[320,390], "real_commit_with_lost_ack":True, "accepted_completion_requests":1, "recovered_by_get_without_replay":True, "pending_notice_survived_reload":True, "get_and_local_retirement_separate":True, "no_otp_or_notes_in_reminder":True}
+                        rider_otp_proof = {"order_id":order_id, "delivery_id":delivery_id, "server_statuses":statuses, "confirmation_above_notifications":True, "body_only_code":True, "leading_zeros_preserved":True, "rejected_money_unchanged":True, "protected_monetary_tables":list(original_money), "mobile_widths":[320,390], "real_commit_with_lost_ack":True, "accepted_completion_requests":1, "recovered_by_get_without_replay":True, "pending_notice_survived_reload":True, "catalogue_recovery_outside_filter":True, "get_and_local_retirement_separate":True, "no_otp_or_notes_in_reminder":True}
                     expect(
                         rider_page.get_by_text("Orden: " + state_value, exact=True)
                     ).to_be_visible(timeout=20000)
