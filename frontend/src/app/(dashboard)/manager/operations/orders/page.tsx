@@ -30,7 +30,6 @@ import {
   Eye,
   AlertCircle,
   Truck,
-  Zap,
   CheckCircle,
   MapPin,
   RefreshCw,
@@ -43,6 +42,8 @@ import { OrderPriceAmount } from "@/components/orders/OperationalOrderPrice";
 import { catalogDate, catalogHttpStatus } from "@/lib/manager-order-catalog";
 import { useManagerOrderPage } from "@/hooks/useManagerOrderPage";
 import { useOrderCancellationGuard } from "@/hooks/useOrderCancellationGuard";
+import { useOrderAssignmentGuard } from "@/hooks/useOrderAssignmentGuard";
+import { AssignmentReminderNotice } from "@/components/orders/AssignmentReminderNotice";
 import { OrderCancellationWorkflow } from "@/components/orders/OrderCancellationWorkflow";
 import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
 import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
@@ -56,16 +57,8 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Rider } from "@/types/user";
 
@@ -111,6 +104,7 @@ function SessionOrdersPage() {
   const { user } = useAuthStore();
   const [pageGeneration] = useState(() => getCredentialGeneration());
   const cancellationGuard = useOrderCancellationGuard(user?.id);
+  const assignmentGuard = useOrderAssignmentGuard(user?.id);
   const [cancellationEpoch, setCancellationEpoch] = useState(0);
   const canCancel = ["SUPERADMIN", "GERENTE"].includes(user?.role ?? "");
   const requestSequence = useRef(0),
@@ -153,13 +147,8 @@ function SessionOrdersPage() {
   const [cancelling, setCancelling] = useState(false);
 
   // Estados para Asignación
-  const [orderToAssign, setOrderToAssign] =
-    useState<OperationalHttpOrder | null>(null);
-  const [selectedRiderId, setSelectedRiderId] = useState<string>("");
   const [orderToReview, setOrderToReview] =
     useState<OperationalHttpOrder | null>(null);
-  const [assigningAuto, setAssigningAuto] = useState(false);
-  const [assigningManual, setAssigningManual] = useState(false);
   const [orderToFail, setOrderToFail] = useState<OperationalHttpOrder | null>(
     null,
   );
@@ -174,16 +163,12 @@ function SessionOrdersPage() {
   const [deliveryError, setDeliveryError] = useState<string | null>(null);
   const [changingStatus, setChangingStatus] = useState(false);
   const mutationBusy =
-    assigningManual ||
-    assigningAuto ||
     cancelling ||
     delivering ||
     sendingOtp ||
     changingStatus;
   function retireProposals() {
     setCancellationEpoch(value => value + 1);
-    setOrderToAssign(null);
-    setSelectedRiderId("");
     setOrderToCancel(null);
     setOrderToReview(null);
     setOrderToFail(null);
@@ -193,11 +178,6 @@ function SessionOrdersPage() {
     setOtpEmailNotice(null);
   }
   function reconcileProposals(rows: OperationalHttpOrder[]) {
-    setOrderToAssign((p) =>
-      p
-        ? (rows.find((r) => r.id === p.id && !r.assignment_review) ?? null)
-        : null,
-    );
     setOrderToCancel((p) =>
       p && rows.some((r) => r.id === p.id && !r.assignment_review) ? p : null,
     );
@@ -252,7 +232,6 @@ function SessionOrdersPage() {
       .catch((err: unknown) => {
         if (!current()) return;
         setRiders([]);
-        setSelectedRiderId("");
         setRidersError(
           `No se pudieron cargar los repartidores.${catalogHttpStatus(err)} No se confirmó el catálogo activo; reintenta su consulta.`,
         );
@@ -279,8 +258,8 @@ function SessionOrdersPage() {
     await fetchInitialData();
   };
 
-  function cancellationBlocks(orderId: string) {
-    return read.blocked || cancellationGuard.isBlocked(orderId);
+  function mutationBlocks(orderId: string) {
+    return read.blocked || cancellationGuard.isBlocked(orderId) || assignmentGuard.isBlocked(orderId);
   }
   function captureMutationTask(orderId: string) {
     if (!pageAlive.current || pageGeneration !== getCredentialGeneration()) return null;
@@ -288,12 +267,14 @@ function SessionOrdersPage() {
       const task = capturePageTask();
       if (task.generation !== pageGeneration || !task.isCurrent()) return null;
       cancellationGuard.assertAllowed(orderId);
+      assignmentGuard.assertAllowed(orderId);
       task.assertCurrent();
       return task;
     } catch {
       if (pageAlive.current && pageGeneration === getCredentialGeneration()) {
         cancellationGuard.refresh();
-        showAlert("Revisa los recordatorios de cancelación y la cuenta antes de enviar nuevos comandos.");
+        assignmentGuard.refresh();
+        showAlert("Revisa los recordatorios de asignación o cancelación y la cuenta antes de enviar nuevos comandos.");
       }
       return null;
     }
@@ -306,88 +287,31 @@ function SessionOrdersPage() {
     read.invalidateDenied(failure);
   }
   const handleDeleteClick = (id: string, externalId: string) => {
-    if (!canCancel || cancellationBlocks(id) || orders.find(order => order.id === id)?.assignment_review) return;
+    if (!canCancel || mutationBlocks(id) || orders.find(order => order.id === id)?.assignment_review) return;
     if (!captureMutationTask(id)) return;
     setOrderToCancel({ id, externalId });
   };
 
   // --- Lógica de Asignación ---
   const canOfferAssignment = (order: OperationalHttpOrder) =>
-    !cancellationBlocks(order.id) &&
+    !mutationBlocks(order.id) &&
     !order.assignment_review &&
     (canAssignOrder(orderView(order)) ||
       (order.status === "ASIGNADO" &&
         !!order.assigned_rider_id &&
         order.delivery?.status === "INICIADA"));
 
+  const openAssignment = (id: string) => {
+    if (!pageAlive.current || pageGeneration !== getCredentialGeneration()) return;
+    try {
+      const task = capturePageTask();
+      if (task.generation !== pageGeneration || !task.isCurrent()) return;
+      router.push(`/manager/operations/orders/${encodeURIComponent(id)}/assignment`);
+    } catch { /* Session boundaries retire this page; no new action is dispatched. */ }
+  };
   const handleAssignClick = (order: OperationalHttpOrder) => {
-    if (!canOfferAssignment(order)) return;
-    setOrderToAssign(order);
-    setSelectedRiderId(order.assigned_rider_id || "");
-  };
-
-  const performAutoAssign = async () => {
-    if (
-      !orderToAssign ||
-      read.blocked ||
-      orderToAssign.assignment_review ||
-      !canAssignOrder(orderView(orderToAssign))
-    )
-      return;
-    const task = captureMutationTask(orderToAssign.id);
-    if (!task) return;
-    setAssigningAuto(true);
-    try {
-      const result = await orderService.assignRiderAuto(orderToAssign.id);
-      task.assertCurrent();
-      toast.success(
-        `${result.message}\nAsignado a: ${result.assigned_rider.name}`,
-      );
-
-      await fetchInitialData();
-      task.assertCurrent();
-      setOrderToAssign(null);
-      setSelectedRiderId("");
-    } catch (err: any) {
-      if (!task.isCurrent()) return;
-      showAlert(
-        "Error en asignación automática: " +
-          (err.response?.data?.detail || err.message),
-      );
-    } finally {
-      if (task.isCurrent()) setAssigningAuto(false);
-    }
-  };
-
-  const performManualAssign = async () => {
-    if (
-      !orderToAssign ||
-      !selectedRiderId ||
-      ridersLoading ||
-      ridersError ||
-      !canOfferAssignment(orderToAssign)
-    )
-      return;
-    const task = captureMutationTask(orderToAssign.id);
-    if (!task) return;
-    setAssigningManual(true);
-    try {
-      await orderService.assignRider(orderToAssign.id, selectedRiderId);
-      task.assertCurrent();
-      toast.success("Orden asignada correctamente");
-
-      await fetchInitialData();
-      task.assertCurrent();
-      setOrderToAssign(null);
-      setSelectedRiderId("");
-    } catch (err: any) {
-      if (!task.isCurrent()) return;
-      showAlert(
-        "Error al asignar: " + (err.response?.data?.detail || err.message),
-      );
-    } finally {
-      if (task.isCurrent()) setAssigningManual(false);
-    }
+    if (!canOfferAssignment(order) || !captureMutationTask(order.id)) return;
+    openAssignment(order.id);
   };
 
   // --- Lógica de Cambio de Estado Rápido ---
@@ -396,7 +320,7 @@ function SessionOrdersPage() {
     nextStatus: OrderStatus,
   ) => {
     if (
-      cancellationBlocks(orderId) ||
+      mutationBlocks(orderId) ||
       orders.find((order) => order.id === orderId)?.assignment_review
     )
       return;
@@ -455,7 +379,7 @@ function SessionOrdersPage() {
   };
 
   const sendOtpEmail = async () => {
-    if (!orderToDeliver || deliveryPending.current || cancellationBlocks(orderToDeliver.id)) return;
+    if (!orderToDeliver || deliveryPending.current || mutationBlocks(orderToDeliver.id)) return;
     const captured = captureMutationTask(orderToDeliver.id);
     if (!captured) return;
     deliveryPending.current = true;
@@ -481,7 +405,7 @@ function SessionOrdersPage() {
   };
 
   const confirmDelivery = async (checkOnly = false) => {
-    if (!orderToDeliver || deliveryPending.current || cancellationBlocks(orderToDeliver.id)) return;
+    if (!orderToDeliver || deliveryPending.current || mutationBlocks(orderToDeliver.id)) return;
     const task = captureMutationTask(orderToDeliver.id);
     if (!task) return;
     deliveryPending.current = true;
@@ -655,6 +579,7 @@ function SessionOrdersPage() {
   return (
     <div className="p-3 sm:p-6 bg-gray-50 min-h-screen">
       <div className="max-w-7xl mx-auto">
+        <AssignmentReminderNotice guard={assignmentGuard} onReview={openAssignment}/>
         <OrderCancellationWorkflow
           key={cancellationEpoch}
           owner={user?.id}
@@ -1007,7 +932,7 @@ function SessionOrdersPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {orders.map((order) => {
               const nextActions: OrderStatus[] =
-                cancellationBlocks(order.id) || order.assignment_review
+                mutationBlocks(order.id) || order.assignment_review
                   ? []
                   : getNextActions(order.status);
 
@@ -1119,136 +1044,15 @@ function SessionOrdersPage() {
                       </Button>
 
                       {showAssignButton && (
-                        <Dialog
-                          open={orderToAssign?.id === order.id}
-                          onOpenChange={(isOpen) => {
-                            if (!isOpen) {
-                              setOrderToAssign(null);
-                              setSelectedRiderId("");
-                            }
-                          }}
+                        <Button
+                          size="sm"
+                          variant={hasRider ? "secondary" : "default"}
+                          className="text-xs"
+                          onClick={() => handleAssignClick(order)}
                         >
-                          <DialogTrigger asChild>
-                            <Button
-                              size="sm"
-                              variant={hasRider ? "secondary" : "default"}
-                              className="text-xs"
-                              onClick={() => handleAssignClick(order)}
-                            >
-                              <Truck className="w-3 h-3 mr-1" />{" "}
-                              {hasRider ? "Reasignar" : "Asignar"}
-                            </Button>
-                          </DialogTrigger>
-
-                          <DialogContent className="sm:max-w-[425px]">
-                            <DialogHeader>
-                              <DialogTitle>
-                                {hasRider ? "Reasignar" : "Asignar"} Orden #
-                                {order.external_id || order.id}
-                              </DialogTitle>
-                              <DialogDescription>
-                                {hasRider
-                                  ? "Cambia el repartidor actual por otro disponible."
-                                  : "Elige un repartidor disponible o usa la asignación automática."}
-                              </DialogDescription>
-                            </DialogHeader>
-
-                            <div className="py-4 space-y-4">
-                              {!hasRider && order.status === "PENDIENTE" && (
-                                <div className="bg-indigo-50 p-3 rounded-lg border border-indigo-100">
-                                  <Button
-                                    onClick={performAutoAssign}
-                                    disabled={assigningAuto}
-                                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white"
-                                  >
-                                    {assigningAuto ? (
-                                      <>
-                                        <div className="animate-spin mr-2 h-4 w-4 border-2 border-white border-t-transparent rounded-full" />
-                                        Buscando repartidor cercano...
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Zap className="w-4 h-4 mr-2" />{" "}
-                                        Asignación Automática (Más cercano)
-                                      </>
-                                    )}
-                                  </Button>
-                                </div>
-                              )}
-
-                              <div className="relative flex py-2 items-center">
-                                <div className="flex-grow border-t border-gray-200"></div>
-                                <span className="flex-shrink-0 mx-4 text-gray-400 text-xs uppercase">
-                                  O selecciona manualmente
-                                </span>
-                                <div className="flex-grow border-t border-gray-200"></div>
-                              </div>
-
-                              <div className="space-y-2">
-                                <Label htmlFor="rider-select-manual">
-                                  Repartidor Disponible
-                                </Label>
-                                <Select
-                                  value={selectedRiderId}
-                                  onValueChange={(val) =>
-                                    setSelectedRiderId(val)
-                                  }
-                                  disabled={ridersLoading || !!ridersError}
-                                >
-                                  <SelectTrigger
-                                    id="rider-select-manual"
-                                    className="w-full"
-                                  >
-                                    <SelectValue placeholder="Selecciona un repartidor..." />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    {riders.length === 0 ? (
-                                      <div className="p-2 text-sm text-gray-500 text-center">
-                                        {ridersLoading
-                                          ? "Consultando repartidores…"
-                                          : ridersError
-                                            ? "Catálogo de repartidores no disponible"
-                                            : "No hay repartidores activos disponibles"}
-                                      </div>
-                                    ) : (
-                                      riders.map((r) => (
-                                        <SelectItem key={r.id} value={r.id}>
-                                          {r.first_name} {r.last_name} -{" "}
-                                          {r.vehicle_type || "Vehículo"}
-                                        </SelectItem>
-                                      ))
-                                    )}
-                                  </SelectContent>
-                                </Select>
-                              </div>
-                            </div>
-
-                            <DialogFooter className="gap-2 sm:gap-0">
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={() => {
-                                  setOrderToAssign(null);
-                                  setSelectedRiderId("");
-                                }}
-                              >
-                                Cancelar
-                              </Button>
-                              <Button
-                                onClick={performManualAssign}
-                                disabled={
-                                  !selectedRiderId ||
-                                  assigningManual ||
-                                  ridersLoading ||
-                                  !!ridersError ||
-                                  riders.length === 0
-                                }
-                              >
-                                {assigningManual ? "Asignando..." : "Confirmar"}
-                              </Button>
-                            </DialogFooter>
-                          </DialogContent>
-                        </Dialog>
+                          <Truck className="w-3 h-3 mr-1" />{" "}
+                          {hasRider ? "Reasignar" : "Asignar"}
+                        </Button>
                       )}
 
                       {nextActions.map((nextStatus) => (
@@ -1266,7 +1070,7 @@ function SessionOrdersPage() {
                         </Button>
                       ))}
 
-                      {canCancel && !cancellationBlocks(order.id) &&
+                      {canCancel && !mutationBlocks(order.id) &&
                         !order.assignment_review &&
                         order.status !== "CANCELADO" &&
                         order.status !== "ENTREGADO" &&
@@ -1469,7 +1273,7 @@ function SessionOrdersPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {orderToFail && !cancellationGuard.isBlocked(orderToFail.id) && (
+      {orderToFail && !cancellationGuard.isBlocked(orderToFail.id) && !assignmentGuard.isBlocked(orderToFail.id) && (
         <OrderFailureDialog
           key={orderToFail.id}
           order={orderToFail}

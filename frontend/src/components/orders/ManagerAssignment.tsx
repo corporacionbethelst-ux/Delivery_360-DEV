@@ -18,6 +18,9 @@ import {
 } from "@/components/operations/OperationsUI";
 import { useAuthStore } from "@/stores/authStore";
 import { capturePrivateTask } from "@/lib/private-task";
+import { getCredentialGeneration, SessionChangedError } from "@/lib/auth-session";
+import { useOrderCancellationGuard } from "@/hooks/useOrderCancellationGuard";
+import { useOrderAssignmentGuard } from "@/hooks/useOrderAssignmentGuard";
 import {
   checkedOperatorOrder,
   orderAccessDenied,
@@ -51,6 +54,10 @@ export function ManagerAssignment({
 }) {
   const row = read.data!;
   const owner = useAuthStore().user!.id;
+  const [generation] = useState(() => getCredentialGeneration());
+  const cancellationGuard = useOrderCancellationGuard(owner);
+  const assignmentGuard = useOrderAssignmentGuard(owner);
+  const refreshAssignments = assignmentGuard.refresh, refreshCancellations = cancellationGuard.refresh;
   const [pending, setPending] = useState<Pending>({
       raw: null,
       intent: null,
@@ -91,25 +98,32 @@ export function ManagerAssignment({
       value = { raw, intent: null, invalid: true };
     }
     update(value);
+    refreshAssignments();
+    refreshCancellations();
     setChecking(false);
     return value;
-  }, [owner, row.id, update]);
+  }, [owner, row.id, update, refreshAssignments, refreshCancellations]);
   const current = (task: ReturnType<typeof capturePrivateTask>) =>
-    alive.current && task.isCurrent();
+    alive.current && generation === getCredentialGeneration() && task.generation === generation && task.isCurrent();
+  const captureBoundTask = useCallback(() => {
+    const task = capturePrivateTask();
+    if (!alive.current || task.generation !== generation || !task.isCurrent()) throw new SessionChangedError();
+    return task;
+  }, [generation]);
   const loadRiders = useCallback(async () => {
     const ticket = ++sequence.current;
     let task: ReturnType<typeof capturePrivateTask> | undefined;
     setRiderLoading(true);
     setRiderError(false);
     try {
-      task = capturePrivateTask();
+      task = captureBoundTask();
       const rows = await riderService.listRiders({ status_filter: "ACTIVO" });
-      if (alive.current && ticket === sequence.current && task.isCurrent()) {
+      if (alive.current && generation === getCredentialGeneration() && task.generation === generation && ticket === sequence.current && task.isCurrent()) {
         setRiders(rows);
       }
     } catch {
       if (
-        alive.current &&
+        alive.current && generation === getCredentialGeneration() &&
         ticket === sequence.current &&
         (!task || task.isCurrent())
       ) {
@@ -121,13 +135,13 @@ export function ManagerAssignment({
       }
     } finally {
       if (
-        alive.current &&
+        alive.current && generation === getCredentialGeneration() &&
         ticket === sequence.current &&
         (!task || task.isCurrent())
       )
         setRiderLoading(false);
     }
-  }, []);
+  }, [captureBoundTask, generation]);
   useEffect(() => {
     alive.current = true;
     inspect();
@@ -137,7 +151,8 @@ export function ManagerAssignment({
       sequence.current++;
     };
   }, [inspect, loadRiders]);
-  const blocked = pending.invalid || pending.raw !== null;
+  const cancellationBlocked = cancellationGuard.isBlocked(row.id);
+  const blocked = pending.invalid || pending.raw !== null || assignmentGuard.isBlocked(row.id) || cancellationBlocked;
   useEffect(() => {
     onBusy(busy || blocked || checking);
     return () => onBusy(false);
@@ -166,7 +181,7 @@ export function ManagerAssignment({
     let task: ReturnType<typeof capturePrivateTask> | undefined;
     const raw = pendingRef.current.raw;
     try {
-      task = capturePrivateTask();
+      task = captureBoundTask();
       const value = await read.load();
       if (current(task) && value && same(raw)) {
         setReviewed(true);
@@ -175,23 +190,26 @@ export function ManagerAssignment({
         );
       }
     } catch {
-      if (alive.current)
+      if (alive.current && generation === getCredentialGeneration() && (!task || task.isCurrent()))
         setError("No se pudo comprobar la asignación. Consulta de nuevo.");
     } finally {
       lock.current = false;
-      if (alive.current) setBusy(false);
+      if (alive.current && generation === getCredentialGeneration()) setBusy(false);
     }
   }
   async function closeReminder() {
     if (lock.current || !reviewed) return;
     try {
+      const task = captureBoundTask();
       clearAssignmentIntent(owner, row.id, pendingRef.current.raw);
+      task.assertCurrent();
       inspect();
       setClosing(false);
       toast.info(
         "Recordatorio cerrado después de la revisión. No se ha reenviado la asignación.",
       );
     } catch {
+      if (!alive.current || generation !== getCredentialGeneration()) return;
       inspect();
       setClosing(false);
       setError(
@@ -218,7 +236,7 @@ export function ManagerAssignment({
     let task: ReturnType<typeof capturePrivateTask> | undefined;
     let raw: string | null = null;
     try {
-      task = capturePrivateTask();
+      task = captureBoundTask();
       const bytes = crypto.getRandomValues(new Uint8Array(16));
       const key = Array.from(bytes, (b) =>
         b.toString(16).padStart(2, "0"),
@@ -231,6 +249,9 @@ export function ManagerAssignment({
         mode: chosen.mode,
         rider: chosen.rider,
       };
+      cancellationGuard.assertAllowed(row.id);
+      assignmentGuard.assertAllowed(row.id);
+      task.assertCurrent();
       raw = saveAssignmentIntent(intent);
       update({ raw, intent, invalid: false });
       task.assertCurrent();
@@ -268,7 +289,7 @@ export function ManagerAssignment({
       if (current(task))
         toast.success("Asignación confirmada por el servidor.");
     } catch (error) {
-      if (alive.current && (!task || task.isCurrent())) {
+      if (alive.current && generation === getCredentialGeneration() && (!task || task.isCurrent())) {
         inspect();
         if (orderAccessDenied(error)) {
           read.deny();
@@ -282,7 +303,7 @@ export function ManagerAssignment({
       }
     } finally {
       lock.current = false;
-      if (alive.current) {
+      if (alive.current && generation === getCredentialGeneration()) {
         setProposal(null);
         setBusy(false);
       }
@@ -301,6 +322,17 @@ export function ManagerAssignment({
       />
       {checking ? (
         <p role="status">Comprobando envíos pendientes…</p>
+      ) : cancellationBlocked ? (
+        <div role="region" aria-label="Cancelación pendiente antes de asignar" className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p className="font-semibold text-amber-950">Revisa la cancelación antes de asignar.</p>
+          <p className="text-sm text-amber-900">No se pudo descartar un recordatorio de cancelación de esta cuenta. Vuelve al catálogo para consultar y revisar ese envío; no se enviará una asignación.</p>
+          <Button variant="outline" className="h-auto min-h-10 whitespace-normal" onClick={inspect}>Verificar recordatorios</Button>
+        </div>
+      ) : assignmentGuard.blocked && !pending.invalid && pending.raw === null ? (
+        <div role="region" aria-label="Almacenamiento de asignación por revisar" className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm text-amber-950">{assignmentGuard.error ?? "No se pudo verificar el almacenamiento. Los nuevos envíos están bloqueados."}</p>
+          <Button variant="outline" onClick={inspect}>Verificar recordatorios</Button>
+        </div>
       ) : blocked ? (
         <div
           role="region"
@@ -509,7 +541,7 @@ export function ManagerAssignment({
             <DialogDescription>
               Confirma que revisaste el estado consultado y cualquier historial
               necesario. Este cierre es local: no asigna, revierte ni reenvía la
-              orden.
+              orden. No demuestra que la solicitud anterior falló y no cancela una petición ya iniciada; todavía podría completarse.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2">

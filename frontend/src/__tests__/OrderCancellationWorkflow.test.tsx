@@ -1,5 +1,6 @@
 import "@testing-library/jest-dom";
 import { useState } from "react";
+import { saveAssignmentIntent, assignmentRaw } from "@/lib/manager-order-assignment";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { OrderCancellationWorkflow } from "@/components/orders/OrderCancellationWorkflow";
 import { useOrderCancellationGuard } from "@/hooks/useOrderCancellationGuard";
@@ -169,4 +170,14 @@ it("rejects a recovery GET for another order without enabling local retirement",
   await within(modal).findByText(/No se pudo verificar la consulta/);
   expect(within(modal).getByRole("button", { name: "Retirar recordatorio tras revisar" })).toBeDisabled();
   expect(readCancellationReminder(owner, order.id)?.raw).toBe(raw); expect(api.patch).not.toHaveBeenCalled();
+});
+
+it("refuses cancellation when a detail assignment marker appeared after the proposal opened", async () => {
+  render(<Harness/>); const button = await fill();
+  const raw = saveAssignmentIntent({ version: 1, owner, order: order.id, key: "pending-assignment", mode: "auto", rider: null });
+  fireEvent.click(button);
+  await screen.findByText(/No se inició una nueva cancelación/);
+  expect(api.patch).not.toHaveBeenCalled();
+  expect(assignmentRaw(owner, order.id)).toBe(raw);
+  expect(readCancellationReminder(owner, order.id)).toBeNull();
 });

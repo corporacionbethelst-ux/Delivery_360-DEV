@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { capturePrivateTask } from "@/lib/private-task";
 import { getCredentialGeneration } from "@/lib/auth-session";
 import { isCancellationReasonValid } from "@/lib/delivery-status";
+import { assertNoAssignmentIntent } from "@/lib/manager-order-assignment";
 import { beginCancellationReminder, clearCancellationReminder, readCancellationReminder } from "@/lib/order-cancellation-reminder";
 import { catalogHttpStatus } from "@/lib/manager-order-catalog";
 import { toast } from "@/lib/feedback";
@@ -87,6 +88,8 @@ export function OrderCancellationWorkflow(props: Props) {
     let raw: string;
     try {
       callbacks.current.guard.assertAllowed(order.id);
+      assertNoAssignmentIntent(owner, order.id);
+      captured.assertCurrent();
       raw = beginCancellationReminder(owner!, order.id);
       setUncertain(true); callbacks.current.guard.refresh();
     } catch {
