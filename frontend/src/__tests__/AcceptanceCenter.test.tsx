@@ -230,7 +230,9 @@ it.each(["actor", "role", "logout"])("refuses a captured phase navigation contro
   if (change === "role") mockAuth = { ...mockAuth, user: { ...mockAuth.user, role: "OPERADOR" } };
   if (change === "logout") mockAuth = { ...mockAuth, isAuthenticated: false };
   act(() => fireEvent.click(button));
-  expect(screen.getAllByRole("combobox")).toHaveLength(15);
+  expect(screen.getByRole("dialog", { name: "Revisa la ronda" })).toHaveTextContent("La sesión cambió");
+  expect(document.querySelectorAll("[data-case]")).toHaveLength(15);
+  expect(screen.getByTestId("phase-one-declared-count")).toHaveTextContent("0/10");
   expect(URL.createObjectURL).not.toHaveBeenCalled();
 });
 it("retires phase declarations along with the private round when raw credentials change", () => {
