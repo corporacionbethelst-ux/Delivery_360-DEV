@@ -364,6 +364,30 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertEqual(deployment["jobs"]["apply"]["needs"], "plan")
 
+    def test_default_cluster_reads_pin_the_context_even_if_current_selection_changes(self):
+        reader=self.reader()
+        def contextual(arguments):
+            self.assertEqual(arguments[:2],["--context","expected"])
+            return reader(arguments[2:])
+        with patch("scripts.release.kubectl_json",side_effect=contextual) as observed:
+            result=release.preflight(
+                "production","APPLY delivery360","expected",
+                context_reader=lambda:"expected",expected_host="app.delivery360.com",
+            )
+        self.assertEqual(result,"delivery360")
+        self.assertEqual(observed.call_count,4)
+        self.assertTrue(all(c.args[0][2]=="get" for c in observed.call_args_list))
+
+    def test_missing_kubectl_is_a_controlled_redacted_error(self):
+        with patch("scripts.release.subprocess.run",side_effect=OSError("PRIVATE-MARKER")):
+            with self.assertRaises(ValueError) as raised:
+                release.preflight("production","APPLY delivery360","expected",
+                                  expected_host="app.delivery360.com")
+            self.assertNotIn("PRIVATE-MARKER",str(raised.exception))
+            with self.assertRaises(ValueError) as raised:
+                release.kubectl_json(["get","namespace","delivery360"])
+            self.assertNotIn("PRIVATE-MARKER",str(raised.exception))
+
     def test_artifact_retry_is_bounded_and_keeps_byte_verification_required(self):
         workflow = yaml.load(
             (release.ROOT / ".github/workflows/ci-cd.yml").read_text(),

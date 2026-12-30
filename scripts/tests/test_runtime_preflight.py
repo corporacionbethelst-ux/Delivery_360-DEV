@@ -287,6 +287,7 @@ class RuntimePreflightTests(unittest.TestCase):
             "import json,sys\nfrom pathlib import Path\n"
             "root=Path(__file__).parent\nargs=sys.argv[1:]\n"
             "with (root/'calls.jsonl').open('a') as log: log.write(json.dumps(args)+'\\n')\n"
+            "if args[:2]==['--context','expected']: args=args[2:]\n"
             "assert args[0] in {'config','get'}\n"
             "data=json.loads((root/'inputs.json').read_text())\n"
             "if args==['config','current-context']: print('expected')\n"

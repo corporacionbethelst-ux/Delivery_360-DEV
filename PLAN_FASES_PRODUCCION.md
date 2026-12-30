@@ -49,3 +49,16 @@ CI y merge efectivos. finance.acceptance sigue pendiente de administración.
 Base vigente: 23/35 (66%). Aceptar solo finanzas llevaría a 24/35 (69%);
 aceptar conjuntamente operación, interfaz y finanzas llevaría a 26/35 (74%).
 Estas cifras son metas condicionadas, no avances concedidos por código.
+
+## Fase 3: preparación y dependencias externas
+
+El bloque técnico refuerza el workflow manual existente: integridad del plan,
+contexto fijado, credenciales temporales privadas, contraste de revisión/digests
+observados y frontera HTTPS sin redirecciones. Ver FASE_3_INFRAESTRUCTURA.md y
+AVANCE_FASE_3.md; el cierre del PR registra resultados e integración efectivos.
+
+El usuario confirmó que no dispone de servidor ni dominio. No se despliega
+infraestructura ni se cierran sus cuatro criterios: server-domain, tls-secrets,
+staging y security.production-review. La base se mantiene en 23/35 (66%).
+Aceptar solo esos cuatro llevaría a 27/35 (77%); con las aceptaciones pendientes
+de fases 1 y 2 se alcanzaría la meta acumulada 30/35 (86%).

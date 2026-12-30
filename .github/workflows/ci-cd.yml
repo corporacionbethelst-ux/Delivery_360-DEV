@@ -733,6 +733,31 @@ jobs:
           python scripts/release.py render --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA" --input sample-images.json --environment staging --host staging.example.invalid --output staging-plan.json
           python scripts/release.py render --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA" --input sample-images.json --environment production --host app.delivery360.com --output production-plan.json
       - run: python scripts/validate_manifest.py staging-plan.json production-plan.json
+      - name: Bind offline deployment examples without credentials or cluster access
+        run: |
+          mkdir deployment-readiness-examples
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from scripts.deployment_review import read_document, review, verify, write_new
+          images, _ = read_document('sample-images.json')
+          for environment in ('staging', 'production'):
+              plan, raw = read_document(environment + '-plan.json')
+              host = 'staging.example.invalid' if environment == 'staging' else 'app.delivery360.com'
+              args = (plan, raw, images, images['repository'], images['revision'], environment, host, 123)
+              record = review(*args)
+              assert verify(record, *args, record['plan_sha256']) == record
+              assert record['cluster_checked'] is False and record['production_accepted'] is False
+              write_new(Path('deployment-readiness-examples') / (environment + '-review.json'), record)
+          Path('deployment-readiness-examples/README.txt').write_text('Synthetic image digests and publication run 123; no cluster access or deployment. These examples cannot certify a release.\n')
+          print('Both offline deployment reviews verified; no credentials or cluster access.')
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: deployment-readiness-examples
+          path: deployment-readiness-examples
+          if-no-files-found: error
+          retention-days: 30
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
           name: release-plan-examples

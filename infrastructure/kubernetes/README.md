@@ -179,3 +179,27 @@ Los planes deben generarse previamente con `release.py manifest` y `render`; sus
 argumentos exigen SHA completo y dos digests. Usar valores sintéticos únicamente
 para pruebas offline. El JSON de `manifests/workloads.json` es una plantilla y
 debe renderizarse antes de validar o aplicar.
+
+## Fase 3: integridad del plan y verificación del destino
+
+El workflow manual ahora conserva un paquete reviewed-release-plan con el plan,
+release-images.json y deployment-review.json. La revisión offline compara todos
+los recursos con el render esperado y registra el SHA-256 de los bytes exactos.
+Apply recibe ese hash desde el job plan y vuelve a verificar el paquete antes
+de cargar kubeconfig. Cambiar solo el informe no permite cambiar el plan aprobado.
+
+Todas las operaciones kubectl de despliegue fijan --context y el namespace
+cuando corresponde. Se mantienen confirmación, migraciones preparadas, preflight
+TLS/runtime y dry-run antes del apply. El kubeconfig usa archivo único 0600,
+límite de 1 MiB y limpieza limitada a la ruta creada. Su secreto solo se entrega
+al paso que lo carga.
+
+Los recursos y pods incluyen delivery360.com/revision. Después de rollout status
+se comparan revisión, ambos digests, generaciones, réplicas y ajustes controlados.
+La prueba pública exige exactamente login 200 HTML y auth/me 401 JSON usando TLS
+validado, sin redirecciones ni cookies. Sus informes nunca conceden aceptación
+productiva. No se publica el objeto Kubernetes completo ni el kubeconfig.
+
+Consultar [fase 3](../../FASE_3_INFRAESTRUCTURA.md) para alcance, límites y
+procedimiento. El usuario no tiene todavía servidor/dominio; no hay staging
+desplegado por este bloque. Los ejemplos de CI son sintéticos.
