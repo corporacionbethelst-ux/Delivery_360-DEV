@@ -69,6 +69,8 @@ def lookup(f, kind, key, role, *, order=None, status=200):
         headers={"Authorization": "Bearer " + create_access_token(f[2][role])},
     )
     assert response.status_code == status, response.text
+    if status in (200, 404):
+        assert response.headers["cache-control"] == "no-store"
     return response.json()
 
 

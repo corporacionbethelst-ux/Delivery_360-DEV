@@ -167,6 +167,37 @@ def _exercise(page, base, out, role, width, actor, revision):
     expect(page.get_by_test_id("declared-count")).to_have_text("1/15")
     expect(page.get_by_role("region",name="Avance verificado",exact=True)).to_contain_text("66%")
     checks.append(tag + ":phase-one ten-case filtering and landscape controls preserve hidden finance, incidents, full export and verified readiness")
+    click(page, "Trabajar fase 2 · 5 casos")
+    finance = page.get_by_role("region", name="Control de fase 2", exact=True)
+    expect(finance.get_by_test_id("phase-two-declared-count")).to_contain_text("1/5")
+    assert page.get_by_role("combobox").count() == 5
+    expect(page.get_by_label("Resultado: Crear una orden USD", exact=True)).to_have_count(0)
+    expect(page.get_by_label("Resultado: Referencia BCV y cotización", exact=True)).to_have_value("passed")
+    click(page, "Revisar siguiente de fase 2")
+    page.wait_for_function("document.activeElement?.id === 'acceptance-case-fin.cash'")
+    page.set_viewport_size(dict(width=844,height=390))
+    for control in (
+        finance.get_by_role("button",name="Trabajar fase 2 · 5 casos",exact=True),
+        finance.get_by_role("button",name="Volver a los 15 casos",exact=True),
+        finance.get_by_role("button",name="Revisar siguiente de fase 2",exact=True),
+    ):
+        control.evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
+        page.wait_for_function(
+            "el=>{const r=el.getBoundingClientRect(),h=document.elementFromPoint("
+            "r.x+r.width/2,r.y+r.height/2);return r.left>=0&&r.right<=innerWidth+1"
+            "&&(h===el||el.contains(h));}",arg=control.element_handle(),
+        )
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    name = "phase-two-" + tag + ".png"
+    finance.screenshot(path=str(out / name),animations="disabled")
+    screens.append(name)
+    page.set_viewport_size(dict(width=width,height=844))
+    click(page, "Volver a los 15 casos")
+    assert page.get_by_role("combobox").count() == 15
+    expect(page.get_by_label("Observación: Crear una orden USD", exact=True)).to_have_value("Incidencia controlada sin datos privados")
+    expect(page.get_by_label("Resultado: Referencia BCV y cotización", exact=True)).to_have_value("passed")
+    expect(page.get_by_role("region",name="Avance verificado",exact=True)).to_contain_text("66%")
+    checks.append(tag + ":five financial phase cases and landscape controls preserve hidden operation results, all15export and unchanged verified readiness")
     with page.expect_download() as event:
         click(page, "Descargar informe JSON")
     download = event.value
@@ -409,8 +440,8 @@ def main():
                 c.close()
         browser.close()
     assert (
-        len(checks) == 48
-        and len(screens) == 28
+        len(checks) == 52
+        and len(screens) == 32
         and len(downloads) == 4
         and len(plans) == 4
         and not errors
@@ -434,7 +465,7 @@ def main():
         + "\n"
     )
     print(
-        "PASS48 functional guide checks,28captures,4partial declarations and4capacityplans,no business writes"
+        "PASS52 functional guide checks,32captures,4partial declarations and4capacityplans,no business writes"
     )
 
 

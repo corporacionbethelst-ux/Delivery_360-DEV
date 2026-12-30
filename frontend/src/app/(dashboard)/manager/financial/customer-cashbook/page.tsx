@@ -28,6 +28,11 @@ import {
 } from "@/lib/customer-cashbook";
 import { downloadCSV } from "@/lib/csv-export";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { useFinancialPanelSession } from "@/hooks/useFinancialPanelSession";
+import { CashbookSources } from "@/components/financial/CashbookSources";
+import { cashbookSourcesCSV } from "@/lib/cashbook-sources";
+import { toast } from "@/lib/feedback";
 const names = {
   EFECTIVO: "Efectivo",
   TRANSFERENCIA: "Transferencia",
@@ -40,7 +45,7 @@ const stamp = (value: string) =>
     timeStyle: "medium",
   }).format(new Date(value));
 export default function CustomerCashbookPage() {
-  const { user, isAuthenticated } = useAuthStore(),
+  const { user, isAuthenticated, sessionRevision } = useAuthStore(),
     router = useRouter();
   const generation = useSyncExternalStore(
     onCredentialsChanged,
@@ -49,13 +54,13 @@ export default function CustomerCashbookPage() {
   );
   const allowed =
     isAuthenticated &&
-    !!user &&
+    user?.is_active === true &&
     ["SUPERADMIN", "GERENTE", "AUDITOR"].includes(user.role);
   useEffect(() => {
     if (!allowed) router.replace("/login");
   }, [allowed, router]);
   return allowed ? (
-    <CashbookView key={JSON.stringify([generation, user.id, user.role])} />
+    <CashbookView key={JSON.stringify([generation, user.id, user.role, sessionRevision])} />
   ) : (
     <p role="status" className="p-6">
       Verificando acceso al libro…
@@ -63,6 +68,8 @@ export default function CustomerCashbookPage() {
   );
 }
 function CashbookView() {
+  const session = useFinancialPanelSession();
+  const reportRef = useRef<CashReport | null>(null);
   const [draft, setDraft] = useState<CashFilters>({}),
     [report, setReport] = useState<CashReport | null>(null),
     [pending, setPending] = useState(false),
@@ -71,31 +78,27 @@ function CashbookView() {
   const sequence = useRef(0),
     mounted = useRef(true);
   async function load(input: CashFilters) {
-    const request = ++sequence.current,
-      task = capturePrivateTask();
-    setPending(true);
-    setError("");
-    setReport(null);
-    setPage(0);
+    if (!session.current()) return;
+    const request = ++sequence.current;
+    reportRef.current = null;
+    setPending(true); setError(""); setReport(null); setPage(0);
     try {
+      const task = capturePrivateTask();
       const value = await customerCashbookService.report(input);
       task.assertCurrent();
-      if (mounted.current && request === sequence.current) {
-        setReport(value);
+      if (session.current() && mounted.current && request === sequence.current) {
+        reportRef.current = value; setReport(value);
         setDraft({
-          date_from: value.date_from,
-          date_to: value.date_to,
+          date_from: value.date_from, date_to: value.date_to,
           method: value.filters.method ?? undefined,
           currency: value.filters.currency ?? undefined,
           source_key: value.filters.source_key ?? undefined,
         });
       }
     } catch (e) {
-      if (mounted.current && request === sequence.current && task.isCurrent())
-        setError(cashbookError(e));
+      if (session.current() && mounted.current && request === sequence.current) setError(cashbookError(e));
     } finally {
-      if (mounted.current && request === sequence.current && task.isCurrent())
-        setPending(false);
+      if (session.current() && mounted.current && request === sequence.current) setPending(false);
     }
   }
   useEffect(() => {
@@ -106,6 +109,8 @@ function CashbookView() {
     };
   }, []);
   function edit(key: keyof CashFilters, value: string) {
+    if (!session.current()) return;
+    reportRef.current = null;
     sequence.current++;
     setPending(false);
     setReport(null);
@@ -120,18 +125,21 @@ function CashbookView() {
       const a = cashCents(d.collection_usd) + cashCents(d.refund_usd);
       return a > n ? a : n;
     }, BigInt(1)) ?? BigInt(1);
-  function exportCSV() {
+  function exportSnapshot(summary: boolean) {
+    if (!session.current() || pending || !report || reportRef.current !== report) return;
+    const value = report;
     try {
-      capturePrivateTask().assertCurrent();
-      if (report && !pending)
-        downloadCSV(
-          cashbookCSV(report),
-          `libro_cobros_${report.date_from}_${report.date_to}`,
-        );
+      const task = capturePrivateTask();
+      const data = summary ? cashbookSourcesCSV(value) : cashbookCSV(value);
+      task.assertCurrent();
+      if (!session.current() || reportRef.current !== value) return;
+      downloadCSV(data, `${summary ? "resumen_cajas" : "libro_cobros"}_${value.date_from}_${value.date_to}`);
+      toast.info("Archivo preparado para descargar. Comprueba que lo guardaste; conserva la verificación manual del snapshot.", { position: "bottom-right" });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo exportar.");
+      if (session.current()) setError(e instanceof Error ? e.message : "No se pudo exportar.");
     }
   }
+  function exportCSV() { exportSnapshot(false); }
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-6">
       <div className="mx-auto max-w-7xl space-y-6">
@@ -271,14 +279,12 @@ function CashbookView() {
             Consultando movimientos verificados…
           </p>
         )}
-        {error && (
-          <p
-            role="alert"
-            className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-rose-900"
-          >
-            {error}
-          </p>
-        )}
+        {error && <Dialog open onOpenChange={open => { if (!open && session.current()) setError(""); }}>
+          <DialogContent className="z-[1000000000] max-h-[90dvh] overflow-y-auto">
+            <DialogHeader><DialogTitle>Revisa la consulta del libro</DialogTitle><DialogDescription role="alert">{error}</DialogDescription></DialogHeader>
+            <DialogFooter className="gap-2"><Button type="button" variant="outline" onClick={() => { if (session.current()) setError(""); }}>Cerrar aviso del libro</Button><Button type="button" className="h-auto min-h-11 whitespace-normal" disabled={pending} onClick={() => void load(draft)}>Volver a consultar el libro</Button></DialogFooter>
+          </DialogContent>
+        </Dialog>}
         {!report && !pending && !error && (
           <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-900">
             Aplica la consulta para ver los movimientos del rango.
@@ -434,6 +440,7 @@ function CashbookView() {
                 </div>
               </article>
             </div>
+            <CashbookSources key={JSON.stringify([report.generated_at,report.content_sha256,report.filters])} report={report} onExport={() => exportSnapshot(true)}/>
             <article className="rounded-2xl border bg-white p-5">
               <div className="mb-4 flex flex-wrap justify-between gap-3">
                 <h2 className="font-semibold">Detalle trazable</h2>

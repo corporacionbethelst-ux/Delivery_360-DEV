@@ -5,7 +5,7 @@ import { catalog } from '@/lib/local-acceptance';
 import { toast } from '@/lib/feedback';
 import { NAVIGATION_CONFIG } from '@/config/navigation.config';
 const owner = '11111111-1111-4111-8111-111111111111';
-let mockAuth = { isAuthenticated: true, user: { id: owner, role: 'SUPERADMIN' } };
+let mockAuth = { isAuthenticated: true, user: { is_active: true, id: owner, role: 'SUPERADMIN' } };
 const mockReplace = jest.fn();
 jest.mock('@/stores/authStore', () => ({ useAuthStore: Object.assign((selector?: (s: typeof mockAuth) => unknown) => selector ? selector(mockAuth) : mockAuth, { getState: () => mockAuth }) }));
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace }) }));
@@ -19,7 +19,7 @@ function start() {
 }
 beforeEach(() => {
   jest.clearAllMocks(); clearStoredTokens(); storeTokens({ access_token: 'acceptance212', refresh_token: 'r212' });
-  mockAuth = { isAuthenticated: true, user: { id: owner, role: 'SUPERADMIN' } }; downloaded = undefined;
+  mockAuth = { isAuthenticated: true, user: { is_active: true, id: owner, role: 'SUPERADMIN' } }; downloaded = undefined;
   URL.createObjectURL = jest.fn(b => { downloaded = b as Blob; return 'blob:local'; }); URL.revokeObjectURL = jest.fn();
   jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
 });
@@ -242,4 +242,57 @@ it("retires phase declarations along with the private round when raw credentials
   expect(screen.getByTestId("phase-one-declared-count")).toHaveTextContent("0/10");
   expect(screen.queryByRole("button", { name: "Descargar informe JSON" })).not.toBeInTheDocument();
   expect(screen.getByLabelText("Dispositivo")).toHaveValue("");
+});
+
+it("focuses phase 2 while preserving hidden operation results and complete partial exports", async()=>{
+  render(<Page/>);start();
+  fireEvent.change(screen.getByLabelText("Resultado: Crear una orden USD"),{target:{value:"failed"}});
+  fireEvent.change(screen.getByLabelText("Observación: Crear una orden USD"),{target:{value:"Controlled operation issue"}});
+  fireEvent.change(screen.getByLabelText("Resultado: Referencia BCV y cotización"),{target:{value:"passed"}});
+  click("Trabajar fase 2 · 5 casos");
+  expect(screen.getAllByRole("combobox")).toHaveLength(5);
+  expect(screen.queryByLabelText("Resultado: Crear una orden USD")).not.toBeInTheDocument();
+  expect(screen.getByTestId("phase-two-declared-count")).toHaveTextContent("1/5");
+  click("Revisar siguiente de fase 2");
+  expect(document.activeElement).toBe(document.getElementById("acceptance-case-fin.cash"));
+  click("Descargar informe JSON");
+  const report=await phaseOneDownloadedReport();
+  expect(report.results).toHaveLength(15);
+  expect(report.results.find((row:any)=>row.id==="op.create")).toMatchObject({status:"failed",note:"Controlled operation issue"});
+  expect(report.counts).toEqual({not_run:13,passed:1,failed:1,blocked:0});
+  expect(report.acceptance_verified).toBe(false);expect(report.changes_readiness).toBe(false);
+  click("Trabajar fase 1 · 10 casos");
+  expect(screen.getAllByRole("combobox")).toHaveLength(10);
+  expect(screen.getByLabelText("Observación: Crear una orden USD")).toHaveValue("Controlled operation issue");
+  click("Volver a los 15 casos");
+  expect(screen.getAllByRole("combobox")).toHaveLength(15);
+  expect(screen.getByLabelText("Resultado: Referencia BCV y cotización")).toHaveValue("passed");
+});
+it("does not close finance.acceptance after five local passes",async()=>{
+  render(<Page/>);start();click("Trabajar fase 2 · 5 casos");
+  screen.getAllByRole("combobox").forEach(input=>fireEvent.change(input,{target:{value:"passed"}}));
+  expect(screen.getByTestId("phase-two-declared-count")).toHaveTextContent("5/5");
+  expect(screen.getByLabelText("Avance verificado")).toHaveTextContent("66%");
+  click("Descargar informe JSON");const report=await phaseOneDownloadedReport();
+  expect(report.counts).toEqual({not_run:10,passed:5,failed:0,blocked:0});
+  expect(report.acceptance_verified).toBe(false);expect(report.ready_for_review).toBe(false);expect(report.changes_readiness).toBe(false);
+});
+it.each(["actor","role","logout"])("refuses retained phase 2 navigation after %s before rerender",change=>{
+  render(<Page/>);start();
+  const button=screen.getByRole("button",{name:"Trabajar fase 2 · 5 casos"});
+  if(change==="actor")mockAuth={...mockAuth,user:{...mockAuth.user,id:"22222222-2222-4222-8222-222222222222"}};
+  if(change==="role")mockAuth={...mockAuth,user:{...mockAuth.user,role:"OPERADOR"}};
+  if(change==="logout")mockAuth={...mockAuth,isAuthenticated:false};
+  act(()=>fireEvent.click(button));
+  expect(screen.getByRole("dialog",{name:"Revisa la ronda"})).toHaveTextContent("La sesión cambió");
+  expect(document.querySelectorAll("[data-case]")).toHaveLength(15);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+
+it("blocks a financial declaration export from an inactive live profile",()=>{
+  render(<Page/>);start();click("Trabajar fase 2 · 5 casos");
+  mockAuth={...mockAuth,user:{...mockAuth.user,is_active:false}};
+  click("Descargar informe JSON");
+  expect(screen.getByRole("dialog",{name:"Revisa la ronda"})).toHaveTextContent("No se pudo descargar");
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
 });

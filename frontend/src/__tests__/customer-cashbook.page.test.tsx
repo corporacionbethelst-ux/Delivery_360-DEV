@@ -15,18 +15,17 @@ let mockCurrent = true;
 jest.mock("next/navigation", () => ({
   useRouter: () => ({ replace: mockReplace }),
 }));
-jest.mock("@/stores/authStore", () => ({
-  useAuthStore: () => ({
-    isAuthenticated: true,
-    user: { id: "staff", role: mockRole },
-  }),
-}));
+jest.mock("@/stores/authStore", () => {
+  const state = () => ({ isAuthenticated:true,sessionRevision:1,user:{id:"staff",role:mockRole,is_active:true} });
+  return { useAuthStore:Object.assign((select?: any) => select ? select(state()) : state(),{getState:state}) };
+});
 jest.mock("@/lib/auth-session", () => ({
   getCredentialGeneration: () => 0,
   onCredentialsChanged: () => () => {},
 }));
 jest.mock("@/lib/private-task", () => ({
   capturePrivateTask: () => ({
+    generation: 0,
     assertCurrent: () => {
       if (!mockCurrent) throw new Error("session");
     },
@@ -37,6 +36,7 @@ jest.mock("@/services/customer-cashbook.service", () => ({
   customerCashbookService: { report: jest.fn() },
 }));
 jest.mock("@/lib/csv-export", () => ({ downloadCSV: jest.fn() }));
+jest.mock("@/lib/feedback", () => ({ toast: { info: jest.fn() } }));
 beforeEach(() => {
   jest.resetAllMocks();
   mockRole = "AUDITOR";
@@ -83,6 +83,7 @@ it("distinguishes a failed request from a confirmed empty report", async () => {
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Servicio temporalmente no disponible",
   );
+  fireEvent.click(screen.getByRole("button",{name:"Cerrar aviso del libro"}));
   expect(
     screen.getByRole("button", { name: "Exportar CSV completo" }),
   ).toBeDisabled();
@@ -134,7 +135,37 @@ it("shows the server guidance when a range cannot be exported completely", async
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "reduce las fechas",
   );
+  fireEvent.click(screen.getByRole("button",{name:"Cerrar aviso del libro"}));
   expect(
     screen.getByRole("button", { name: "Exportar CSV completo" }),
   ).toBeDisabled();
+});
+
+it("exports every source group even when the summary's local search hides all cards", async () => {
+  render(<CustomerCashbookPage/>);
+  await screen.findByRole("region",{name:"Libro confirmado"});
+  fireEvent.change(screen.getByLabelText("Buscar caja/cuenta en este resumen"),{target:{value:"NO MATCH"}});
+  fireEvent.click(screen.getByRole("button",{name:"Exportar resumen por caja"}));
+  expect(downloadCSV).toHaveBeenCalledTimes(1);
+  const rows=jest.mocked(downloadCSV).mock.calls[0][0];
+  expect(rows).toHaveLength(2);
+  expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({source_key:"CAJA PRINCIPAL",collection_original:"0.75",movimientos_origen:2}),expect.objectContaining({source_key:"CAJA DEVOLUCIONES",net_original:"-0.01"})]));
+});
+it("blocks a retained financial export when the live role changes before rerender", async () => {
+  render(<CustomerCashbookPage/>);
+  await screen.findByRole("region",{name:"Libro confirmado"});
+  mockRole="OPERADOR";
+  fireEvent.click(screen.getByRole("button",{name:"Exportar resumen por caja"}));
+  fireEvent.click(screen.getByRole("button",{name:"Exportar CSV completo"}));
+  expect(downloadCSV).not.toHaveBeenCalled();
+});
+it("shows a centered financial error and revalidates by an explicit read", async () => {
+  jest.mocked(customerCashbookService.report).mockRejectedValueOnce(new Error("unavailable"));
+  render(<CustomerCashbookPage/>);
+  const dialog=await screen.findByRole("dialog",{name:"Revisa la consulta del libro"});
+  expect(dialog).toHaveTextContent("unavailable");
+  jest.mocked(customerCashbookService.report).mockResolvedValueOnce(cashReport());
+  fireEvent.click(screen.getByRole("button",{name:"Volver a consultar el libro"}));
+  await screen.findByRole("region",{name:"Libro confirmado"});
+  expect(downloadCSV).not.toHaveBeenCalled();
 });

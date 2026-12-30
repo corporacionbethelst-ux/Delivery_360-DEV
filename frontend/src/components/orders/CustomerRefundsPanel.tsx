@@ -133,7 +133,7 @@ function Panel({
   canRequest: boolean;
   canReview: boolean;
 }) {
-  const session = useFinancialPanelSession();
+  const session = useFinancialPanelSession(actorId);
   const [deniedRead, setDeniedRead] = useState(false);
   const denied = useRef(false);
   const recoveryCurrent = useCallback(() => session.current() && !denied.current, [session.current]);
@@ -355,6 +355,8 @@ function Panel({
     }
   };
   const save = async (value: Proposal) => {
+    const role = useAuthStore.getState().user?.role ?? "";
+    if (!(value.kind === "event" ? ["SUPERADMIN","GERENTE"] : ["SUPERADMIN","GERENTE","OPERADOR"]).includes(role)) return;
     if (busy.current || recovery.busy || !session.current() || denied.current ||
         (value !== proposalRef.current && value !== pendingRef.current)) return;
     const wasPending = pendingRef.current !== null;
