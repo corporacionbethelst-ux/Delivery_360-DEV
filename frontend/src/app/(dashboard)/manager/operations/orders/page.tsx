@@ -232,7 +232,6 @@ function SessionOrdersPage() {
       .catch((err: unknown) => {
         if (!current()) return;
         setRiders([]);
-        setSelectedRiderId("");
         setRidersError(
           `No se pudieron cargar los repartidores.${catalogHttpStatus(err)} No se confirmó el catálogo activo; reintenta su consulta.`,
         );
