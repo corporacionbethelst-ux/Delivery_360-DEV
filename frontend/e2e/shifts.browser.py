@@ -7,6 +7,7 @@ from native_datetime_geometry import assert_native_datetime_visible
 
 def hit(control):
     control.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+    control.page.wait_for_function("e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.x>=0&&r.right<=innerWidth+1&&(t===e||e.contains(t));}",arg=control.element_handle(),timeout=5000)
     assert control.evaluate("e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.x>=0&&r.right<=innerWidth+1&&(t===e||e.contains(t));}")
 
 def main():
@@ -92,7 +93,7 @@ def main():
         before_catalog=sum('/api/v1/shifts?' in r for r in reads)
         p.get_by_role('button',name='Consultar resultado del envío',exact=True).click();receipt=p.get_by_role('region',name='Resultado de la solicitud',exact=True);expect(receipt).to_contain_text('Programación revisada 137');expect(receipt).to_contain_text('01/12/2026, 09:00');assert sum('/api/v1/shifts?' in r for r in reads)==before_catalog and len(writes)==1
         for width in (390,320):
-            p.set_viewport_size({'width':width,'height':844})
+            p.set_viewport_size({'width':width,'height':844});p.wait_for_function("document.querySelector('aside').getBoundingClientRect().right<=1")
             for control in [p.get_by_role('button',name='Consultar resultado del envío',exact=True),p.get_by_role('button',name='Consultar posibles coincidencias',exact=True),p.get_by_role('button',name='Cerrar recordatorio tras revisar',exact=True),p.get_by_role('link',name='Revisar turno del comprobante',exact=True)]:hit(control)
             assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1');receipt.evaluate("e=>{for(let p=e.parentElement;p;p=p.parentElement){if(p.scrollHeight>p.clientHeight+1&&/(auto|scroll)/.test(getComputedStyle(p).overflowY)){p.scrollBy({top:e.getBoundingClientRect().top-88,behavior:'instant'});return;}}window.scrollBy(0,e.getBoundingClientRect().top-88);}");p.screenshot(path=str(args.artifacts_dir/('shift-receipt-'+str(width)+'.png')),full_page=True,animations='disabled')
         passed('explicit receipt GET recovers the exact changed shift without catalog inference, duplicate writes or mobile overflow')
