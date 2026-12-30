@@ -44,7 +44,10 @@ El navegador de producción conserva el ensayo anterior de OTP y agrega
 persistencia tras recarga, revisión/retención/retiro a 320/390 px, recolección
 y ruta confirmadas, y reporte de fallo con doble clic y respuesta retenida.
 La API es sintética de loopback; no se prueban pagos con datos de negocio.
-Los resultados efectivos y SHA de CI se registrarán en el cierre del PR.
+El recorrido con API real conserva los rechazos de OTP vacío/incorrecto y sus
+snapshots monetarios; comprueba GET y retiro separados y recarga tras un cierre
+real con respuesta perdida, sin reenviar la petición. Los resultados efectivos
+y SHA de CI se registrarán en el cierre del PR.
 
 ## Límites y conservación
 

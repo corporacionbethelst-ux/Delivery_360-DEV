@@ -230,6 +230,9 @@ def main():
         )
 
         rider_page, own = login(account, "/rider")
+        rider_transition_requests = []
+        rider_page.on("request", lambda request: rider_transition_requests.append(request.method)
+                      if request.method in ("PATCH", "POST", "DELETE") and "/api/v1/deliveries/" in request.url else None)
         identity_rider = call(rider_page, own, "GET", "/auth/me")
         assert call(rider_page, own, "GET", "/riders/me")["id"] == rider_id
         call(rider_page, own, "GET", "/orders/" + first_order, expected=403)
@@ -312,6 +315,27 @@ def main():
                             }
                             return {table: sql("SELECT count(*)::text || ':' || md5(coalesce(string_agg(to_jsonb(t)::text,'' ORDER BY to_jsonb(t)::text),'')) FROM " + table + " t WHERE " + condition) for table, condition in conditions.items()}
                         original_money = monetary_snapshot()
+                        transition_key = "delivery360-rider-transition-v1:" + identity_rider["id"] + ":" + order_id
+                        def transition_notice():
+                            return rider_page.evaluate("(key)=>sessionStorage.getItem(key)", transition_key)
+                        def retire_reviewed_notice():
+                            expect(rider_page.get_by_text("Consulta explícita confirmada", exact=True)).to_be_visible()
+                            original = transition_notice()
+                            assert original
+                            intent = json.loads(original)
+                            assert set(intent) == {"version", "owner", "order", "delivery", "target", "key"}
+                            assert intent["owner"] == identity_rider["id"] and intent["order"] == order_id and intent["delivery"] == delivery_id
+                            assert intent["target"] == "COMPLETADA" and re.fullmatch("[a-f0-9]{32}", intent["key"])
+                            before_writes = len(rider_transition_requests)
+                            rider_page.get_by_role("button", name="Revisar retiro del recordatorio", exact=True).click()
+                            review = rider_page.get_by_role("dialog", name="Retirar recordatorio local", exact=True)
+                            expect(review).to_be_visible()
+                            review.get_by_role("button", name="Conservar recordatorio", exact=True).click()
+                            assert transition_notice() == original
+                            rider_page.get_by_role("button", name="Revisar retiro del recordatorio", exact=True).click()
+                            review.get_by_role("button", name="Retirar solo este recordatorio", exact=True).click()
+                            expect(rider_page.get_by_role("region", name="Revisión del envío de entrega", exact=True)).to_have_count(0)
+                            assert transition_notice() is None and len(rider_transition_requests) == before_writes
                         statuses = []
                         dialog = rider_page.get_by_role("dialog", name="Confirmar entrega", exact=True)
                         expect(dialog).to_be_visible()
@@ -326,7 +350,15 @@ def main():
                             expect(dialog.get_by_label("Código OTP de entrega (si corresponde)")).to_have_value("")
                             assert monetary_snapshot() == original_money
                             assert sql("SELECT status::text FROM orders WHERE id='" + order_id + "'") == "EN_RUTA"
+                            original_notice = transition_notice()
+                            before_recovery_writes = len(rider_transition_requests)
                             dialog.get_by_role("button", name="Consultar estado actual", exact=True).click()
+                            expect(rider_page.get_by_text("Consulta explícita confirmada", exact=True)).to_be_visible(timeout=30000)
+                            expect(rider_page.get_by_role("button", name="Entregado", exact=True)).to_be_disabled()
+                            assert transition_notice() == original_notice
+                            retire_reviewed_notice()
+                            assert len(rider_transition_requests) == before_recovery_writes
+                            assert monetary_snapshot() == original_money
                             expect(rider_page.get_by_role("button", name="Entregado", exact=True)).to_be_enabled(timeout=30000)
                             rider_page.get_by_role("button", name="Entregado", exact=True).click()
                             expect(dialog).to_be_visible()
@@ -366,13 +398,21 @@ def main():
                         dialog.get_by_role("button", name="Confirmar entrega", exact=True).click()
                         expect(dialog.get_by_role("alert")).to_contain_text("No se pudo confirmar", timeout=30000)
                         assert committed == [200]
-                        with rider_page.expect_response(lambda response: "/orders/" + order_id in response.url and response.request.method == "GET"):
-                            dialog.get_by_role("button", name="Consultar estado actual", exact=True).click()
+                        original_notice = transition_notice()
+                        before_recovery_writes = len(rider_transition_requests)
+                        rider_page.reload(wait_until="domcontentloaded")
                         expect(rider_page.get_by_text("Orden: ENTREGADO", exact=True)).to_be_visible(timeout=30000)
-                        assert committed == [200]
+                        assert transition_notice() == original_notice
+                        expect(rider_page.get_by_role("button", name="Revisar retiro del recordatorio", exact=True)).to_have_count(0)
+                        with rider_page.expect_response(lambda response: "/orders/" + order_id in response.url and response.request.method == "GET"):
+                            rider_page.get_by_role("button", name="Consultar estado actual", exact=True).click()
+                        expect(rider_page.get_by_text("Consulta explícita confirmada", exact=True)).to_be_visible(timeout=30000)
+                        assert transition_notice() == original_notice and len(rider_transition_requests) == before_recovery_writes
+                        retire_reviewed_notice()
+                        assert committed == [200] and len(rider_transition_requests) == before_recovery_writes
                         rider_page.context.unroute(completion_route, lose_committed_ack)
                         statuses.append(200)
-                        rider_otp_proof = {"order_id":order_id, "delivery_id":delivery_id, "server_statuses":statuses, "confirmation_above_notifications":True, "body_only_code":True, "leading_zeros_preserved":True, "rejected_money_unchanged":True, "protected_monetary_tables":list(original_money), "mobile_widths":[320,390], "real_commit_with_lost_ack":True, "accepted_completion_requests":1, "recovered_by_get_without_replay":True}
+                        rider_otp_proof = {"order_id":order_id, "delivery_id":delivery_id, "server_statuses":statuses, "confirmation_above_notifications":True, "body_only_code":True, "leading_zeros_preserved":True, "rejected_money_unchanged":True, "protected_monetary_tables":list(original_money), "mobile_widths":[320,390], "real_commit_with_lost_ack":True, "accepted_completion_requests":1, "recovered_by_get_without_replay":True, "pending_notice_survived_reload":True, "get_and_local_retirement_separate":True, "no_otp_or_notes_in_reminder":True}
                     expect(
                         rider_page.get_by_text("Orden: " + state_value, exact=True)
                     ).to_be_visible(timeout=20000)
