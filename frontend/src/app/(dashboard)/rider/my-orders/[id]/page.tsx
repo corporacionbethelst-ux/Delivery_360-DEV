@@ -12,6 +12,9 @@ import { capturePrivateTask } from "@/lib/private-task";
 import { getCredentialGeneration } from "@/lib/auth-session";
 import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
 import { RiderDeliveryConfirmation } from "@/components/deliveries/RiderDeliveryConfirmation";
+import { RiderFailureConfirmation } from "@/components/deliveries/RiderFailureConfirmation";
+import { RiderTransitionRecovery, type RiderTransitionReviewProof } from "@/components/deliveries/RiderTransitionRecovery";
+import { checkedRiderDelivery, clearRiderTransition, reserveRiderTransition, riderTransitionSnapshot, unknownRiderTransition, verifiedRiderTransition } from "@/lib/rider-transition-reminder";
 import {
   deliveryService,
   FailureCause,
@@ -25,7 +28,6 @@ import {
   AlertCircle,
   CheckCircle,
   Truck,
-  XCircle,
   MapPin,
   Phone,
   MessageSquare,
@@ -58,19 +60,6 @@ const safeDate = (value: string | Date | null | undefined): string => {
       })
     : "--:--";
 };
-function verifiedCompletion(
-  value: unknown,
-  deliveryId: string,
-  orderId: string,
-) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const raw = value as Record<string, unknown>;
-  return (
-    raw.id === deliveryId &&
-    raw.order_id === orderId &&
-    raw.status === DeliveryStatus.COMPLETADA
-  );
-}
 interface CompletionTarget {
   orderId: string;
   deliveryId: string;
@@ -103,7 +92,8 @@ function RiderOrderDetailContent({ id }: { id: string }) {
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
 
-  const [showFailModal, setShowFailModal] = useState(false);
+  const failureRef = useRef<CompletionTarget | null>(null);
+  const [failureTarget, setFailureTarget] = useState<CompletionTarget | null>(null);
   const generation = useRef(getCredentialGeneration());
   const mutationLock = useRef(false);
   const reviewLock = useRef(false);
@@ -113,6 +103,14 @@ function RiderOrderDetailContent({ id }: { id: string }) {
   const [completion, setCompletion] = useState<CompletionTarget | null>(null);
   const [completionError, setCompletionError] = useState<string | null>(null);
   const [needsReview, setNeedsReview] = useState(false);
+  const [reminder, setReminder] = useState(unknownRiderTransition);
+  const [reviewProof, setReviewProof] = useState<RiderTransitionReviewProof | null>(null);
+  const refreshReminder = useCallback(() => {
+    if (!alive.current || generation.current !== getCredentialGeneration()) return unknownRiderTransition();
+    const next = riderTransitionSnapshot(actorId, id);
+    setReminder(next);
+    return next;
+  }, [actorId, id]);
   const active = () =>
     alive.current && generation.current === getCredentialGeneration();
   const closeCompletion = () => {
@@ -122,13 +120,13 @@ function RiderOrderDetailContent({ id }: { id: string }) {
     setCompletionError(null);
   };
 
-  // Nuevo estado para causa seleccionada
-  const [selectedFailureCause, setSelectedFailureCause] = useState<
-    FailureCause | ""
-  >("");
-  const [failNotes, setFailNotes] = useState(""); // Opcional: notas adicionales
-
   const [error, setError] = useState<string | null>(null);
+
+  const closeFailure = () => {
+    if (mutationLock.current) return;
+    failureRef.current = null;
+    setFailureTarget(null);
+  };
 
   const [bonus, setBonus] = useState<BonusRecord | null>(null);
   const [bonusError, setBonusError] = useState<string | null>(null);
@@ -148,6 +146,7 @@ function RiderOrderDetailContent({ id }: { id: string }) {
       generation.current === getCredentialGeneration() &&
       (!task || task.isCurrent());
     reading.current = true;
+    setReviewProof(null);
     setLoading(true);
     setError(null);
     setOrder(null);
@@ -161,12 +160,10 @@ function RiderOrderDetailContent({ id }: { id: string }) {
       if (!current()) return;
       if (!data || data.id !== id)
         throw new Error("No se pudo confirmar la identidad de la orden.");
-      if (data.delivery && (!data.delivery.id || data.delivery.order_id !== id))
+      if (data.delivery && !checkedRiderDelivery(data.delivery, id))
         throw new Error("Identidad de entrega no confirmada");
       setOrder(data);
       setDelivery(data.delivery ?? null);
-      reviewLock.current = false;
-      setNeedsReview(false);
       setBonusLoading(true);
       try {
         if (!actorId || !actorRole)
@@ -216,17 +213,21 @@ function RiderOrderDetailContent({ id }: { id: string }) {
   useEffect(() => {
     const requests = sequence;
     alive.current = true;
+    refreshReminder();
     void loadOrderData();
     return () => {
       alive.current = false;
       requests.current++;
       completionRef.current = null;
+      failureRef.current = null;
     };
-  }, [loadOrderData]);
+  }, [loadOrderData, refreshReminder]);
 
   const canTransitionTo = (target: DeliveryStatus): boolean => {
     if (
       !delivery ||
+      !reminder.ready ||
+      reminder.raw !== null ||
       needsReview ||
       reviewLock.current ||
       isDeliveryTerminal(delivery.status) ||
@@ -292,7 +293,9 @@ function RiderOrderDetailContent({ id }: { id: string }) {
       return;
     }
     if (newStatus === DeliveryStatus.FALLIDA) {
-      setShowFailModal(true);
+      const target = { orderId: id, deliveryId: delivery.id, generation: generation.current };
+      failureRef.current = target;
+      setFailureTarget(target);
       return;
     }
 
@@ -318,9 +321,9 @@ function RiderOrderDetailContent({ id }: { id: string }) {
     )
       return;
     if (
-      newStatus === DeliveryStatus.COMPLETADA &&
+      (newStatus === DeliveryStatus.COMPLETADA || newStatus === DeliveryStatus.FALLIDA) &&
       (!target ||
-        completionRef.current !== target ||
+        (newStatus === DeliveryStatus.COMPLETADA ? completionRef.current : failureRef.current) !== target ||
         target.orderId !== id ||
         target.deliveryId !== delivery.id ||
         target.generation !== generation.current)
@@ -334,64 +337,79 @@ function RiderOrderDetailContent({ id }: { id: string }) {
     }
     const current = () => active() && task.isCurrent();
     const deliveryId = delivery.id;
+    let savedRaw: string | null = null;
+    let dispatched = false;
     mutationLock.current = true;
     setActionLoading(newStatus);
     try {
+      if (!actorId || actorRole !== "REPARTIDOR") throw Error("Sesión no verificable.");
+      if (newStatus === DeliveryStatus.FALLIDA && !cause) throw Error("Causa requerida.");
+      savedRaw = reserveRiderTransition(actorId, id, deliveryId, newStatus);
+      refreshReminder();
+      task.assertCurrent();
+      let response: unknown;
       if (newStatus === DeliveryStatus.FALLIDA) {
         if (!cause) throw new Error("Causa requerida");
-        await deliveryService.failDelivery(deliveryId, cause, notes);
+        dispatched = true;
+        response = await deliveryService.failDelivery(deliveryId, cause, notes);
       } else {
         const payload: UpdateStatusPayload = { status: newStatus };
         if (newStatus === DeliveryStatus.COMPLETADA && otp?.trim())
           payload.otp_code = otp.trim();
-        const response = await deliveryService.updateStatus(
+        dispatched = true;
+        response = await deliveryService.updateStatus(
           deliveryId,
           payload,
         );
-        if (!current()) return;
-        if (
-          newStatus === DeliveryStatus.COMPLETADA &&
-          !verifiedCompletion(response, deliveryId, id)
-        )
-          throw new Error("Resultado no verificable");
       }
       if (!current()) return;
+      if (!verifiedRiderTransition(response, deliveryId, id, newStatus))
+        throw new Error("Resultado no verificable");
       completionRef.current = null;
       setCompletion(null);
       setCompletionError(null);
       const fresh = await loadOrderData();
-      if (!current() || !fresh) return;
-      if (
-        newStatus === DeliveryStatus.COMPLETADA &&
-        (fresh.delivery?.id !== deliveryId ||
-          fresh.delivery.status !== DeliveryStatus.COMPLETADA)
-      ) {
+      if (!current()) return;
+      if (!fresh) { reviewLock.current = true; setNeedsReview(true); return; }
+      if (!verifiedRiderTransition(fresh.delivery, deliveryId, id, newStatus)) {
         reviewLock.current = true;
         setNeedsReview(true);
-        showAlert(
-          "La consulta no confirma el cierre de esta entrega. Revisa el estado actual antes de realizar otra acción.",
-        );
+        showAlert("La consulta no confirma el estado solicitado de esta entrega. Revisa el envío antes de realizar otra acción.");
         return;
       }
+      task.assertCurrent();
+      clearRiderTransition(actorId, id, savedRaw);
+      refreshReminder();
+      reviewLock.current = false;
+      setNeedsReview(false);
       toast.success("Estado de la entrega consultado después de actualizar.", {
         position: "bottom-right",
       });
     } catch {
       if (!current()) return;
+      refreshReminder();
+      setReviewProof(null);
+      if (!dispatched) {
+        reviewLock.current = false;
+        completionRef.current = null;
+        setCompletion(null); setCompletionError(null); setNeedsReview(false);
+        showAlert("No se pudo conservar el recordatorio antes de enviar. No se envió ningún cambio; verifica el almacenamiento antes de continuar.");
+        return;
+      }
       reviewLock.current = true;
       completionRef.current = null;
       setNeedsReview(true);
-      const message =
-        "No se pudo confirmar el resultado. Revisa el código con el destinatario y consulta el estado actual antes de intentar otro envío.";
+      const message = newStatus === DeliveryStatus.COMPLETADA
+        ? "No se pudo confirmar el resultado. Revisa el código con el destinatario y consulta el estado actual antes de intentar otro envío."
+        : "No se pudo confirmar el resultado. Consulta el estado actual y revisa el envío antes de realizar otro cambio.";
       if (newStatus === DeliveryStatus.COMPLETADA) setCompletionError(message);
       else showAlert(message);
     } finally {
       if (current()) {
         mutationLock.current = false;
         setActionLoading(null);
-        setShowFailModal(false);
-        setSelectedFailureCause("");
-        setFailNotes("");
+        failureRef.current = null;
+        setFailureTarget(null);
       }
     }
   };
@@ -404,12 +422,45 @@ function RiderOrderDetailContent({ id }: { id: string }) {
       return;
     }
     closeCompletion();
+    const observed = riderTransitionSnapshot(actorId, id);
+    refreshReminder();
+    setReviewProof(null);
     const fresh = await loadOrderData();
-    if (active() && task.isCurrent() && fresh)
+    if (active() && task.isCurrent() && fresh) {
+      const after = riderTransitionSnapshot(actorId, id);
+      if (observed.ready && (observed.raw !== null || reviewLock.current) && after.ready && after.raw === observed.raw &&
+          (fresh.delivery == null || checkedRiderDelivery(fresh.delivery, id)))
+        setReviewProof({ raw: observed.raw, sequence: sequence.current, delivery: fresh.delivery?.id ?? null, status: fresh.delivery?.status ?? "Sin entrega informada" });
+      refreshReminder();
       toast.info(
         "Estado consultado. Revisa la entrega antes de realizar otra acción.",
         { position: "bottom-right" },
       );
+    }
+  };
+  const retireReminder = () => {
+    if (!active() || reading.current || mutationLock.current || !actorId || !reviewProof ||
+        reviewProof.sequence !== sequence.current) return;
+    let task: ReturnType<typeof capturePrivateTask> | undefined;
+    try {
+      task = capturePrivateTask();
+      const latest = riderTransitionSnapshot(actorId, id);
+      if (!latest.ready || latest.raw !== reviewProof.raw ||
+          (delivery?.id ?? null) !== reviewProof.delivery || (delivery?.status ?? "Sin entrega informada") !== reviewProof.status)
+        throw Error("La consulta o el recordatorio cambió.");
+      task.assertCurrent();
+      clearRiderTransition(actorId, id, reviewProof.raw);
+      refreshReminder();
+      setReviewProof(null);
+      reviewLock.current = false;
+      setNeedsReview(false);
+      toast.info("Recordatorio local retirado después de la revisión. No se envió otro cambio.", { position: "bottom-right" });
+    } catch {
+      if (active() && (!task || task.isCurrent())) {
+        refreshReminder(); setReviewProof(null);
+        showAlert("No se pudo retirar el recordatorio. Consulta otra vez antes de continuar.");
+      }
+    }
   };
 
   if (loading) {
@@ -427,6 +478,10 @@ function RiderOrderDetailContent({ id }: { id: string }) {
           <AlertCircle className="w-12 h-12 mx-auto mb-4" />
           <h2 className="text-xl font-bold mb-2">Error al cargar</h2>
           <p>{error || "La orden no existe o no tienes permiso para verla."}</p>
+          <button onClick={() => void reviewCurrentState()}
+            className="mt-4 mr-3 rounded bg-white px-4 py-2 font-semibold text-red-800">
+            Reintentar consulta
+          </button>
           <button
             onClick={() => router.push("/rider/my-orders")}
             className="mt-4 px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700"
@@ -444,6 +499,9 @@ function RiderOrderDetailContent({ id }: { id: string }) {
         <div className="bg-yellow-50 text-yellow-800 p-6 rounded-lg inline-block max-w-md">
           <Clock className="w-12 h-12 mx-auto mb-4 animate-pulse" />
           <h2 className="text-xl font-bold mb-2">Esperando confirmación</h2>
+          <RiderTransitionRecovery snapshot={reminder} proof={reviewProof} needsReview={needsReview}
+            busy={!!actionLoading || loading} review={() => void reviewCurrentState()}
+            refresh={refreshReminder} retire={retireReminder}/>
           <p className="mb-4">
             La orden ha sido asignada, pero el sistema de entregas aún no ha
             generado tu hoja de ruta.
@@ -481,119 +539,11 @@ function RiderOrderDetailContent({ id }: { id: string }) {
           )
         }
       />
-      {needsReview && !completion && (
-        <div
-          role="alert"
-          className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"
-        >
-          Consulta el estado actual antes de realizar otra acción.
-          <button
-            className="mt-3 block rounded-lg border border-amber-300 bg-white p-3 font-semibold"
-            disabled={!!actionLoading}
-            onClick={() => void reviewCurrentState()}
-          >
-            Consultar estado actual
-          </button>
-        </div>
-      )}
-      {/* Modal de Reporte de Fallo ACTUALIZADO */}
-      {showFailModal && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delivery-failure-title"
-            className="bg-white rounded-xl shadow-2xl max-w-md w-full overflow-hidden"
-          >
-            <div className="bg-red-50 p-4 border-b border-red-100 flex items-center gap-3">
-              <AlertCircle className="w-6 h-6 text-red-600" />
-              <h3
-                id="delivery-failure-title"
-                className="text-lg font-bold text-red-800"
-              >
-                Reportar Entrega Fallida
-              </h3>
-            </div>
-            <div className="p-6">
-              <p className="text-sm text-gray-600 mb-4">
-                Selecciona el motivo exacto. Esto determinará automáticamente si
-                aplica el bono. El importe se consulta desde el bono conservado
-                después del cierre.
-              </p>
-
-              <div className="space-y-4">
-                <div>
-                  <label
-                    htmlFor="delivery-failure-cause"
-                    className="block text-sm font-medium text-gray-700 mb-1"
-                  >
-                    Causa del fallo <span className="text-red-500">*</span>
-                  </label>
-                  <select
-                    id="delivery-failure-cause"
-                    className="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none transition-shadow bg-white"
-                    value={selectedFailureCause}
-                    onChange={(e) =>
-                      setSelectedFailureCause(e.target.value as FailureCause)
-                    }
-                    autoFocus
-                  >
-                    <option value="">-- Selecciona una opción --</option>
-                    {FAILURE_CAUSES.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}{" "}
-                        {opt.bonificable ? "(✅ Aplica Bono)" : "(❌ Sin Bono)"}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="delivery-failure-notes"
-                    className="block text-sm font-medium text-gray-700 mb-1"
-                  >
-                    Notas adicionales (Opcional)
-                  </label>
-                  <textarea
-                    id="delivery-failure-notes"
-                    className="w-full border border-gray-300 rounded-lg p-3 focus:ring-2 focus:ring-red-500 focus:border-transparent outline-none transition-shadow min-h-[80px]"
-                    placeholder="Detalles extra que ayuden a la revisión..."
-                    value={failNotes}
-                    onChange={(e) => setFailNotes(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="mt-6 flex justify-end gap-3">
-                <button
-                  onClick={() => {
-                    setShowFailModal(false);
-                    setSelectedFailureCause("");
-                    setFailNotes("");
-                  }}
-                  className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg transition-colors font-medium"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={() =>
-                    executeStatusChange(
-                      DeliveryStatus.FALLIDA,
-                      selectedFailureCause || undefined,
-                      failNotes,
-                    )
-                  }
-                  disabled={!selectedFailureCause}
-                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors font-medium flex items-center gap-2"
-                >
-                  <XCircle className="w-4 h-4" /> Confirmar Reporte
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {!completion && <RiderTransitionRecovery snapshot={reminder} proof={reviewProof} needsReview={needsReview}
+        busy={!!actionLoading || loading} review={() => void reviewCurrentState()}
+        refresh={refreshReminder} retire={retireReminder}/>}
+      <RiderFailureConfirmation open={!!failureTarget} busy={!!actionLoading} close={closeFailure}
+        confirm={(cause, notes) => void executeStatusChange(DeliveryStatus.FALLIDA, cause, notes, undefined, failureTarget ?? undefined)}/>
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
