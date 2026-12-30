@@ -93,7 +93,7 @@ function SessionOrdersPage() {
         {(access.cancellation.error || access.cancellation.entries.length > 0) && <section aria-label="Cancelaciones pendientes del operador" className="space-y-3 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 text-sm text-amber-950">
           <p>{access.cancellation.error ?? "Hay cancelaciones pendientes de revisión. Las órdenes afectadas no permiten iniciar otra asignación; solicita su revisión a Gerencia."}</p>
           <Button type="button" variant="outline" className="h-auto min-h-10 whitespace-normal" onClick={access.refresh}>Verificar cancelaciones</Button>
-        </section>
+        </section>}
         <header className="flex flex-col gap-4 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-cyan-50 p-5 shadow-sm md:flex-row md:items-center md:justify-between">
           <div className="min-w-0 space-y-2">
             <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700">
