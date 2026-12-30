@@ -4,7 +4,7 @@ import Page from '@/app/(dashboard)/manager/admin/acceptance/page';
 import { initialResults, makeReport, type RoundContext } from '@/lib/local-acceptance';
 import { clearStoredTokens, storeTokens } from '@/lib/auth-session';
 const owner = '11111111-1111-4111-8111-111111111111';
-let mockAuth = { isAuthenticated: true, user: { id: owner, role: 'SUPERADMIN' } };
+let mockAuth = { isAuthenticated: true, user: { is_active: true, id: owner, role: 'SUPERADMIN' } };
 jest.mock('@/stores/authStore', () => ({ useAuthStore: Object.assign((select?: (s: typeof mockAuth) => unknown) => select ? select(mockAuth) : mockAuth, { getState: () => mockAuth }) }));
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: jest.fn() }) }));
 jest.mock('@/lib/feedback', () => ({ toast: { info: jest.fn() } }));
@@ -22,7 +22,7 @@ function identify() {
 async function select() { await act(async () => { fireEvent.change(screen.getByLabelText('Informe de aceptación a revisar'), { target: { files: [new File(['{}'], 'private.json')] } }); }); }
 beforeEach(() => {
   jest.clearAllMocks(); clearStoredTokens(); storeTokens({ access_token: 'resume213', refresh_token: 'r213' });
-  mockAuth = { isAuthenticated: true, user: { id: owner, role: 'SUPERADMIN' } };
+  mockAuth = { isAuthenticated: true, user: { is_active: true, id: owner, role: 'SUPERADMIN' } };
   read.mockImplementation(async (_, __, guard) => { guard(); return fixture(); });
   URL.createObjectURL = jest.fn(() => 'blob:resume'); URL.revokeObjectURL = jest.fn();
   jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});

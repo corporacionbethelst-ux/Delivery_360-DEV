@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RotateCcw, RefreshCw, ShieldCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +11,10 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { useAuthStore } from "@/stores/authStore";
+import { getCredentialGeneration, onCredentialsChanged } from "@/lib/auth-session";
+import { financialReminderSnapshot } from "@/lib/financial-request-reminder";
+import { useFinancialPanelSession } from "@/hooks/useFinancialPanelSession";
+import { FinancialRequestRecoveryNotice, useFinancialRequestRecovery } from "@/components/financial/FinancialRequestRecoveryNotice";
 import { moneyText, canonicalDecimal } from "@/lib/currency";
 import { moneyInput } from "@/lib/order-pricing";
 import {
@@ -94,20 +98,25 @@ export function CustomerRefundsPanel({
   orderStatus: string;
 }) {
   const user = useAuthStore((s) => s.user),
-    generation = useAuthStore((s) => s.sessionRevision);
+    revision = useAuthStore((s) => s.sessionRevision),
+    authenticated = useAuthStore((s) => s.isAuthenticated);
+  const generation = useSyncExternalStore(onCredentialsChanged, getCredentialGeneration, () => 0);
   const linked =
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).has("refund");
+  const retained = authenticated && user?.is_active &&
+    financialReminderSnapshot(user.id, orderId, "refunds").raw !== null;
   if (
-    !user ||
+    !authenticated || !user?.is_active ||
     !["SUPERADMIN", "GERENTE", "OPERADOR", "AUDITOR"].includes(user.role) ||
-    (!["CANCELADO", "FALLIDO"].includes(orderStatus) && !linked)
+    (!["CANCELADO", "FALLIDO"].includes(orderStatus) && !linked && !retained)
   )
     return null;
   return (
     <Panel
-      key={JSON.stringify([orderId, user.id, user.role, generation])}
+      key={JSON.stringify([orderId, user.id, user.role, revision, generation])}
       orderId={orderId}
+      actorId={user.id}
       canRequest={user.role !== "AUDITOR"}
       canReview={["SUPERADMIN", "GERENTE"].includes(user.role)}
     />
@@ -115,13 +124,19 @@ export function CustomerRefundsPanel({
 }
 function Panel({
   orderId,
+  actorId,
   canRequest,
   canReview,
 }: {
   orderId: string;
+  actorId: string;
   canRequest: boolean;
   canReview: boolean;
 }) {
+  const session = useFinancialPanelSession(actorId);
+  const [deniedRead, setDeniedRead] = useState(false);
+  const denied = useRef(false);
+  const recoveryCurrent = useCallback(() => session.current() && !denied.current, [session.current]);
   const [context, setContext] = useState<RefundContext | null>(null),
     [selected, setSelected] = useState<CustomerRefund | null>(null),
     [older, setOlder] = useState<RefundEvent[]>([]),
@@ -146,13 +161,23 @@ function Panel({
     [source, setSource] = useState(""),
     [reference, setReference] = useState(""),
     [paid, setPaid] = useState("");
-  const [proposal, setProposal] = useState<Proposal | null>(null),
-    [pending, setPending] = useState<Proposal | null>(null);
+  const [proposal, setProposalState] = useState<Proposal | null>(null),
+    [pending, setPendingState] = useState<Proposal | null>(null);
   const alive = useRef(true),
     sequence = useRef(0),
     receiptSequence = useRef(0),
     busy = useRef(false);
+  const proposalRef = useRef<Proposal | null>(null), pendingRef = useRef<Proposal | null>(null);
+  const setProposal = (value: Proposal | null) => { proposalRef.current = value; setProposalState(value); };
+  const setPending = (value: Proposal | null) => { pendingRef.current = value; setPendingState(value); };
+  const denyRead = () => {
+    if (!session.current()) return;
+    recovery.invalidate(); denied.current = true; setDeniedRead(true);
+    receiptSequence.current++; setContext(null); setSelected(null); setOlder([]); setMoreBefore(null); setTarget(null);
+    setError("Acceso no confirmado. Revalida la sesión y los permisos.");
+  };
   const selectReceipt = (value: CustomerRefund) => {
+    if (!session.current() || denied.current) return;
     receiptSequence.current++;
     setSelected(value);
     setOlder([]);
@@ -165,31 +190,38 @@ function Panel({
     url.searchParams.set("refund", value.id);
     window.history.replaceState(null, "", url);
   };
-  const load = async () => {
+  const load = async (): Promise<boolean> => {
+    if (!session.current()) return false;
     const seq = ++sequence.current;
     setLoading(true);
     try {
       const value = await service.context(orderId);
-      if (alive.current && seq === sequence.current) {
-        setContext(value);
-        setCollectionId((previous) =>
-          value.collections.some(
-            (c) => c.collection.id === previous && c.can_request,
-          )
-            ? previous
-            : (value.collections.find((c) => c.can_request)?.collection.id ??
-              ""),
-        );
+      if (alive.current && session.current() && seq === sequence.current) {
+        setContext(value); denied.current = false; setDeniedRead(false);
+        setCollectionId(previous => value.collections.some(c => c.collection.id === previous && c.can_request)
+          ? previous : value.collections.find(c => c.can_request)?.collection.id ?? "");
+        return true;
       }
+      return false;
     } catch (p) {
-      if (alive.current && seq === sequence.current) {
+      if (alive.current && session.current() && seq === sequence.current) {
         setContext(null);
-        setError(problemText(p));
+        const status = (p as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403) denyRead();
+        else setError(problemText(p));
       }
+      return false;
     } finally {
-      if (alive.current && seq === sequence.current) setLoading(false);
+      if (alive.current && session.current() && seq === sequence.current) setLoading(false);
     }
   };
+  const recovery = useFinancialRequestRecovery({
+    owner: actorId, order: orderId, domain: "refunds", current: recoveryCurrent,
+    readContext: load,
+    recovered: value => { if (value.domain === "refunds") selectReceipt(value.receipt); },
+    retired: () => { setPending(null); setProposal(null); setTarget(null); setError(null); },
+    denied: denyRead,
+  });
   useEffect(() => {
     alive.current = true;
     void load();
@@ -199,12 +231,15 @@ function Panel({
       void service
         .receipt(orderId, id)
         .then((value) => {
-          if (alive.current && seq === receiptSequence.current)
+          if (alive.current && session.current() && seq === receiptSequence.current)
             selectReceipt(value);
         })
         .catch((p) => {
-          if (alive.current && seq === receiptSequence.current)
-            setError(problemText(p));
+          if (alive.current && session.current() && seq === receiptSequence.current) {
+            const status = (p as { response?: { status?: number } })?.response?.status;
+            if (status === 401 || status === 403) denyRead();
+            else setError(problemText(p));
+          }
         });
     }
     return () => {
@@ -213,7 +248,7 @@ function Panel({
       receiptSequence.current++;
     }; // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId]);
-  const disabled = loading || saving || !!pending,
+  const disabled = loading || saving || !!pending || deniedRead || recovery.blocked || recovery.busy,
     entry = context?.collections.find((c) => c.collection.id === collectionId);
   let expectedReturn: string | null = null;
   try {
@@ -320,17 +355,29 @@ function Panel({
     }
   };
   const save = async (value: Proposal) => {
-    if (busy.current) return;
+    const role = useAuthStore.getState().user?.role ?? "";
+    if (!(value.kind === "event" ? ["SUPERADMIN","GERENTE"] : ["SUPERADMIN","GERENTE","OPERADOR"]).includes(role)) return;
+    if (busy.current || recovery.busy || !session.current() || denied.current ||
+        (value !== proposalRef.current && value !== pendingRef.current)) return;
+    const wasPending = pendingRef.current !== null;
+    let raw: string | null = null;
     busy.current = true;
     setSaving(true);
     setPending(value);
     setError(null);
     try {
+      raw = recovery.reserve({
+        version: 1, owner: actorId, order: orderId, domain: "refunds",
+        kind: value.kind === "request" ? "refund_request" : "refund_event",
+        key: value.body.request_key, target: value.kind === "request" ? value.body.collection_id : value.refund.id,
+        action: value.kind === "event" ? value.body.kind : null,
+        revision: value.kind === "event" ? value.body.expected_revision + 1 : null,
+      });
       const result =
         value.kind === "request"
           ? await service.request(orderId, value.body)
           : (await service.event(orderId, value.refund.id, value.body)).refund;
-      if (!alive.current) return;
+      if (!alive.current || !session.current()) return;
       if (
         value.kind === "request" &&
         (result.return_amount !== value.expectedReturn ||
@@ -339,6 +386,7 @@ function Panel({
         throw new Error(
           "El importe confirmado no corresponde al revisado. Recupera la misma solicitud.",
         );
+      recovery.acknowledge(raw);
       selectReceipt(result);
       setPending(null);
       setProposal(null);
@@ -348,8 +396,10 @@ function Panel({
       setConfirmedRequest(false);
       void load();
     } catch (p) {
-      if (!alive.current) return;
+      if (!alive.current || !session.current()) return;
       const code = (p as { response?: { status?: number } }).response?.status;
+      if (raw === null) setPending(null);
+      if (code === 401 || code === 403) denyRead();
       if (
         code !== undefined &&
         code >= 400 &&
@@ -357,6 +407,9 @@ function Panel({
         code !== 408 &&
         code !== 429
       ) {
+        if (!wasPending && raw !== null && (code === 409 || code === 412)) {
+          try { recovery.acknowledge(raw); } catch { recovery.refresh(); }
+        }
         setPending(null);
         setProposal(null);
         setTarget(null);
@@ -365,18 +418,18 @@ function Panel({
       setError(problemText(p));
     } finally {
       busy.current = false;
-      if (alive.current) setSaving(false);
+      if (alive.current && session.current()) setSaving(false);
     }
   };
   const history = async () => {
-    if (!selected || moreBefore === null || historyLoading) return;
+    if (!session.current() || denied.current || !selected || moreBefore === null || historyLoading) return;
     const id = selected.id,
       seq = receiptSequence.current;
     setHistoryLoading(true);
     try {
       const page = await service.events(selected, moreBefore);
       if (
-        alive.current &&
+        alive.current && session.current() &&
         seq === receiptSequence.current &&
         selected.id === id
       ) {
@@ -384,10 +437,13 @@ function Panel({
         setMoreBefore(page.next_before_revision);
       }
     } catch (p) {
-      if (alive.current && seq === receiptSequence.current)
-        setError(problemText(p));
+      if (alive.current && session.current() && seq === receiptSequence.current) {
+        const status = (p as { response?: { status?: number } })?.response?.status;
+        if (status === 401 || status === 403) denyRead();
+        else setError(problemText(p));
+      }
     } finally {
-      if (alive.current) setHistoryLoading(false);
+      if (alive.current && session.current()) setHistoryLoading(false);
     }
   };
   const openAction = (refund: CustomerRefund, kind: RefundAction) => {
@@ -462,6 +518,7 @@ function Panel({
         </Button>
       </div>
       <div className="space-y-4 p-4">
+        {!deniedRead && <FinancialRequestRecoveryNotice recovery={recovery} domain="refunds" disabled={saving}/>} 
         <p className="text-sm text-slate-600">
           Una aprobación reserva el importe. Solo la devolución verificada
           reduce el saldo pendiente. Las salidas se realizan fuera de este
@@ -835,7 +892,7 @@ function Panel({
             </p>
             <Button
               type="button"
-              disabled={saving}
+              disabled={saving || recovery.busy || deniedRead}
               onClick={() => void save(pending)}
             >
               Reintentar devolución pendiente
@@ -896,6 +953,7 @@ function Panel({
               variant="outline"
               size="sm"
               onClick={() => {
+                if (!session.current() || denied.current) return;
                 const url = new URL(window.location.href);
                 url.searchParams.set("refund", selected.id);
                 void navigator.clipboard

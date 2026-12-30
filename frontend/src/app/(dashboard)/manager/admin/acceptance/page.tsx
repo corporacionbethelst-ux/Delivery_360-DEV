@@ -17,6 +17,8 @@ import { readAcceptanceFile, type AcceptanceReport, type ResumeIdentity } from '
 import { FunctionalAcceptanceGuide } from '@/components/acceptance/FunctionalAcceptanceGuide';
 import { PhaseOneAcceptanceGuide } from '@/components/acceptance/PhaseOneAcceptanceGuide';
 import { isPhaseOneCase } from '@/lib/phase-one-acceptance';
+import { PhaseTwoAcceptanceGuide } from '@/components/acceptance/PhaseTwoAcceptanceGuide';
+import { isPhaseTwoCase } from '@/lib/phase-two-acceptance';
 import { acceptanceHandoff } from '@/lib/acceptance-handoff';
 
 import { acceptanceCriteria, visibleAcceptanceCases, type AcceptanceFilter } from '@/lib/acceptance-triage';
@@ -35,7 +37,7 @@ function AcceptanceCenter() {
   const identityKey = JSON.stringify([revision.trim(), device.trim(), browser.trim(), user?.id, user?.role]);
   const identityNow = useRef(identityKey); identityNow.current = identityKey;
   const [filter, setFilter] = useState<AcceptanceFilter>('all');
-  const [caseScope, setCaseScope] = useState<'all' | 'phase1'>('all');
+  const [caseScope, setCaseScope] = useState<'all' | 'phase1' | 'phase2'>('all');
   const [caseToReview, setCaseToReview] = useState<string | null>(null);
   useEffect(() => {
     if (!caseToReview) return;
@@ -44,19 +46,19 @@ function AcceptanceCenter() {
     target?.focus({ preventScroll: true });
     setCaseToReview(null);
   }, [caseToReview, filter, caseScope]);
-  const reviewCase = (id: string, phase = false) => {
+  const reviewCase = (id: string, phase: 'all' | 'phase1' | 'phase2' = 'all') => {
     try {
       assertOwner();
-      if (!alive.current || !catalog.cases.some(item => item.id === id) || (phase && !isPhaseOneCase(id))) return;
-      setCaseScope(phase ? 'phase1' : 'all'); setFilter('all'); setCaseToReview(id);
+      if (!alive.current || !catalog.cases.some(item => item.id === id) || (phase === 'phase1' && !isPhaseOneCase(id)) || (phase === 'phase2' && !isPhaseTwoCase(id))) return;
+      setCaseScope(phase); setFilter('all'); setCaseToReview(id);
     } catch { if (alive.current) setError('La sesión cambió. Revisa el acceso antes de continuar.'); }
   };
-  const focusScope = (value: 'all' | 'phase1') => {
+  const focusScope = (value: 'all' | 'phase1' | 'phase2') => {
     try { assertOwner(); if (alive.current) { setCaseScope(value); setFilter('all'); } }
     catch { if (alive.current) setError('La sesión cambió. Revisa el acceso antes de continuar.'); }
   };
 
-  const visible = visibleAcceptanceCases(results, filter).filter(row => caseScope === 'all' || isPhaseOneCase(row.id)).map(r => r.id);
+  const visible = visibleAcceptanceCases(results, filter).filter(row => caseScope === 'all' || (caseScope === 'phase1' ? isPhaseOneCase(row.id) : isPhaseTwoCase(row.id))).map(r => r.id);
   const criteria = acceptanceCriteria(results);
   const mountedGeneration = useRef(getCredentialGeneration()).current;
   useEffect(() => {
@@ -81,7 +83,7 @@ function AcceptanceCenter() {
   }, []);
   const assertOwner = () => {
     const task = capturePrivateTask(), live = useAuthStore.getState();
-    if (task.generation !== mountedGeneration || !live.isAuthenticated || !user || live.user?.id !== user.id || live.user?.role !== user.role
+    if (task.generation !== mountedGeneration || !live.isAuthenticated || live.user?.is_active !== true || !user || live.user?.id !== user.id || live.user?.role !== user.role
         || !['GERENTE', 'SUPERADMIN'].includes(user.role)) throw new Error('La sesión cambió. Vuelve a iniciar una ronda.');
     task.assertCurrent();
     return task;
@@ -169,8 +171,10 @@ function AcceptanceCenter() {
       <p className="text-sm text-slate-600">Puedes descargar resultados parciales. Un fallo o bloqueo requiere una observación. Ninguna selección modifica órdenes, pagos ni el porcentaje verificado.</p>
       <div className="rounded-xl border border-cyan-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-4 text-sm text-slate-700"><strong className="text-blue-950">Una revisión conjunta, tres responsables.</strong> El recorrido descargable reúne los 15 casos con su página, acción, resultado esperado y estado declarado. Comparte ese recorrido sin observaciones ni cuentas; conserva los informes JSON privados para revisar las incidencias.</div>
     </section>
-    <PhaseOneAcceptanceGuide results={results} focused={caseScope === 'phase1'} onSelect={id => reviewCase(id, true)}
+    <PhaseOneAcceptanceGuide results={results} focused={caseScope === 'phase1'} onSelect={id => reviewCase(id, 'phase1')}
       onFocus={() => focusScope('phase1')} onShowAll={() => focusScope('all')} />
+    <PhaseTwoAcceptanceGuide results={results} focused={caseScope === 'phase2'} onSelect={id => reviewCase(id, 'phase2')}
+      onFocus={() => focusScope('phase2')} onShowAll={() => focusScope('all')} />
     {caseScope === 'all' && <FunctionalAcceptanceGuide results={results} onSelect={id => reviewCase(id)} />}
     <section className={`${styles.panel} space-y-4 p-5`} aria-label="Resultados por criterio">
       <SectionHeading icon={ListChecks} title="Resultados por criterio" description="Estos contadores describen la ronda. Cada criterio conserva su revisión responsable pendiente." />

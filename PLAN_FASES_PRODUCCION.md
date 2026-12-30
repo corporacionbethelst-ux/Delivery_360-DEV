@@ -35,3 +35,17 @@ La conciliación bancaria automática solo se abordará si se habilita y contrat
 Fase 1: ver FASE_1_OPERACION_INTERFAZ.md y AVANCE_FASE_1.md.
 Cloud no pudo utilizarse al preparar este bloque; no se escribe sobre el checkout
 local ni sus respaldos. El cierre del PR registra las verificaciones disponibles.
+
+## Control técnico de fases 1 y 2
+
+Fase 1: PR #495 integrado en main, con CI fuente y publicación de imágenes
+verificados antes de la integración de fase 2. Sus dos criterios humanos
+siguen pendientes de aceptación en los dispositivos habituales.
+
+Fase 2: PR #496 agrupa recuperación financiera, libro por caja/cuenta y
+control de los cinco casos de finanzas. El cierre del PR registra el SHA,
+CI y merge efectivos. finance.acceptance sigue pendiente de administración.
+
+Base vigente: 23/35 (66%). Aceptar solo finanzas llevaría a 24/35 (69%);
+aceptar conjuntamente operación, interfaz y finanzas llevaría a 26/35 (74%).
+Estas cifras son metas condicionadas, no avances concedidos por código.

@@ -7,6 +7,10 @@ import {
   within,
 } from "@testing-library/react";
 import { CustomerRefundsPanel } from "@/components/orders/CustomerRefundsPanel";
+import { financialReminderKey, reserveFinancialReminder } from "@/lib/financial-request-reminder";
+import { recoverFinancialRequest } from "@/services/financial-request-recovery.service";
+jest.mock("@/services/financial-request-recovery.service", () => ({ recoverFinancialRequest: jest.fn() }));
+jest.mock("@/lib/feedback", () => ({ toast: { info: jest.fn() } }));
 import { customerRefundsService as service } from "@/services/customer-refunds.service";
 import {
   refund,
@@ -24,11 +28,11 @@ import { orderId } from "../../test-utils/order-currency-fixtures";
 import { actorId, nextId } from "../../test-utils/currency-fixtures";
 import { reviewerId } from "../../test-utils/customer-collection-fixtures";
 let mockState: any = {
-  user: { id: actorId, role: "SUPERADMIN" },
+  isAuthenticated: true, user: { is_active: true, id: actorId, role: "SUPERADMIN" },
   sessionRevision: 1,
 };
 jest.mock("@/stores/authStore", () => ({
-  useAuthStore: (select: any) => select(mockState),
+  useAuthStore: Object.assign((select: any) => select(mockState), { getState: () => mockState }),
 }));
 jest.mock("@/services/customer-refunds.service", () => ({
   customerRefundsService: {
@@ -41,8 +45,12 @@ jest.mock("@/services/customer-refunds.service", () => ({
 }));
 const descriptor = Object.getOwnPropertyDescriptor(window.crypto, "randomUUID");
 beforeEach(() => {
+  jest.restoreAllMocks();
   jest.resetAllMocks();
-  mockState = { user: { id: actorId, role: "SUPERADMIN" }, sessionRevision: 1 };
+  sessionStorage.clear();
+  localStorage.setItem("access_token", "phase2-unit-access");
+  localStorage.setItem("refresh_token", "phase2-unit-refresh");
+  mockState = { isAuthenticated: true, user: { is_active: true, id: actorId, role: "SUPERADMIN" }, sessionRevision: 1 };
   window.history.replaceState(
     null,
     "",
@@ -148,7 +156,7 @@ it("refreshes after a definitive conflict and requires review again", async () =
   ).not.toBeInTheDocument();
 });
 it("lets another supervisor authorize without pretending that money was returned", async () => {
-  mockState.user = { id: reviewerId, role: "GERENTE" };
+  mockState.user = { is_active: true, id: reviewerId, role: "GERENTE" };
   const row = { ...refund, allowed_actions: ["APROBAR", "RECHAZAR"] as const };
   jest
     .mocked(service.context)
@@ -242,7 +250,7 @@ it("requires an actual matching execution and explicit confirmation", async () =
   );
 });
 it("requires independent evidence before confirming the refund", async () => {
-  mockState.user = { id: reviewerId, role: "GERENTE" };
+  mockState.user = { is_active: true, id: reviewerId, role: "GERENTE" };
   jest.mocked(service.context).mockResolvedValue(withRefund(declared));
   jest
     .mocked(service.event)
@@ -315,11 +323,87 @@ it("retires late private context when identity changes", async () => {
     .mockReturnValueOnce(new Promise((yes) => (resolve = yes)))
     .mockResolvedValueOnce(refundContext);
   const view = panel();
-  mockState = { user: { id: reviewerId, role: "GERENTE" }, sessionRevision: 2 };
+  mockState = { isAuthenticated: true, user: { is_active: true, id: reviewerId, role: "GERENTE" }, sessionRevision: 2 };
   view.rerender(
     <CustomerRefundsPanel orderId={orderId} orderStatus="CANCELADO" />,
   );
   await screen.findByText("Solicitar devolución parcial o total");
   await act(async () => resolve(withRefund(refund)));
   expect(screen.queryByText(refund.reason)).not.toBeInTheDocument();
+});
+
+const retainedRefund = () => {
+  const marker = { version:1 as const,owner:actorId,order:orderId,domain:"refunds" as const,kind:"refund_request" as const,key:nextId,target:refund.collection_id,action:null,revision:null };
+  const raw = reserveFinancialReminder(marker);
+  return {marker,raw,key:financialReminderKey(actorId,orderId,"refunds")};
+};
+it("recovers a request across reload without repeating a monetary POST", async () => {
+  jest.mocked(service.request).mockRejectedValueOnce(new Error("lost"));
+  const view = panel(), modal = await open();
+  fireEvent.click(within(modal).getByRole("button",{name:"Confirmar y guardar devolución"}));
+  await within(modal).findByRole("button",{name:"Reintentar misma devolución"});
+  const key = financialReminderKey(actorId,orderId,"refunds"),raw = sessionStorage.getItem(key)!;
+  expect(JSON.parse(raw)).toMatchObject({kind:"refund_request",key:nextId,target:refund.collection_id});
+  expect(raw).not.toMatch(/0.10|reason|paid_amount|source_key/);
+  view.unmount(); panel();
+  const notice = await screen.findByRole("region",{name:"Recuperación de devolución"});
+  expect(service.request).toHaveBeenCalledTimes(1);
+  jest.mocked(recoverFinancialRequest).mockResolvedValue({
+    domain:"refunds",receipt:refund,
+    reference:{version:1,scope:"manual_financial_request",bank_verified:false,kind:"refund_request",request_key:nextId,actor_id:actorId,order_id:orderId,record_id:refund.id,collection_id:refund.collection_id,refund_id:refund.id,action:null,revision:null},
+  });
+  fireEvent.click(within(notice).getByRole("button",{name:"Consultar solicitud original de devolución"}));
+  await screen.findByText(/Referencia original localizada/);
+  expect(sessionStorage.getItem(key)).toBe(raw);
+  fireEvent.click(within(notice).getByRole("button",{name:"Revisar retiro del aviso de devolución"}));
+  const dialog = await screen.findByRole("dialog",{name:"Retirar aviso de devolución"});
+  expect(dialog).toHaveTextContent("No cancela");
+  fireEvent.click(within(dialog).getByRole("button",{name:"He revisado; retirar aviso local"}));
+  await waitFor(() => expect(sessionStorage.getItem(key)).toBeNull());
+  expect(service.request).toHaveBeenCalledTimes(1); expect(service.event).not.toHaveBeenCalled();
+});
+it("keeps recovery visible on a nonterminal prop when the original scoped marker exists", async () => {
+  retainedRefund();
+  render(<CustomerRefundsPanel orderId={orderId} orderStatus="PENDIENTE"/>);
+  await screen.findByRole("region",{name:"Recuperación de devolución"});
+  expect(service.request).not.toHaveBeenCalled();
+});
+it("blocks old confirmation callbacks after credentials are withdrawn before rerender", async () => {
+  panel(); const modal = await open();
+  localStorage.removeItem("access_token");
+  fireEvent.click(within(modal).getByRole("button",{name:"Confirmar y guardar devolución"}));
+  expect(service.request).not.toHaveBeenCalled();
+});
+it("does not infer that a 404 released the reservation or enables a new request", async () => {
+  const {key,raw}=retainedRefund();
+  jest.mocked(recoverFinancialRequest).mockRejectedValue({response:{status:404}});
+  panel();
+  const notice=await screen.findByRole("region",{name:"Recuperación de devolución"});
+  fireEvent.click(within(notice).getByRole("button",{name:"Consultar solicitud original de devolución"}));
+  const error=await screen.findByRole("dialog",{name:"Revisa la recuperación de devolución"});
+  expect(error).toHaveTextContent("no demuestra");
+  expect(sessionStorage.getItem(key)).toBe(raw);
+  expect(service.request).not.toHaveBeenCalled();
+});
+it("cannot retire a replaced marker from an earlier successful read", async () => {
+  const {marker,key}=retainedRefund(); panel();
+  const notice=await screen.findByRole("region",{name:"Recuperación de devolución"});
+  fireEvent.click(within(notice).getByRole("button",{name:"Consultar estado actual de devolución"}));
+  await screen.findByText(/Estado actual consultado/);
+  fireEvent.click(within(notice).getByRole("button",{name:"Revisar retiro del aviso de devolución"}));
+  const dialog=await screen.findByRole("dialog",{name:"Retirar aviso de devolución"});
+  const changed=JSON.stringify({...marker,key:reviewerId});
+  sessionStorage.setItem(key,changed);
+  fireEvent.click(within(dialog).getByRole("button",{name:"He revisado; retirar aviso local"}));
+  expect(sessionStorage.getItem(key)).toBe(changed);
+  expect(service.request).not.toHaveBeenCalled(); expect(service.event).not.toHaveBeenCalled();
+});
+it("keeps corrupt warning content opaque to the financial UI", async () => {
+  const key=financialReminderKey(actorId,orderId,"refunds");
+  sessionStorage.setItem(key,"PRIVATE_TRANSFER_BODY");
+  panel();
+  const notice=await screen.findByRole("region",{name:"Recuperación de devolución"});
+  expect(notice).not.toHaveTextContent("PRIVATE_TRANSFER_BODY");
+  expect(within(notice).getByRole("button",{name:"Consultar solicitud original de devolución"})).toBeDisabled();
+  expect(sessionStorage.getItem(key)).toBe("PRIVATE_TRANSFER_BODY");
 });

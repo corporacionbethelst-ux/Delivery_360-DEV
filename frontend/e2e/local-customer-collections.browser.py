@@ -11,6 +11,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts import local_test
+from financial_request_recovery import pending_reference, exercise_retained_recovery
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -219,6 +220,10 @@ def main():
         expect(
             modal.get_by_role("button", name="Reintentar misma solicitud", exact=True)
         ).to_be_enabled(timeout=20000)
+        retained_key, retained_raw = pending_reference(
+            page, admin["id"], oid, "collections"
+        )
+        assert json.loads(retained_raw)["key"] == lost[0]["request_key"]
         assert (
             len(lost) == 1
             and sql(
@@ -254,7 +259,10 @@ def main():
             "a committed response lost to the browser recovers the same pending receipt without duplicate credit"
         )
         assert "customer_collection=" + first["id"] in page.url
-        page.reload(wait_until="domcontentloaded")
+        declaration_recovery = exercise_retained_recovery(
+            page, retained_key, retained_raw, first["id"], out, sql, "collection-recovery"
+        )
+        passed("retained declaration reload resolves the original reference and current receipt by GET without monetary writes")
         expect(panel.get_by_label("Registro de cobro conservado")).to_be_visible(
             timeout=20000
         )
@@ -334,6 +342,15 @@ def main():
         review_panel.get_by_label(re.compile("He comprobado el efectivo")).check()
         review_panel.get_by_role("button", name="Revisar decisión", exact=True).click()
         review_modal = manager.get_by_role("dialog", name="Confirmar revisión manual")
+        review_copies = []
+
+        def retain_review(route):
+            if route.request.method == "POST":
+                review_copies.append(pending_reference(manager, supervisor["id"], oid, "collections"))
+            route.continue_()
+
+        review_url = "**/api/v1/customer-collections/" + first["id"] + "/review"
+        manager.route(review_url, retain_review)
         with manager.expect_response(
             lambda r: r.request.method == "POST"
             and r.url.endswith("/" + first["id"] + "/review")
@@ -342,6 +359,12 @@ def main():
                 "button", name="Confirmar y guardar", exact=True
             ).click()
         confirmed = verified.value.json()
+        manager.unroute(review_url, retain_review)
+        assert len(review_copies) == 1
+        review_recovery = exercise_retained_recovery(
+            manager, *review_copies[0], confirmed["review"]["id"], out, sql, "collection-review-recovery"
+        )
+        passed("independent reviewer recovers its own original review reference after reload without repeating a decision")
         assert (
             verified.value.status == 201
             and confirmed["status"] == "VERIFICADO_MANUALMENTE"
@@ -471,6 +494,7 @@ def main():
                 ledger_before=before,
                 ledger_after=after,
                 expected_lost_response_simulated=True,
+                read_only_recovery=[declaration_recovery, review_recovery],
                 bank_transfer_performed=False,
             ),
             indent=2,

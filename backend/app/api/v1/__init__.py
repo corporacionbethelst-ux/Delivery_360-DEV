@@ -29,6 +29,7 @@ from . import currency
 from . import customer_collections
 from . import customer_refunds
 from . import customer_cashbook
+from . import financial_requests
 
 _API_MODULES = (
     auth,
@@ -59,6 +60,7 @@ _API_MODULES = (
     customer_collections,
     customer_refunds,
     customer_cashbook,
+    financial_requests,
 )
 
 for _module in _API_MODULES:

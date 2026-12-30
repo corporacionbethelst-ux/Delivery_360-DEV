@@ -6,6 +6,7 @@ from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts import local_test
+from financial_request_recovery import pending_reference, exercise_retained_recovery
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -254,6 +255,8 @@ def main():
             modal.get_by_role("button", name="Reintentar misma devolución", exact=True)
         ).to_be_enabled(timeout=20000)
         assert len(lost) == 1
+        retained_key, retained_raw = pending_reference(page, admin["id"], oid, "refunds")
+        assert json.loads(retained_raw)["key"] == lost[0]["request_key"]
         with page.expect_response(
             lambda r: r.request.method == "POST" and r.url.endswith("/api/v1" + path)
         ) as recovered:
@@ -328,6 +331,15 @@ def main():
         review_modal = manager.get_by_role(
             "dialog", name="Confirmar acción de devolución"
         )
+        approval_copies = []
+
+        def retain_approval(route):
+            if route.request.method == "POST":
+                approval_copies.append(pending_reference(manager, supervisor["id"], oid, "refunds"))
+            route.continue_()
+
+        approval_url = "**/api/v1/customer-refunds/" + first["id"] + "/events"
+        manager.route(approval_url, retain_approval)
         with manager.expect_response(
             lambda r: r.request.method == "POST"
             and r.url.endswith("/" + first["id"] + "/events")
@@ -335,6 +347,8 @@ def main():
             review_modal.get_by_role(
                 "button", name="Confirmar y guardar devolución", exact=True
             ).click()
+        manager.unroute(approval_url, retain_approval)
+        assert len(approval_copies) == 1
         assert (
             authorized.value.status == 201
             and authorized.value.json()["refund"]["state"] == "APROBADA"
@@ -343,7 +357,10 @@ def main():
         passed(
             "self authorization is rejected and independent approval reserves without recording a refund"
         )
-        page.reload(wait_until="domcontentloaded")
+        request_recovery = exercise_retained_recovery(
+            page, retained_key, retained_raw, first["id"], out, sql, "refund-request-recovery"
+        )
+        passed("retained refund request reload resolves its original reference and later approved receipt without monetary writes")
         panel.get_by_role(
             "button", name="Registrar devolución realizada", exact=True
         ).click()
@@ -381,7 +398,11 @@ def main():
         passed(
             "declaring a manual payout requires explicit actual execution and still does not reduce the liability"
         )
-        manager.reload(wait_until="domcontentloaded")
+        approval_recovery = exercise_retained_recovery(
+            manager, *approval_copies[0], authorized.value.json()["applied_event"]["id"],
+            out, sql, "refund-event-recovery"
+        )
+        passed("original approval event stays distinct from later execution after reload, with no repeated financial action")
         review_panel.get_by_role(
             "button", name="Verificar devolución", exact=True
         ).click()
@@ -600,6 +621,7 @@ def main():
                 ledger_before=before,
                 ledger_after=after,
                 expected_lost_response_simulated=True,
+                read_only_recovery=[request_recovery, approval_recovery],
                 bank_transfer_performed=False,
             ),
             indent=2,

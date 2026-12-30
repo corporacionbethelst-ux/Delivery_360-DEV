@@ -161,6 +161,63 @@ def main():
         passed(
             "download contains all source rows, original exact amounts and one snapshot fingerprint"
         )
+        summary = page.get_by_role("region", name="Resumen por caja y cuenta", exact=True)
+        expect(summary).to_be_visible()
+        expected_groups = {}
+        for row in value["rows"]:
+            key = (row["source_key"], row["original_currency"], row["method"])
+            group = expected_groups.setdefault(
+                key, {"collection_usd": Decimal(0), "refund_usd": Decimal(0),
+                      "collection_original": Decimal(0), "refund_original": Decimal(0),
+                      "entry_count": 0}
+            )
+            prefix = "collection" if row["kind"] == "COBRO" else "refund"
+            group[prefix + "_usd"] += Decimal(row["amount_usd"])
+            group[prefix + "_original"] += Decimal(row["amount_original"])
+            group["entry_count"] += 1
+        summary.get_by_label("Buscar caja/cuenta en este resumen", exact=True).fill("PHASE2-NO-MATCH")
+        expect(summary.get_by_role("article")).to_have_count(0)
+        with page.expect_download() as grouped_download:
+            summary.get_by_role("button", name="Exportar resumen por caja", exact=True).click()
+        grouped_path = out / "cashbook-sources.csv"
+        grouped_download.value.save_as(grouped_path)
+        grouped = list(csv.DictReader(io.StringIO(grouped_path.read_text(encoding="utf-8-sig"))))
+        assert len(grouped) == len(expected_groups)
+
+        def exact_csv_money(amount):
+            text = format(amount, ".2f")
+            # The reviewed exporter keeps signed strings literal for spreadsheets.
+            return "'" + text if text.startswith("-") else text
+
+        for row in grouped:
+            group = expected_groups[(row["source_key"], row["currency"], row["method"])]
+            for field in ("collection_usd", "refund_usd", "collection_original", "refund_original"):
+                assert row[field] == exact_csv_money(group[field])
+            assert row["net_usd"] == exact_csv_money(group["collection_usd"] - group["refund_usd"])
+            assert row["net_original"] == exact_csv_money(group["collection_original"] - group["refund_original"])
+            assert int(row["entry_count"]) == group["entry_count"]
+            assert row["snapshot_origen_sha256"] == exported[0]["huella_sha256"]
+            assert row["movimientos_origen"] == str(len(value["rows"]))
+        summary.get_by_label("Buscar caja/cuenta en este resumen", exact=True).fill("")
+        for width, height in ((320,844),(390,844),(844,390)):
+            page.set_viewport_size({"width":width,"height":height})
+            if width < 768:
+                page.wait_for_function("document.querySelector('aside').getBoundingClientRect().right<=1")
+            for control in (
+                summary.get_by_label("Buscar caja/cuenta en este resumen",exact=True),
+                summary.get_by_role("button",name="Exportar resumen por caja",exact=True),
+            ):
+                control.evaluate("el=>el.scrollIntoView({block:'center',behavior:'instant'})")
+                page.wait_for_function(
+                    "el=>{const r=el.getBoundingClientRect(),h=document.elementFromPoint("
+                    "r.x+r.width/2,r.y+r.height/2);return r.left>=0&&r.right<=innerWidth+1"
+                    "&&(h===el||el.contains(h));}",arg=control.element_handle(),
+                )
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+            summary.screenshot(path=str(out / ("cashbook-sources-"+str(width)+".png")))
+        page.set_viewport_size({"width":1440,"height":1100})
+        passed("source currency and method groups match all original amounts and full-snapshot CSV even when local search hides every card")
+
         page.get_by_label("Moneda recibida", exact=True).select_option("VES")
         expect(
             page.get_by_role("button", name="Exportar CSV completo")
@@ -225,6 +282,11 @@ def main():
                 has_text=re.compile("^Reporte temporalmente no disponible$")
             )
         ).to_be_visible()
+        error_modal = page.get_by_role("dialog",name="Revisa la consulta del libro",exact=True)
+        expect(error_modal).to_be_visible()
+        bounds = error_modal.bounding_box()
+        assert abs(bounds["x"] + bounds["width"] / 2 - 390 / 2) < 2
+        error_modal.get_by_role("button",name="Cerrar aviso del libro",exact=True).click()
         expect(
             page.get_by_role("button", name="Exportar CSV completo")
         ).to_be_disabled()
