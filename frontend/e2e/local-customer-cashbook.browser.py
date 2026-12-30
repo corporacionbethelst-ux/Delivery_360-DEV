@@ -219,11 +219,6 @@ def main():
         passed("source currency and method groups match all original amounts and full-snapshot CSV even when local search hides every card")
 
         page.get_by_label("Moneda recibida", exact=True).select_option("VES")
-        error_modal = page.get_by_role("dialog",name="Revisa la consulta del libro",exact=True)
-        expect(error_modal).to_be_visible()
-        bounds = error_modal.bounding_box()
-        assert abs(bounds["x"] + bounds["width"] / 2 - 390 / 2) < 2
-        error_modal.get_by_role("button",name="Cerrar aviso del libro",exact=True).click()
         expect(
             page.get_by_role("button", name="Exportar CSV completo")
         ).to_be_disabled()
@@ -287,6 +282,11 @@ def main():
                 has_text=re.compile("^Reporte temporalmente no disponible$")
             )
         ).to_be_visible()
+        error_modal = page.get_by_role("dialog",name="Revisa la consulta del libro",exact=True)
+        expect(error_modal).to_be_visible()
+        bounds = error_modal.bounding_box()
+        assert abs(bounds["x"] + bounds["width"] / 2 - 390 / 2) < 2
+        error_modal.get_by_role("button",name="Cerrar aviso del libro",exact=True).click()
         expect(
             page.get_by_role("button", name="Exportar CSV completo")
         ).to_be_disabled()
