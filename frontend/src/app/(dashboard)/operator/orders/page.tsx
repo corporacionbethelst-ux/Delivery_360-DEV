@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
   Package,
@@ -18,6 +17,8 @@ import { ORDER_STATUSES } from "@/lib/operational-catalog";
 import { deliveryDate } from "@/lib/delivery-detail";
 import { orderInstant } from "@/lib/operator-order-detail";
 import { useOperatorOrderPage } from "@/hooks/useOperatorOrderPage";
+import { useOperatorOrderAccess } from "@/hooks/useOperatorOrderAccess";
+import { AssignmentReminderNotice } from "@/components/orders/AssignmentReminderNotice";
 import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
 import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
 import { OrderPriceAmount } from "@/components/orders/OperationalOrderPrice";
@@ -61,7 +62,7 @@ export default function OperatorOrdersPage() {
 }
 
 function SessionOrdersPage() {
-  const router = useRouter();
+  const access = useOperatorOrderAccess();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
   const [limit, setLimit] = useState(20);
@@ -88,6 +89,11 @@ function SessionOrdersPage() {
         close={read.closeMessage}
       />
       <div className="mx-auto max-w-7xl space-y-5">
+        <AssignmentReminderNotice guard={access.assignment} onReview={id => access.openAssignment(id, true)}/>
+        {(access.cancellation.error || access.cancellation.entries.length > 0) && <section aria-label="Cancelaciones pendientes del operador" className="space-y-3 rounded-2xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4 text-sm text-amber-950">
+          <p>{access.cancellation.error ?? "Hay cancelaciones pendientes de revisión. Las órdenes afectadas no permiten iniciar otra asignación; solicita su revisión a Gerencia."}</p>
+          <Button type="button" variant="outline" className="h-auto min-h-10 whitespace-normal" onClick={access.refresh}>Verificar cancelaciones</Button>
+        </section>}
         <header className="flex flex-col gap-4 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 via-white to-cyan-50 p-5 shadow-sm md:flex-row md:items-center md:justify-between">
           <div className="min-w-0 space-y-2">
             <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-blue-700">
@@ -260,10 +266,11 @@ function SessionOrdersPage() {
             <span>Cliente</span>
             <span>Precio registrado</span>
             <span>Fecha en Venezuela</span>
-            <span>Detalle</span>
+            <span>Acciones</span>
           </div>
           {rows.map((order) => {
             const reference = order.external_id || order.id.slice(0, 8);
+            const assignmentEntry = access.entry(order, read.blocked);
             return (
               <article
                 key={order.id}
@@ -305,20 +312,25 @@ function SessionOrdersPage() {
                   </p>
                   {deliveryDate(orderInstant(order.created_at))}
                 </div>
-                <Button
-                  variant="outline"
-                  className="w-full gap-2 border-blue-200 text-blue-700 hover:bg-blue-50 lg:w-auto"
-                  disabled={read.blocked}
-                  aria-label={`Ver detalle ${reference}`}
-                  onClick={() =>
-                    router.push(
-                      `/operator/orders/${encodeURIComponent(order.id)}`,
-                    )
-                  }
-                >
-                  Ver detalle{" "}
-                  <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
-                </Button>
+                <div className="flex min-w-0 flex-col gap-2">
+                  <Button
+                    variant="outline"
+                    className="h-auto min-h-10 w-full gap-2 whitespace-normal border-blue-200 text-blue-700 hover:bg-blue-50"
+                    disabled={read.blocked}
+                    aria-label={`Ver detalle ${reference}`}
+                    onClick={() => { if (!read.blocked) access.openDetail(order.id); }}
+                  >
+                    Ver detalle <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0"/>
+                  </Button>
+                  {assignmentEntry && <Button
+                    variant="outline"
+                    className="h-auto min-h-10 w-full whitespace-normal border-violet-200 text-violet-800 hover:bg-violet-50"
+                    aria-label={`${assignmentEntry === "review" ? "Revisar asignación" : "Asignar orden"} ${reference}`}
+                    onClick={() => { if (!read.blocked) access.openAssignment(order.id, assignmentEntry === "review"); }}
+                  >
+                    {assignmentEntry === "review" ? "Revisar asignación" : "Asignar"}
+                  </Button>}
+                </div>
                 {order.assignment_review && (
                   <p className="flex min-w-0 items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 lg:col-span-6">
                     <AlertCircle

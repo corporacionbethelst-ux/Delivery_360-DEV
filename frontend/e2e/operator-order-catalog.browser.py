@@ -1,5 +1,5 @@
 """Actual operator page, explicitly simulated API, no business writes."""
-import argparse, json
+import argparse, json, subprocess, sys
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 from playwright.sync_api import sync_playwright, expect
@@ -80,7 +80,7 @@ def main():
         passed('original exact prices, legacy exclusions, assignment review and Caracas dates remain distinct')
         headers=page.get_by_text('Orden',exact=True).first.locator('..').locator(':scope > span').all()
         first=page.get_by_role('article',name='Orden OP-1',exact=True)
-        fields=first.locator(':scope > div').all()+[first.get_by_role('button',name='Ver detalle OP-1',exact=True)]
+        fields=first.locator(':scope > div').all()
         assert len(headers)==len(fields)==6
         for label,field in zip(headers,fields):
             assert abs(label.bounding_box()['x']-field.bounding_box()['x'])<=2, 'Desktop column header is not aligned with its field'
@@ -120,7 +120,7 @@ def main():
         for width in (320,390):
             page.set_viewport_size(dict(width=width,height=844))
             page.wait_for_function("document.querySelector('aside').getBoundingClientRect().right<=1")
-            for control in [page.get_by_role('button',name=n,exact=True) for n in ['Actualizar','Consultar filtros','Primera','Anterior','Siguiente','Última','Ver detalle OP-1']] + [page.get_by_label(n,exact=True) for n in ['Búsqueda en el servidor','Estado en el servidor','Filas por página']]:
+            for control in [page.get_by_role('button',name=n,exact=True) for n in ['Actualizar','Consultar filtros','Primera','Anterior','Siguiente','Última','Ver detalle OP-1','Asignar orden OP-1']] + [page.get_by_label(n,exact=True) for n in ['Búsqueda en el servidor','Estado en el servidor','Filas por página']]:
                 control.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
                 assert control.evaluate("""e=>{const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.left>=0&&r.right<=innerWidth+1&&r.width>0&&e.scrollWidth<=e.clientWidth+1&&(e.disabled||hit===e||e.contains(hit));}""")
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
@@ -142,5 +142,7 @@ def main():
             checks=checks,reads=reads,business_writes=writes,page_errors=errors,mobile_widths=[320,390],
             server_total=2047,last_page_offset=2040,desktop_columns_aligned=True,real_api=False),indent=2))
         ctx.close();browser.close()
+
+    subprocess.run([sys.executable, str(Path(__file__).with_name("order-assignment-catalog.browser.py")), "--operator-entry", "--base-url", base, "--chromium", args.chromium, "--artifacts-dir", str(args.artifacts_dir / "assignment-access")], check=True)
 
 if __name__=='__main__':main()
