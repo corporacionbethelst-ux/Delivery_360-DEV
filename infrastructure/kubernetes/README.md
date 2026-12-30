@@ -203,3 +203,13 @@ productiva. No se publica el objeto Kubernetes completo ni el kubeconfig.
 Consultar [fase 3](../../FASE_3_INFRAESTRUCTURA.md) para alcance, límites y
 procedimiento. El usuario no tiene todavía servidor/dominio; no hay staging
 desplegado por este bloque. Los ejemplos de CI son sintéticos.
+
+El plan offline de rollback actualiza únicamente las imágenes y sus anotaciones
+exactas de revisión, conservando configuración, réplicas, secretos referenciados,
+TLS, almacenamiento y probes. La comparación estricta del render sigue activa;
+no se admiten anotaciones ajenas ni cambios de esquema como parte del rollback.
+
+Se conserva la revisión offline de planes históricos que coincidan exactamente
+con la plantilla anterior sin anotaciones de revisión: en ese formato se cambian
+solo imágenes. Mezclas parciales de formatos y anotaciones ajenas se rechazan.
+El nuevo flujo de despliegue genera y exige el plan con revisión ligada.

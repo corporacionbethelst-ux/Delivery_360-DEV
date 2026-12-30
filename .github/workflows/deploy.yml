@@ -42,13 +42,9 @@ jobs:
       publication_run: ${{ steps.publication.outputs.run_id }}
     env:
       GH_TOKEN: ${{ github.token }}
-      TARGET_NAMESPACE: ${{ inputs.environment == 'staging' && 'delivery360-staging' || 'delivery360' }}
       REVISION: ${{ inputs.commit }}
       TARGET_ENVIRONMENT: ${{ inputs.environment }}
       PUBLIC_HOST: ${{ inputs.public_host }}
-      REVISION: ${{ inputs.commit }}
-      EXPECTED_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
-      PUBLICATION_RUN_ID: ${{ needs.plan.outputs.publication_run }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -98,6 +94,10 @@ jobs:
       EXPECTED_CONTEXT: ${{ vars.KUBE_CONTEXT }}
       MIGRATIONS_READY: ${{ inputs.migrations_ready }}
       PUBLIC_HOST: ${{ inputs.public_host }}
+      TARGET_NAMESPACE: ${{ inputs.environment == 'staging' && 'delivery360-staging' || 'delivery360' }}
+      REVISION: ${{ inputs.commit }}
+      EXPECTED_PLAN_SHA256: ${{ needs.plan.outputs.plan_sha256 }}
+      PUBLICATION_RUN_ID: ${{ needs.plan.outputs.publication_run }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:

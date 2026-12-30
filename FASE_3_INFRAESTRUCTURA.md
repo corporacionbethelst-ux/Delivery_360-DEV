@@ -94,3 +94,13 @@ Código preparado no equivale a infraestructura instalada. Estos cuatro criterio
 siguen 0/4; las aceptaciones humanas de fases 1 y 2 también siguen pendientes.
 Cloud falló al arrancar; se conserva la copia local y la evidencia de pruebas
 procede de GitHub Actions. No se tocaron sus respaldos, imágenes o volúmenes.
+
+El plan offline de rollback actualiza únicamente las imágenes y sus anotaciones
+exactas de revisión, conservando configuración, réplicas, secretos referenciados,
+TLS, almacenamiento y probes. La comparación estricta del render sigue activa;
+no se admiten anotaciones ajenas ni cambios de esquema como parte del rollback.
+
+Se conserva la revisión offline de planes históricos que coincidan exactamente
+con la plantilla anterior sin anotaciones de revisión: en ese formato se cambian
+solo imágenes. Mezclas parciales de formatos y anotaciones ajenas se rechazan.
+El nuevo flujo de despliegue genera y exige el plan con revisión ligada.

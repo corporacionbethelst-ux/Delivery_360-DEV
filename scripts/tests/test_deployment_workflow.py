@@ -40,6 +40,20 @@ class DeploymentWorkflowTests(unittest.TestCase):
         self.assertEqual(self.apply["needs"],"plan")
         self.assertEqual(self.workflow["on"]["workflow_dispatch"]["inputs"]["apply"]["default"],"false")
 
+    def test_workflow_has_no_duplicate_keys_or_plan_dependency_on_itself(self):
+        root=yaml.compose((release.ROOT/".github/workflows/deploy.yml").read_text(),Loader=yaml.BaseLoader)
+        def visit(node):
+            if isinstance(node,yaml.MappingNode):
+                keys=[key.value for key,value in node.value]
+                self.assertEqual(len(keys),len(set(keys)))
+                for key,value in node.value: visit(value)
+            elif isinstance(node,yaml.SequenceNode):
+                for item in node.value: visit(item)
+        visit(root)
+        self.assertFalse(any("needs.plan." in value for value in self.plan["env"].values()))
+        self.assertIn("TARGET_NAMESPACE",self.apply["env"])
+        self.assertEqual(self.apply["env"]["REVISION"],"${{ inputs.commit }}")
+
     def test_exact_plan_review_precedes_credentials_and_all_cluster_commands(self):
         steps=self.apply["steps"]
         review=self.step("Reverify exact plan"); loader=self.step("Load environment kubeconfig")

@@ -50,6 +50,14 @@ def workload(data, name):
     )
 
 
+def restore_revision_metadata(data, revision):
+    for item in data["items"]:
+        item["metadata"]["annotations"]["delivery360.com/revision"] = revision
+        if item["kind"] == "Deployment":
+            item["spec"]["template"]["metadata"]["annotations"]["delivery360.com/revision"] = revision
+    return data
+
+
 class RollbackPlanTests(unittest.TestCase):
     def test_staging_changes_only_workload_images(self):
         before = plan()
@@ -59,6 +67,7 @@ class RollbackPlanTests(unittest.TestCase):
             workload(restored, name)["spec"]["template"]["spec"]["containers"][0][
                 "image"
             ] = CURRENT["images"][name]
+        restore_revision_metadata(restored, CURRENT["revision"])
         self.assertEqual(restored, before)
         self.assertEqual(len(result["image_changes"]), 2)
         self.assertEqual(result["namespace"], "delivery360-staging")
@@ -75,11 +84,41 @@ class RollbackPlanTests(unittest.TestCase):
             new["spec"]["template"]["spec"]["containers"][0]["image"] = old["spec"][
                 "template"
             ]["spec"]["containers"][0]["image"]
+            new["metadata"]["annotations"]["delivery360.com/revision"] = CURRENT["revision"]
+            new["spec"]["template"]["metadata"]["annotations"]["delivery360.com/revision"] = CURRENT["revision"]
             self.assertEqual(old, new)
         self.assertEqual(
             [r for r in before["items"] if r["kind"] != "Deployment"],
-            [r for r in result["plan"]["items"] if r["kind"] != "Deployment"],
+            [r for r in restore_revision_metadata(deepcopy(result["plan"]), CURRENT["revision"])["items"] if r["kind"] != "Deployment"],
         )
+
+    def test_rollback_updates_exact_revision_metadata_and_rejects_hidden_annotation_edits(self):
+        result=prepare()
+        for item in result["plan"]["items"]:
+            self.assertEqual(item["metadata"]["annotations"]["delivery360.com/revision"],PREVIOUS["revision"])
+            if item["kind"]=="Deployment":
+                self.assertEqual(item["spec"]["template"]["metadata"]["annotations"]["delivery360.com/revision"],PREVIOUS["revision"])
+        active=plan()
+        active["items"][0]["metadata"]["annotations"]["unreviewed"]="PRIVATE-MARKER"
+        with self.assertRaises(ValueError): prepare(active=active)
+
+    def test_exact_historical_plans_still_support_image_only_rollback(self):
+        legacy=rollback.without_revision_metadata(plan())
+        result=prepare(active=legacy)
+        restored=deepcopy(result["plan"])
+        for name in ("backend","frontend"):
+            workload(restored,name)["spec"]["template"]["spec"]["containers"][0]["image"]=CURRENT["images"][name]
+        self.assertEqual(restored,legacy)
+        self.assertTrue(all("annotations" not in row["metadata"] for row in result["plan"]["items"]))
+        self.assertFalse(result["application_deployed"])
+
+    def test_mixed_annotation_formats_cannot_bypass_strict_plan_comparison(self):
+        partial=plan()
+        del partial["items"][0]["metadata"]["annotations"]
+        with self.assertRaises(ValueError): prepare(active=partial)
+        legacy=rollback.without_revision_metadata(plan())
+        legacy["items"][0]["metadata"]["annotations"]={"foreign":"PRIVATE-MARKER"}
+        with self.assertRaises(ValueError): prepare(active=legacy)
 
     def test_input_objects_are_not_mutated(self):
         inputs = [deepcopy(CURRENT), deepcopy(PREVIOUS), plan()]

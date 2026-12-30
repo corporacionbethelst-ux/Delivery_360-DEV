@@ -43,8 +43,23 @@ def load_json(path):
     )
 
 
+def without_revision_metadata(plan):
+    """Recognize only the exact historical template before revision annotations."""
+    result = deepcopy(plan)
+    for item in result["items"]:
+        locations = [item["metadata"]]
+        if item["kind"] == "Deployment":
+            locations.append(item["spec"]["template"]["metadata"])
+        for metadata in locations:
+            annotations = metadata.get("annotations", {})
+            annotations.pop("delivery360.com/revision", None)
+            if not annotations:
+                metadata.pop("annotations", None)
+    return result
+
+
 def prepare(current, previous, active_plan, *, repository, environment, host):
-    """Keep the approved current configuration; replace only two workload images."""
+    """Keep current configuration; replace images and their bound revision metadata."""
     for images in [current, previous]:
         if not isinstance(images, dict) or type(images.get("schema")) is not int:
             raise ValueError("Invalid image metadata")
@@ -53,13 +68,24 @@ def prepare(current, previous, active_plan, *, repository, environment, host):
         raise ValueError("Different release revisions required")
     expected = render(current, repository, current["revision"], environment, host)
     # Canonical serialization also distinguishes bool from int and int from float.
+    legacy = False
     if canonical(active_plan) != canonical(expected):
-        raise ValueError("Current plan differs from the approved configuration")
+        historical = without_revision_metadata(expected)
+        if canonical(active_plan) != canonical(historical):
+            raise ValueError("Current plan differs from the approved configuration")
+        expected = historical
+        legacy = True
     result = deepcopy(expected)
     changes = []
     for item in result["items"]:
+        if not legacy:
+            item["metadata"]["annotations"]["delivery360.com/revision"] = previous["revision"]
         if item["kind"] != "Deployment":
             continue
+        if not legacy:
+            item["spec"]["template"]["metadata"]["annotations"][
+                "delivery360.com/revision"
+            ] = previous["revision"]
         name = item["metadata"]["name"]
         containers = item["spec"]["template"]["spec"]["containers"]
         if name not in {"backend", "frontend"} or len(containers) != 1:
@@ -82,6 +108,8 @@ def prepare(current, previous, active_plan, *, repository, environment, host):
         raise ValueError("No image change to review")
     # Binding to the known template rules out sidecars and hidden resource edits.
     target = render(previous, repository, previous["revision"], environment, host)
+    if legacy:
+        target = without_revision_metadata(target)
     if canonical(result) != canonical(target):
         raise ValueError("Unexpected rollback mutation")
     return dict(
