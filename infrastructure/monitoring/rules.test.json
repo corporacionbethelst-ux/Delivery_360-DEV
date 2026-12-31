@@ -1,0 +1,280 @@
+{
+  "rule_files": [
+    "rules.json"
+  ],
+  "evaluation_interval": "15s",
+  "tests": [
+    {
+      "name": "scrape caído, recuperación y ausencia",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"delivery360-api\",instance=\"local-api\"}",
+          "values": "0+0x5 1+0x15"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "3m",
+          "alertname": "Delivery360BackendScrapeUnavailable",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "critical",
+                "component": "api",
+                "job": "delivery360-api",
+                "instance": "local-api"
+              },
+              "exp_annotations": {
+                "summary": "API: recolección no disponible",
+                "description": "Comprobar el destino privado y la conectividad; no acredita una caída de todos los usuarios."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "10m",
+          "alertname": "Delivery360BackendScrapeUnavailable",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "inventario de scrape ausente",
+      "interval": "1m",
+      "input_series": [],
+      "alert_rule_test": [
+        {
+          "eval_time": "3m",
+          "alertname": "Delivery360BackendScrapeUnavailable",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "critical",
+                "component": "api",
+                "job": "delivery360-api"
+              },
+              "exp_annotations": {
+                "summary": "API: recolección no disponible",
+                "description": "Comprobar el destino privado y la conectividad; no acredita una caída de todos los usuarios."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "HTTP lento sostenido y recuperación",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "delivery360_operational_http_duration_seconds_count{job=\"delivery360-api\",endpoint=\"profile\",outcome=\"success\"}",
+          "values": "0+100x21"
+        },
+        {
+          "series": "delivery360_operational_http_duration_seconds_bucket{job=\"delivery360-api\",endpoint=\"profile\",outcome=\"success\",le=\"1.0\"}",
+          "values": "0+90x10 1000+100x10"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "10m",
+          "alertname": "Delivery360OperationalOverOneSecond",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "warning",
+                "component": "api",
+                "endpoint": "profile"
+              },
+              "exp_annotations": {
+                "summary": "API: latencia interna por encima de la referencia",
+                "description": "Menos del 95% de respuestas exitosas de profile terminó dentro de un segundo interno en la ventana; no sustituye el ensayo del cliente."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "20m",
+          "alertname": "Delivery360OperationalOverOneSecond",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "sin tráfico no se inventa latencia sana o lenta",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "delivery360_operational_http_duration_seconds_count{job=\"delivery360-api\",endpoint=\"profile\",outcome=\"success\"}",
+          "values": "0+0x20"
+        },
+        {
+          "series": "delivery360_operational_http_duration_seconds_bucket{job=\"delivery360-api\",endpoint=\"profile\",outcome=\"success\",le=\"1.0\"}",
+          "values": "0+0x20"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "10m",
+          "alertname": "Delivery360OperationalOverOneSecond",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "errores de proceso y recuperación",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "delivery360_operational_http_requests_total{job=\"delivery360-api\",endpoint=\"owned_orders\",outcome=\"server_error\"}",
+          "values": "0+1x10 10+0x10"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "10m",
+          "alertname": "Delivery360OperationalServerErrors",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "warning",
+                "component": "api",
+                "endpoint": "owned_orders"
+              },
+              "exp_annotations": {
+                "summary": "API: errores operativos sostenidos",
+                "description": "Revisar el endpoint owned_orders sin exportar identidades."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "20m",
+          "alertname": "Delivery360OperationalServerErrors",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "métricas ausentes y presentes",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"delivery360-api\",instance=\"local-api\"}",
+          "values": "1+0x20"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "3m",
+          "alertname": "Delivery360OperationalTelemetryMissing",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "warning",
+                "component": "api",
+                "job": "delivery360-api",
+                "instance": "local-api"
+              },
+              "exp_annotations": {
+                "summary": "API: telemetría operativa ausente",
+                "description": "Revisar revisión del proceso y configuración del scrape."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "fallo del observador no se considera evidencia completa",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "delivery360_operational_http_observation_failures_total{job=\"delivery360-api\",instance=\"local-api\"}",
+          "values": "0+1x10"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "10m",
+          "alertname": "Delivery360OperationalObservationFailures",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "warning",
+                "component": "api",
+                "job": "delivery360-api",
+                "instance": "local-api"
+              },
+              "exp_annotations": {
+                "summary": "API: observaciones incompletas",
+                "description": "La respuesta de negocio se conserva, pero deben revisarse los datos de monitoreo."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "pool saturado y recuperado",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "delivery360_password_work_reserved{job=\"delivery360-api\",instance=\"local-api\"}",
+          "values": "2+0x10 0+0x10"
+        },
+        {
+          "series": "delivery360_password_work_capacity{job=\"delivery360-api\",instance=\"local-api\"}",
+          "values": "2+0x21"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "6m",
+          "alertname": "Delivery360PasswordPoolSaturated",
+          "exp_alerts": [
+            {
+              "exp_labels": {
+                "severity": "warning",
+                "component": "api",
+                "job": "delivery360-api",
+                "instance": "local-api"
+              },
+              "exp_annotations": {
+                "summary": "API: pool de contraseñas ocupado",
+                "description": "Revisar saturación sostenida sin aumentar límites ni debilitar autenticación."
+              }
+            }
+          ]
+        },
+        {
+          "eval_time": "20m",
+          "alertname": "Delivery360PasswordPoolSaturated",
+          "exp_alerts": []
+        }
+      ]
+    },
+    {
+      "name": "telemetría de proceso presente",
+      "interval": "1m",
+      "input_series": [
+        {
+          "series": "up{job=\"delivery360-api\",instance=\"local-api\"}",
+          "values": "1+0x10"
+        },
+        {
+          "series": "delivery360_operational_http_requests_total{job=\"delivery360-api\",instance=\"local-api\",endpoint=\"profile\",outcome=\"success\"}",
+          "values": "0+1x10"
+        }
+      ],
+      "alert_rule_test": [
+        {
+          "eval_time": "3m",
+          "alertname": "Delivery360OperationalTelemetryMissing",
+          "exp_alerts": []
+        }
+      ]
+    }
+  ]
+}

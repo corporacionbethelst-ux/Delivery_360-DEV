@@ -51,6 +51,7 @@ from app.api.v1 import (
 from app.middleware import RateLimitMiddleware, AuditLogMiddleware
 from app.monitoring.health_check import health_router
 from app.monitoring.metrics import metrics_router
+from app.monitoring.operational_http import OperationalHTTPMiddleware
 
 from geoalchemy2 import load_spatialite_gpkg
 
@@ -159,6 +160,7 @@ def create_app() -> FastAPI:
     from app.middleware.cache_middleware import setup_cache_middleware
 
     setup_cache_middleware(app)
+    app.add_middleware(OperationalHTTPMiddleware)
 
     register_exception_handlers(app)
 

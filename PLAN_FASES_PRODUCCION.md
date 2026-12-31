@@ -62,3 +62,16 @@ infraestructura ni se cierran sus cuatro criterios: server-domain, tls-secrets,
 staging y security.production-review. La base se mantiene en 23/35 (66%).
 Aceptar solo esos cuatro llevaría a 27/35 (77%); con las aceptaciones pendientes
 de fases 1 y 2 se alcanzaría la meta acumulada 30/35 (86%).
+
+## Fase 4: observación privada y evidencia de recursos
+
+El bloque técnico prepara métricas por proceso de los endpoints del ensayo,
+reglas probadas por promtool, recolección real acotada e informes de memoria.
+Ver FASE_4_MONITOREO_CAPACIDAD.md y AVANCE_FASE_4.md. Se conserva íntegro el ensayo
+de 50 repartidores/900 s, 15 ciclos y 30 tareas SLA con p95 <= 1000 ms.
+
+El usuario aún no tiene servidor/dominio. infrastructure.monitoring y
+capacity.target-hardware requieren destinos reales y pruebas en el hardware
+definitivo; siguen 0/2 cierres. La base es 23/35 (66%).
+Cerrar solo esos dos llevaría a 25/35 (71%); con los cierres previos del plan,
+se alcanzaría la meta acumulada 32/35 (91%). No son porcentajes concedidos por CI.

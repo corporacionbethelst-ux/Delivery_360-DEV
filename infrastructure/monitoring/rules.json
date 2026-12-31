@@ -1,0 +1,88 @@
+{
+  "groups": [
+    {
+      "name": "delivery360-private-api",
+      "interval": "15s",
+      "rules": [
+        {
+          "alert": "Delivery360BackendScrapeUnavailable",
+          "expr": "up{job=\"delivery360-api\"} == 0 or absent(up{job=\"delivery360-api\"})",
+          "for": "2m",
+          "labels": {
+            "severity": "critical",
+            "component": "api"
+          },
+          "annotations": {
+            "summary": "API: recolección no disponible",
+            "description": "Comprobar el destino privado y la conectividad; no acredita una caída de todos los usuarios."
+          }
+        },
+        {
+          "alert": "Delivery360OperationalTelemetryMissing",
+          "expr": "up{job=\"delivery360-api\"} == 1 unless on(job,instance) delivery360_operational_http_requests_total{job=\"delivery360-api\"}",
+          "for": "2m",
+          "labels": {
+            "severity": "warning",
+            "component": "api"
+          },
+          "annotations": {
+            "summary": "API: telemetría operativa ausente",
+            "description": "Revisar revisión del proceso y configuración del scrape."
+          }
+        },
+        {
+          "alert": "Delivery360OperationalServerErrors",
+          "expr": "sum by (endpoint) (rate(delivery360_operational_http_requests_total{job=\"delivery360-api\",outcome=~\"server_error|interrupted\"}[5m])) > 0",
+          "for": "5m",
+          "labels": {
+            "severity": "warning",
+            "component": "api"
+          },
+          "annotations": {
+            "summary": "API: errores operativos sostenidos",
+            "description": "Revisar el endpoint {{ $labels.endpoint }} sin exportar identidades."
+          }
+        },
+        {
+          "alert": "Delivery360OperationalOverOneSecond",
+          "expr": "sum by (endpoint) (rate(delivery360_operational_http_duration_seconds_bucket{job=\"delivery360-api\",outcome=\"success\",le=\"1.0\"}[5m])) / sum by (endpoint) (rate(delivery360_operational_http_duration_seconds_count{job=\"delivery360-api\",outcome=\"success\"}[5m])) < 0.95",
+          "for": "5m",
+          "labels": {
+            "severity": "warning",
+            "component": "api"
+          },
+          "annotations": {
+            "summary": "API: latencia interna por encima de la referencia",
+            "description": "Menos del 95% de respuestas exitosas de {{ $labels.endpoint }} terminó dentro de un segundo interno en la ventana; no sustituye el ensayo del cliente."
+          }
+        },
+        {
+          "alert": "Delivery360OperationalObservationFailures",
+          "expr": "increase(delivery360_operational_http_observation_failures_total{job=\"delivery360-api\"}[5m]) > 0",
+          "for": "0m",
+          "labels": {
+            "severity": "warning",
+            "component": "api"
+          },
+          "annotations": {
+            "summary": "API: observaciones incompletas",
+            "description": "La respuesta de negocio se conserva, pero deben revisarse los datos de monitoreo."
+          }
+        },
+        {
+          "alert": "Delivery360PasswordPoolSaturated",
+          "expr": "delivery360_password_work_reserved{job=\"delivery360-api\"} / delivery360_password_work_capacity{job=\"delivery360-api\"} >= 1",
+          "for": "5m",
+          "labels": {
+            "severity": "warning",
+            "component": "api"
+          },
+          "annotations": {
+            "summary": "API: pool de contraseñas ocupado",
+            "description": "Revisar saturación sostenida sin aumentar límites ni debilitar autenticación."
+          }
+        }
+      ]
+    }
+  ]
+}

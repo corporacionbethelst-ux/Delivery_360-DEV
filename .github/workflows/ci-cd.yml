@@ -66,6 +66,16 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
       
+      - name: Verify private operational telemetry before the full regression
+        env:
+          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
+          DEBUG: "true"
+        run: |
+          cd backend
+          black --check --diff app/core/operational_http_contract.py app/monitoring/operational_http.py app/monitoring/metrics.py app/main.py tests/test_operational_http_metrics.py
+          pytest tests/test_operational_http_metrics.py -q
       - name: Verify vehicle creation receipts with real PostgreSQL before the full suite
         env:
           DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
@@ -728,6 +738,38 @@ jobs:
       - name: Verify reviewed immutable action references
         run: python scripts/check_workflow_actions.py
       - run: python -m unittest discover -s scripts/tests -v
+      - name: Prepare the official checksum-pinned Prometheus rule checker
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 268435456 --retry 2 https://github.com/prometheus/prometheus/releases/download/v3.17.0/prometheus-3.17.0.linux-amd64.tar.gz --output "$RUNNER_TEMP/delivery360-prometheus.tar.gz"
+          python - <<'PY'
+          import hashlib, json, os, shutil, tarfile
+          from pathlib import Path
+          lock = json.loads(Path('infrastructure/monitoring/promtool-lock.json').read_text())
+          root = Path(os.environ['RUNNER_TEMP'])
+          archive = root / 'delivery360-prometheus.tar.gz'
+          if archive.stat().st_size > 256 * 1024 * 1024:
+              raise SystemExit('Prometheus checker archive exceeds its bound')
+          with archive.open('rb') as stream:
+              if hashlib.file_digest(stream, 'sha256').hexdigest() != lock['sha256']:
+                  raise SystemExit('Prometheus checker checksum mismatch')
+          output = root / 'delivery360-promtool'
+          output.mkdir(mode=0o700)
+          with tarfile.open(archive, 'r:gz') as bundle:
+              member = bundle.getmember(lock['member'])
+              if not member.isfile() or member.size > 256 * 1024 * 1024:
+                  raise SystemExit('Unexpected Prometheus checker member')
+              source = bundle.extractfile(member)
+              with source, (output / 'promtool').open('xb') as target:
+                  shutil.copyfileobj(source, target)
+          (output / 'promtool').chmod(0o700)
+          print('Official Prometheus rule checker verified before execution')
+          PY
+      - name: Verify monitoring configuration and real firing/recovery rules
+        working-directory: infrastructure/monitoring
+        run: |
+          "$RUNNER_TEMP/delivery360-promtool/promtool" check rules rules.json
+          "$RUNNER_TEMP/delivery360-promtool/promtool" check config prometheus.example.json
+          "$RUNNER_TEMP/delivery360-promtool/promtool" test rules rules.test.json
       - run: |
           python scripts/release.py manifest --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA" --backend-digest "sha256:$(printf 'a%.0s' {1..64})" --frontend-digest "sha256:$(printf 'b%.0s' {1..64})" --output sample-images.json
           python scripts/release.py render --repository "$GITHUB_REPOSITORY" --revision "$GITHUB_SHA" --input sample-images.json --environment staging --host staging.example.invalid --output staging-plan.json
@@ -1105,10 +1147,27 @@ jobs:
       - name: Verify paced GPS writes and owned reads by fifty eligible riders
         id: rider_mixed
         timeout-minutes: 6
+        env:
+          SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           python scripts/local_rider_mixed.py --duration-seconds 120 --interval-seconds 15 --max-p95-ms 2000 --wait-request-window --output browser-real/performance/mixed-riders.json
           image=$(python -c "from scripts.recovery import Recovery; from scripts.local_read_benchmark import verify_target; print(verify_target(Recovery()))")
           python scripts/capacity_review.py browser-real/performance/mixed-riders.json --expected-image "$image" --minimum-duration-seconds 120 --maximum-p95-ms 2000 --output browser-real/performance/mixed-objectives.json
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          from scripts.check_operational_http_metrics import probe
+          from scripts.local_read_benchmark import verify_target
+          from scripts.recovery import Recovery
+          from scripts.report_io import write_report
+          tool = Recovery()
+          image = verify_target(tool)
+          result = probe('http://127.0.0.1:' + str(tool.source['api_port']), require_observed=True)
+          result.update(source_revision=os.environ['SOURCE_REVISION'], api_image_id=image)
+          write_report(Path('browser-real/performance/operational-http-metrics.json'), result)
+          print('Real rider endpoint observations verified; no credentials or business writes.')
+          PY
+
       - name: Verify real uSD/VES exchange rates
         id: currency
         run: |
@@ -1619,6 +1678,7 @@ jobs:
         run: |
           image=$(python -c "from scripts.recovery import Recovery; from scripts.local_read_benchmark import verify_target; print(verify_target(Recovery()))")
           python scripts/business_worker_capacity.py review business-worker-capacity/measurement --expected-revision "$SOURCE_REVISION" --expected-image "$image" --output business-worker-capacity/review.json --public-output business-worker-capacity/public-summary.json
+          python scripts/capacity_headroom.py business-worker-capacity/measurement/resources.json --expected-revision "$SOURCE_REVISION" --expected-image "$image" --window driver_startup_through_measurement --output business-worker-capacity/memory-advisory.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: ${{ !cancelled() && hashFiles('business-worker-capacity/**') != '' }}
         with:
