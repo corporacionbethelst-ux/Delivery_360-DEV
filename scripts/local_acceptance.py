@@ -64,8 +64,14 @@ def timestamp(value):
     require(isinstance(value, str) and re.fullmatch(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z', value) is not None)
     datetime.strptime(value, '%Y-%m-%dT%H:%M:%S.%fZ')
 
+# ECMAScript String.trim whitespace; shared round identity with the browser.
+ECMA_TRIM = re.compile(r"^[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+|[\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+$")
+
+def trim_text(value):
+    return ECMA_TRIM.sub("", value)
+
 def bounded(value, limit, nonempty=True):
-    return isinstance(value, str) and len(value) <= limit and len(value.encode('utf-16-le', errors='surrogatepass')) // 2 <= limit and (not nonempty or bool(value.strip())) and re.search(r'[\x00-\x08\x0b-\x1f\x7f]', value) is None
+    return isinstance(value, str) and len(value) <= limit and len(value.encode('utf-16-le', errors='surrogatepass')) // 2 <= limit and (not nonempty or bool(trim_text(value))) and re.search(r'[\x00-\x08\x0b-\x1f\x7f]', value) is None
 
 def review(data, expected_revision):
     guide = catalog()

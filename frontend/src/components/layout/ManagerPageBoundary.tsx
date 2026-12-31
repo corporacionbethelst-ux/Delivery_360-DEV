@@ -29,7 +29,7 @@ export function ManagerPageBoundary({
     getCredentialGeneration,
     () => 0,
   );
-  const allowed = isAuthenticated && !!user && roles.includes(user.role);
+  const allowed = isAuthenticated && !!user && user.is_active === true && roles.includes(user.role);
   useEffect(() => {
     if (!allowed) router.replace("/login");
   }, [allowed, router]);

@@ -1,0 +1,414 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "partial-plan",
+      "reports": [
+        {
+          "status": "passed",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        }
+      ],
+      "targets": [
+        {
+          "criterion": "operations.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        }
+      ],
+      "states": [
+        "declared_conformant"
+      ],
+      "ready": false,
+      "outside": 0,
+      "matched": 1
+    },
+    {
+      "id": "three-local-reviews",
+      "reports": [
+        {
+          "status": "passed",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        }
+      ],
+      "targets": [
+        {
+          "criterion": "operations.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "frontend.devices",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "finance.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        }
+      ],
+      "states": [
+        "declared_conformant",
+        "declared_conformant",
+        "declared_conformant"
+      ],
+      "ready": true,
+      "outside": 0,
+      "matched": 3
+    },
+    {
+      "id": "missing-device",
+      "reports": [
+        {
+          "status": "passed",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        }
+      ],
+      "targets": [
+        {
+          "criterion": "operations.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "frontend.devices",
+          "device": "Phone",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        }
+      ],
+      "states": [
+        "declared_conformant",
+        "missing"
+      ],
+      "ready": false,
+      "outside": 0,
+      "matched": 1
+    },
+    {
+      "id": "wrong-role",
+      "reports": [
+        {
+          "status": "passed",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        }
+      ],
+      "targets": [
+        {
+          "criterion": "operations.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "SUPERADMIN"
+        },
+        {
+          "criterion": "frontend.devices",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "SUPERADMIN"
+        },
+        {
+          "criterion": "finance.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "SUPERADMIN"
+        }
+      ],
+      "states": [
+        "missing",
+        "missing",
+        "missing"
+      ],
+      "ready": false,
+      "outside": 0,
+      "matched": 0
+    },
+    {
+      "id": "conflicts",
+      "reports": [
+        {
+          "status": "passed",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        },
+        {
+          "status": "failed",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        }
+      ],
+      "targets": [
+        {
+          "criterion": "operations.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "frontend.devices",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "finance.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        }
+      ],
+      "states": [
+        "failed",
+        "failed",
+        "failed"
+      ],
+      "ready": false,
+      "outside": 0,
+      "matched": 3
+    },
+    {
+      "id": "outside-failures",
+      "reports": [
+        {
+          "status": "passed",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        },
+        {
+          "status": "failed",
+          "device": "Phone",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        }
+      ],
+      "targets": [
+        {
+          "criterion": "operations.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "frontend.devices",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "finance.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        }
+      ],
+      "states": [
+        "declared_conformant",
+        "declared_conformant",
+        "declared_conformant"
+      ],
+      "ready": false,
+      "outside": 15,
+      "matched": 3
+    },
+    {
+      "id": "partial-round",
+      "reports": [
+        {
+          "status": "passed",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        },
+        {
+          "status": "not_run",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        }
+      ],
+      "targets": [
+        {
+          "criterion": "operations.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "frontend.devices",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "finance.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        }
+      ],
+      "states": [
+        "partial",
+        "partial",
+        "partial"
+      ],
+      "ready": false,
+      "outside": 0,
+      "matched": 3
+    },
+    {
+      "id": "blocked",
+      "reports": [
+        {
+          "status": "passed",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        },
+        {
+          "status": "blocked",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {}
+        }
+      ],
+      "targets": [
+        {
+          "criterion": "operations.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "frontend.devices",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "finance.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        }
+      ],
+      "states": [
+        "blocked",
+        "blocked",
+        "blocked"
+      ],
+      "ready": false,
+      "outside": 0,
+      "matched": 3
+    },
+    {
+      "id": "one-case-incident",
+      "reports": [
+        {
+          "status": "passed",
+          "device": "PC",
+          "browser": "Chrome",
+          "role": "GERENTE",
+          "patches": {
+            "op.create": "failed"
+          }
+        }
+      ],
+      "targets": [
+        {
+          "criterion": "operations.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "frontend.devices",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "finance.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        }
+      ],
+      "states": [
+        "failed",
+        "declared_conformant",
+        "declared_conformant"
+      ],
+      "ready": false,
+      "outside": 0,
+      "matched": 3
+    },
+    {
+      "id": "ecmascript-whitespace",
+      "reports": [
+        {
+          "status": "passed",
+          "device": "﻿PC ",
+          "browser": " Chrome ",
+          "role": "GERENTE",
+          "patches": {}
+        }
+      ],
+      "targets": [
+        {
+          "criterion": "operations.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "frontend.devices",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        },
+        {
+          "criterion": "finance.acceptance",
+          "device": "PC",
+          "browser": "Chrome",
+          "operator_role": "GERENTE"
+        }
+      ],
+      "states": [
+        "declared_conformant",
+        "declared_conformant",
+        "declared_conformant"
+      ],
+      "ready": true,
+      "outside": 0,
+      "matched": 3
+    }
+  ]
+}

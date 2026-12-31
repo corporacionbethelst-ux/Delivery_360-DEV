@@ -7,6 +7,7 @@ import { useLocalReviewTask } from '@/hooks/useLocalReviewTask';
 import { readAcceptanceBatch } from '@/lib/local-evidence-file';
 import { matrixCases, matrixLabels, type AcceptanceMatrix, type MatrixFilter } from '@/lib/acceptance-matrix';
 import { acceptanceSummary, acceptanceSummaryCSV, downloadLocalEvidence } from '@/lib/local-evidence-export';
+import { AcceptanceCoverageReview } from '@/components/acceptance/AcceptanceCoverageReview';
 import { toast } from '@/lib/feedback';
 
 export function AcceptanceMatrixReview() {
@@ -45,6 +46,7 @@ export function AcceptanceMatrixReview() {
     {matrix && <div className="space-y-4" data-testid="acceptance-matrix">
       <div className="grid gap-3 sm:grid-cols-3">{[[matrix.report_count,'Informes declarados'],[matrix.declared_operator_count,'Cuentas declaradas'],[matrix.cases.filter(c=>c.conflicting_declarations).length,'Casos contradictorios']].map(([n,label])=><div key={label} className="min-w-0 rounded-xl border border-blue-200 bg-blue-50 p-4"><p className="text-sm">{label}</p><p className="mt-1 text-2xl font-bold">{n}</p></div>)}</div>
       <p className="break-all text-xs font-mono">{matrix.revision}</p>
+      <AcceptanceCoverageReview key={sequence.current} matrix={matrix} isCurrent={() => activeMatrix.current === matrix} />
       <SectionHeading icon={ListChecks} title="Criterios para revisión responsable" description="Un fallo o bloqueo prevalece sobre un conforme. Un equipo sin ejecutar conserva cobertura parcial." />
       <div className="grid gap-3 lg:grid-cols-3">{matrix.criteria.map(c=><article key={c.id} className="min-w-0 rounded-xl border border-indigo-200 bg-indigo-50 p-4"><h3 className="font-semibold">{c.title}</h3><p className="mt-2 text-sm">{c.ready_for_responsible_review?'Todos los casos conformes declarados':'Casos pendientes o incidencias'}</p><p className="mt-2 text-xs">{c.owner} · aceptación pendiente</p></article>)}</div>
       <div className="flex flex-wrap gap-2"><button type="button" className={styles.primaryButton} onClick={()=>download('json')}>Descargar matriz JSON</button><button type="button" className={styles.button} onClick={()=>download('csv')}>Descargar matriz CSV</button></div>

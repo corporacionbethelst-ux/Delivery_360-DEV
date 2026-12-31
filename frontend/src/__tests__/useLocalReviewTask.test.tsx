@@ -13,3 +13,16 @@ test('a role switch invalidates a read even between authorized roles',()=>{const
 test('credential replacement cannot make an older mounted review current again',()=>{const {result}=renderHook(()=>useLocalReviewTask());const guard=result.current();act(()=>storeTokens({...credentials,access_token:'replacement-token'}));expect(()=>guard()).toThrow();expect(()=>result.current()).toThrow();});
 test('logout rejects both old and new tasks',()=>{const {result}=renderHook(()=>useLocalReviewTask());const guard=result.current();act(()=>useAuthStore.setState({user:null,isAuthenticated:false}));expect(()=>guard()).toThrow();expect(()=>result.current()).toThrow();});
 test('a read completed after unmount is discarded',()=>{const {result,unmount}=renderHook(()=>useLocalReviewTask());const guard=result.current();unmount();expect(()=>guard()).toThrow();});
+
+test('an inactive manager cannot begin a local review', () => {
+  useAuthStore.setState({ user: { ...profile, is_active: false } });
+  const { result } = renderHook(() => useLocalReviewTask());
+  expect(() => result.current()).toThrow();
+});
+test('deactivation invalidates an already captured private task', () => {
+  const { result } = renderHook(() => useLocalReviewTask());
+  const guard = result.current();
+  act(() => useAuthStore.setState({ user: { ...profile, is_active: false } }));
+  expect(() => guard()).toThrow();
+  expect(() => result.current()).toThrow();
+});

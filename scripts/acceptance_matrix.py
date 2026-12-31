@@ -4,9 +4,9 @@ from collections import Counter
 import json
 from pathlib import Path
 try:
-    from scripts.local_acceptance import baseline, catalog, read_json, require, review, write_new
+    from scripts.local_acceptance import baseline, catalog, read_json, require, review, trim_text, write_new
 except ModuleNotFoundError:
-    from local_acceptance import baseline, catalog, read_json, require, review, write_new
+    from local_acceptance import baseline, catalog, read_json, require, review, trim_text, write_new
 
 MAX_REPORTS = 20
 STATES = ('not_run', 'passed', 'failed', 'blocked')
@@ -17,7 +17,7 @@ def matrix(reports, expected_revision):
     for index, data in enumerate(reports, 1):
         review(data, expected_revision)
         c = data['context']
-        identity = (c['operator_id'].lower(), c['operator_role'], c['revision'], c['device'].strip(), c['browser'].strip(), c['started_at'])
+        identity = (c['operator_id'].lower(), c['operator_role'], c['revision'], trim_text(c['device']), trim_text(c['browser']), c['started_at'])
         require(identity not in identities); identities.add(identity)
         origins.append({'source_index': index, 'context': dict(c), 'exported_at': data['exported_at']})
     cases = []

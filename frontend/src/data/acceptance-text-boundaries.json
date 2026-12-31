@@ -169,6 +169,48 @@
       "unit": "",
       "count": 1,
       "valid": true
+    },
+    {
+      "id": "device-c1-is-not-trim-space",
+      "field": "device",
+      "unit": "",
+      "count": 1,
+      "valid": true
+    },
+    {
+      "id": "device-bom-is-trim-space",
+      "field": "device",
+      "unit": "﻿",
+      "count": 1,
+      "valid": false
+    },
+    {
+      "id": "device-figure-is-trim-space",
+      "field": "device",
+      "unit": " ",
+      "count": 1,
+      "valid": false
+    },
+    {
+      "id": "browser-c1-is-not-trim-space",
+      "field": "browser",
+      "unit": "",
+      "count": 1,
+      "valid": true
+    },
+    {
+      "id": "browser-bom-is-trim-space",
+      "field": "browser",
+      "unit": "﻿",
+      "count": 1,
+      "valid": false
+    },
+    {
+      "id": "browser-figure-is-trim-space",
+      "field": "browser",
+      "unit": " ",
+      "count": 1,
+      "valid": false
     }
   ]
 }
