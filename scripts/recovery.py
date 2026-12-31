@@ -20,12 +20,15 @@ import time
 if __package__:
     from . import local_test
     from .recovery_timing import RehearsalTimer, objective_seconds
+    from .recovery_bundle import LIMIT, archive_manifest, load_bundle, read_bundle
+    from .recovery_point import CaptureClock
 else:
     import local_test
     from recovery_timing import RehearsalTimer, objective_seconds
+    from recovery_bundle import LIMIT, archive_manifest, load_bundle, read_bundle
+    from recovery_point import CaptureClock
 
 LABEL = "delivery360.recovery"
-LIMIT = 256 * 1024 * 1024
 FINANCIAL_TABLES = {
     "alembic_version",
     "local_test_instance",
@@ -79,75 +82,6 @@ def table_fingerprints(raw):
     if not tables:
         raise ValueError("No public COPY tables in the backup")
     return tables
-
-
-def archive_manifest(data):
-    if len(data) > LIMIT:
-        raise ValueError("El archivo de documentos supera el límite local")
-    result = {}
-    total = 0
-    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-        for member in archive:
-            path = PurePosixPath(member.name)
-            if (
-                path.is_absolute()
-                or ".." in path.parts
-                or "\\" in member.name
-                or member.issym()
-                or member.islnk()
-                or not (member.isfile() or member.isdir())
-            ):
-                raise ValueError("Ruta o tipo de documento no permitido")
-            name = str(path)
-            if (
-                name in result
-                or member.mode & 0o7000
-                or member.uid != 10001
-                or member.gid != 10001
-            ):
-                raise ValueError("Metadatos de documentos no válidos")
-            total += member.size
-            if total > LIMIT or len(result) >= 10000 or member.size > 32 * 1024 * 1024:
-                raise ValueError("Límites de documentos superados")
-            digest = None
-            if member.isfile():
-                f = archive.extractfile(member)
-                digest = hashlib.sha256(f.read()).hexdigest()
-            result[name] = {
-                "kind": "file" if member.isfile() else "directory",
-                "mode": member.mode,
-                "uid": member.uid,
-                "gid": member.gid,
-                "size": member.size,
-                "sha256": digest,
-            }
-    return result
-
-
-def load_bundle(path):
-    for name in ("manifest.json", "database.dump", "uploads.tar.gz"):
-        if (path / name).is_symlink() or not (path / name).is_file():
-            raise ValueError("Respaldo incompleto o enlace no permitido")
-    m = json.loads((path / "manifest.json").read_text())
-    if (
-        m.get("version") != 1
-        or m.get("backup_id") != identifier(path.name)
-        or not re.fullmatch("[a-f0-9]{16}", m.get("source_instance", ""))
-    ):
-        raise ValueError("Manifiesto de respaldo inválido")
-    for name in ("database.dump", "uploads.tar.gz"):
-        q = path / name
-        if (
-            q.stat().st_size > LIMIT
-            or hashlib.sha256(q.read_bytes()).hexdigest() != m["files"][name]["sha256"]
-        ):
-            raise ValueError("Integridad del respaldo no confirmada")
-    if (
-        not (path / "database.dump").read_bytes().startswith(b"PGDMP")
-        or archive_manifest((path / "uploads.tar.gz").read_bytes()) != m["uploads"]
-    ):
-        raise ValueError("Contenido de respaldo no confirmado")
-    return m
 
 
 class Recovery:
@@ -274,6 +208,7 @@ class Recovery:
 
     def backup(self):
         self.source_ready()
+        capture = CaptureClock()
         before = self.source_tables()
         volume = "delivery360-local-test-" + self.source["instance"] + "_test_uploads"
         uploads = self.tar(volume)
@@ -316,6 +251,7 @@ class Recovery:
                 for n, d in [("database.dump", dump), ("uploads.tar.gz", uploads)]
             },
             "consistency": "offline_local_lab_checked_before_and_after",
+            "capture_window": capture.finish(),
         }
         private(target / "manifest.json", json.dumps(manifest, indent=2))
         load_bundle(target)
@@ -420,7 +356,8 @@ class Recovery:
         web_image=None,
         chromium=None,
         browser_artifacts=None,
-        max_elapsed_seconds=None
+        max_elapsed_seconds=None,
+        expected_manifest_sha256=None
     ):
         if web_image and (not api_image or python):
             raise ValueError("Frontend restaurado requiere el modo de imágenes")
@@ -432,7 +369,15 @@ class Recovery:
         path = self.root / "backups" / identifier(backup_id)
         if path.is_symlink():
             raise ValueError("Directorio de respaldo no permitido")
-        m = load_bundle(path)
+        if expected_manifest_sha256 is not None and (
+            not isinstance(expected_manifest_sha256, str)
+            or not re.fullmatch(r"sha256:[a-f0-9]{64}", expected_manifest_sha256)
+        ):
+            raise ValueError("Digest de manifiesto independiente inválido")
+        bundle = read_bundle(path)
+        if expected_manifest_sha256 is not None and bundle.manifest_sha256 != expected_manifest_sha256:
+            raise ValueError("El manifiesto no coincide con el digest independiente")
+        m = bundle.manifest
         if m["source_instance"] != self.source["instance"]:
             raise ValueError("Respaldo de otra instancia local")
         accounts = json.loads(local_test.ACCOUNTS.read_text())
@@ -541,7 +486,7 @@ class Recovery:
                     "-d",
                     "test_recovery",
                 ],
-                data=(path / "database.dump").read_bytes(),
+                data=bundle.database,
             )
             checks.append("database_restored_after_final_postgres_start")
             if self.restored_tables() != m["tables"]:
@@ -592,7 +537,7 @@ class Recovery:
                     "-C",
                     "/target",
                 ],
-                data=(path / "uploads.tar.gz").read_bytes(),
+                data=bundle.uploads,
             )
             permissions = []
             for name, metadata in sorted(
@@ -644,7 +589,7 @@ class Recovery:
                 )
 
             if python:
-                api_config = self.native_api(run_dir, path, python, config)
+                api_config = self.native_api(run_dir, bundle.uploads, python, config)
             else:
                 private(
                     run_dir / "api.env",
@@ -822,6 +767,7 @@ class Recovery:
                 "version": 1,
                 "run_id": run_id,
                 "backup_id": backup_id,
+                "backup_manifest_sha256": bundle.manifest_sha256,
                 "backup_sha256": {
                     name: entry["sha256"] for name, entry in m["files"].items()
                 },
@@ -1027,13 +973,13 @@ class Recovery:
             source.read_text(),
         ]
 
-    def native_api(self, run_dir, path, python, config):
+    def native_api(self, run_dir, uploads_data, python, config):
         app = run_dir / "app"
         app.mkdir()
         uploads = app / "uploads"
         uploads.mkdir()
         # All members and sizes have been checked before creating resources.
-        with tarfile.open(path / "uploads.tar.gz", "r:gz") as archive:
+        with tarfile.open(fileobj=io.BytesIO(uploads_data), mode="r:gz") as archive:
             for member in archive:
                 target = uploads / str(PurePosixPath(member.name))
                 if member.isdir():
@@ -1119,6 +1065,7 @@ def main():
     mode.add_argument("--python", type=Path)
     restore.add_argument("--report", type=Path)
     restore.add_argument("--max-elapsed-seconds", type=lambda value: objective_seconds(int(value)))
+    restore.add_argument("--expected-manifest-sha256")
     restore.add_argument("--web-image")
     restore.add_argument("--chromium", type=Path)
     restore.add_argument("--browser-artifacts", type=Path)
@@ -1142,6 +1089,7 @@ def main():
             chromium=args.chromium,
             browser_artifacts=args.browser_artifacts,
             max_elapsed_seconds=args.max_elapsed_seconds,
+            expected_manifest_sha256=args.expected_manifest_sha256,
         )
         if args.report:
             args.report.parent.mkdir(parents=True, exist_ok=True)

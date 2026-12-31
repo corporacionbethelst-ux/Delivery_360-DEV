@@ -88,3 +88,42 @@ cierre, guarda los informes y luego devuelve error si lo excedió. La igualdad
 cumple sin redondear el valor comparado. Sin opción no hay objetivo implícito.
 El resultado nunca acredita RTO/RPO productivo; deben acordarse y medirse en el
 entorno definitivo. Los respaldos, volúmenes y reportes existentes se conservan.
+
+
+## Fase 5: bytes validados, copias negativas y antigüedad
+
+La validación abre cada componente sin seguir enlaces, exige archivos regulares
+sin hardlinks y detecta cambios durante la lectura. Los archivos de datos y el
+gzip descomprimido tienen límite de 256 MiB; manifiesto 2 MiB, cada documento
+32 MiB y hasta 10000 entradas. Son límites del laboratorio, no una política de
+producción. Se rechazan claves JSON duplicadas, tamaños declarados incoherentes,
+metadatos inválidos y conflictos de ruta. Backups versión 1 previos sin bytes
+explícitos o sin capture_window siguen admitidos; sin ventana no hay edad conocida.
+
+La restauración usa la instantánea de bytes comprobados para DB y documentos,
+incluido el modo nativo. --expected-manifest-sha256 permite fijar un digest de
+manifiesto conservado independientemente (formato sha256: seguido de 64 hex).
+Un valor distinto se rechaza antes de inspeccionar imágenes o crear recursos.
+No es firma ni comprobación de autenticidad del productor.
+
+Los respaldos nuevos conservan comienzo/fin UTC y duración de captura monotónica.
+Para revisar su antigüedad sin ejecutar Docker:
+
+```bash
+python scripts/recovery_point.py <ruta-backup> --expected-manifest-sha256 <sha256:hex> --reference-utc <fecha-UTC> --output <nuevo-informe.json>
+```
+
+--maximum-age-seconds agrega un objetivo local explícito entero de 1 a 2592000
+segundos. Sin la opción no se inventa un umbral. La edad se conserva como cadena
+decimal exacta desde el comienzo de la captura. Si falta la ventana, el resultado
+es desconocido; si hay objetivo y no se verifica, se conserva informe y devuelve
+código 2. No usa mtime, no mide pérdida de transacciones ni aprueba RPO productivo.
+Los archivos de salida son privados y exclusivos; no sobrescriben resultados.
+
+CI ensaya siete corrupciones sobre copias temporales nuevas y valida de nuevo
+el original. Conserva backup-faults.json y backup-point.json junto a results.json
+y objective-review.json. Las copias temporales propias se retiran al terminar;
+el respaldo original y los volúmenes se conservan. Luego se restaura el respaldo
+válido con digest fijado y las mismas comprobaciones funcionales previas.
+
+Ver infrastructure/recovery/README.md para el ejercicio definitivo y sus límites.
