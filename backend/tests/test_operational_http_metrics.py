@@ -293,7 +293,7 @@ def test_factory_installs_observation_without_new_http_routes():
 
     app = create_app()
     assert any(item.cls is OperationalHTTPMiddleware for item in app.user_middleware)
-    assert sum(route.path == "/metrics" for route in app.routes) == 1
+    assert set(app.openapi()["paths"]["/metrics"]) == {"get"}
 
 
 def test_real_export_roundtrips_through_the_independent_loopback_parser(monkeypatch):
