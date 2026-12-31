@@ -46,8 +46,10 @@ local_provider_readiness.py restringe el transporte al laboratorio marcado y
 sus rutas de salud/login/perfil/diagnóstico. Comprueba imagen y cuatro cuentas
 con identidad distinta, autorización y conservación de tablas operativas.
 Solo modifica los metadatos de autenticación inherentes al login. Conserva un
-hash canónico del DTO, no un supuesto hash del cuerpo HTTP original. En CI forma
-parte del paso de lecturas y se conserva en browser-real/providers/readiness.json.
+hash canónico del DTO, no un supuesto hash del cuerpo HTTP original. En CI tiene
+un paso independiente con --wait-request-window antes de los otros recorridos;
+respeta la ventana vigente de 61 segundos. El recorrido siguiente también espera
+su ventana propia. Se conserva en browser-real/providers/readiness.json.
 No envía notificaciones ni invoca SDK.
 
 ## Aceptación, ambigüedad y limpieza

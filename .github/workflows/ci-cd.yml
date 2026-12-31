@@ -1136,6 +1136,12 @@ jobs:
         run: |
           python scripts/local_test.py init
           python scripts/local_test.py up
+      - name: Inspect provider diagnostics with real roles in an independent request window
+        id: provider_scope
+        timeout-minutes: 3
+        env:
+          SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/local_provider_readiness.py --revision "$SOURCE_REVISION" --wait-request-window --output browser-real/providers/readiness.json
       - name: Verify fifty distinct authenticated rider sessions and owned orders
         id: rider_capacity
         timeout-minutes: 5
@@ -1447,7 +1453,6 @@ jobs:
           python scripts/local_read_benchmark.py --profile operational-pages --wait-request-window --output browser-real/performance/operational-pages.json
           python scripts/local_capacity_burst.py --workers 50 --wait-request-window --output browser-real/performance/capacity-burst.json
           python scripts/local_role_reads.py --wait-request-window --output browser-real/performance/authenticated-roles.json
-          python scripts/local_provider_readiness.py --revision "$GITHUB_SHA" --output browser-real/providers/readiness.json
       - name: Restore the offline backup and verify the application on isolated copies
         id: recovery
         run: |
@@ -1508,6 +1513,7 @@ jobs:
         env:
           SCENARIO_RESULTS: >-
             {
+              "provider_scope": "${{ steps.provider_scope.outcome }}",
               "sessions": "${{ steps.sessions.outcome }}",
               "mail_otp": "${{ steps.mail_otp.outcome }}",
               "lifecycle": "${{ steps.lifecycle.outcome }}",

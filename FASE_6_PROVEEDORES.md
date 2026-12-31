@@ -50,3 +50,9 @@ Cloud continúa sin arrancar; checkout, stash y respaldos locales quedan intacto
 
 Ver infrastructure/providers/README.md, backend/NOTIFICATION_PROVIDERS.md y
 AVANCE_FASE_6.md.
+
+La inspección tiene un escenario CI propio, con ventana de solicitudes aislada,
+antes de los otros recorridos. Se conservan los cuatro benchmarks, sus cinco
+minutos y el límite previo de 92 minutos del job. El resumen exige 50 escenarios;
+un fallo/omisión de inspección impide aprobar el conjunto. Los fallos muestran
+solo una etapa fija, sin excepciones, URLs, cuerpos o credenciales.

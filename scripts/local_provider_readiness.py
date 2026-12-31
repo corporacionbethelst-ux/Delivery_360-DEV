@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import time
 from uuid import UUID
 
 if __package__:
@@ -18,6 +19,21 @@ else:
 PATH = "/api/v1/notifications/providers/diagnostics"
 ROLES = ("SUPERADMIN", "GERENTE", "OPERADOR", "REPARTIDOR")
 ERROR = "Local provider inspection rejected; private details omitted."
+STAGES = {"target", "authentication", "identity", "snapshot", "anonymous_access", "role_access", "diagnostic_schema"}
+
+
+class InspectionFailure(ValueError):
+    def __init__(self, stage):
+        self.stage = stage if stage in STAGES else "target"
+        super().__init__(ERROR)
+
+
+def checked(stage, call):
+    try:
+        return call()
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
+        raise InspectionFailure(stage) from None
+
 
 
 class ProviderClient(bench.Client):
@@ -29,40 +45,40 @@ def run(tool, revision, selection):
     selected = selected_channels(selection)
     if type(revision) is not str or not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError(ERROR)
-    image = bench.verify_target(tool)
+    image = checked("target", lambda: bench.verify_target(tool))
     clients, identities = {}, set()
     for role in ROLES:
-        client = bench.authenticated_client(tool, role, ProviderClient)
-        status, body, error = client.request("/api/v1/auth/me")
+        client = checked("authentication", lambda: bench.authenticated_client(tool, role, ProviderClient))
+        status, body, error = checked("identity", lambda: client.request("/api/v1/auth/me"))
         identity = body.get("id") if isinstance(body, dict) else None
         if (error or status != 200 or type(identity) is not str
                 or str(UUID(identity)) != identity or identity in identities
                 or body.get("role") != role):
-            raise ValueError(ERROR)
+            raise InspectionFailure("identity")
         identities.add(identity)
         clients[role] = client
-    before = bench.snapshot(tool, "operational-pages")
+    before = checked("snapshot", lambda: bench.snapshot(tool, "operational-pages"))
     anonymous = ProviderClient(tool.source["api_port"])
-    status, _, _ = anonymous.request(PATH)
+    status, _, _ = checked("anonymous_access", lambda: anonymous.request(PATH))
     if status != 401:
-        raise ValueError(ERROR)
+        raise InspectionFailure("anonymous_access")
     access = {"anonymous": status}
     primary = None
     for role in ROLES:
-        status, body, error = clients[role].request(PATH)
+        status, body, error = checked("role_access", lambda: clients[role].request(PATH))
         expected = 200 if role in ("SUPERADMIN", "GERENTE") else 403
         if status != expected:
-            raise ValueError(ERROR)
+            raise InspectionFailure("role_access")
         access[role] = status
         if expected == 200:
             if error:
-                raise ValueError(ERROR)
-            review(body, selected)
+                raise InspectionFailure("role_access")
+            checked("diagnostic_schema", lambda: review(body, selected))
             if role == "SUPERADMIN":
                 primary = body
-    after = bench.snapshot(tool, "operational-pages")
+    after = checked("snapshot", lambda: bench.snapshot(tool, "operational-pages"))
     if before != after or primary is None:
-        raise ValueError(ERROR)
+        raise InspectionFailure("snapshot")
     canonical = json.dumps(primary, sort_keys=True, separators=(",", ":")).encode()
     return dict(
         schema=1, scope="local_notification_provider_inspection",
@@ -81,16 +97,22 @@ def main():
     parser.add_argument("--revision", required=True)
     parser.add_argument("--channel", action="append", default=[])
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--wait-request-window", action="store_true")
     args = parser.parse_args()
     try:
         selected_channels(args.channel)
         if (not re.fullmatch(r"[a-f0-9]{40}", args.revision)
                 or args.output.exists() or args.output.is_symlink()):
             raise ValueError(ERROR)
+        if args.wait_request_window:
+            for _ in range(61):
+                time.sleep(1)
         tool = bench.recovery.Recovery()
         result = run(tool, args.revision, args.channel)
         args.output.parent.mkdir(parents=True, exist_ok=True)
         write_report(args.output, result)
+    except InspectionFailure as error:
+        parser.exit(1, "Local provider inspection rejected at " + error.stage + "; private details omitted.\n")
     except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
         parser.exit(1, ERROR + "\n")
     print("Real provider diagnostics inspected; no external activation or delivery.")

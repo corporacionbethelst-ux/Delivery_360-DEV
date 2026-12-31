@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 
 SCENARIOS = (
+    ("provider_scope", "Inspección local de proveedores, permisos y ventana independiente"),
     ("sessions", "Sesiones, permisos y reinicio"),
     ("mail_otp", "Correo OTP local con TLS y buzón privado"),
     ("lifecycle", "Ciclo de órdenes"),

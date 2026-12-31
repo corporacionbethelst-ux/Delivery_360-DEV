@@ -1,5 +1,8 @@
 """A diagnostic reader cannot become a dispatch client or approve a provider."""
 import copy
+import io
+from pathlib import Path
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
@@ -62,3 +65,39 @@ class LocalProviderReadinessTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     tool.run(Mock(), revision, channels)
             verify.assert_not_called()
+
+    def test_cli_waits_before_constructing_the_lab_client(self):
+        with tempfile.TemporaryDirectory() as directory:
+            events = []
+            output = Path(directory) / "result.json"
+            argv = ["inspect", "--revision", "a" * 40, "--wait-request-window", "--output", str(output)]
+            def sleep(seconds):
+                self.assertEqual(seconds, 1)
+                events.append("wait")
+            def construct():
+                events.append("construct")
+                return Mock()
+            with patch("sys.argv", argv), patch.object(tool.time, "sleep", side_effect=sleep), \
+                 patch.object(tool.bench.recovery, "Recovery", side_effect=construct), \
+                 patch.object(tool, "run", return_value={"scope": "test"}), \
+                 patch.object(tool, "write_report"), patch("sys.stdout", new=io.StringIO()):
+                tool.main()
+            self.assertEqual(events, ["wait"] * 61 + ["construct"])
+
+    def test_cli_failure_stage_is_fixed_and_never_echoes_private_exception(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "result.json"
+            argv = ["inspect", "--revision", "a" * 40, "--output", str(output)]
+            for stage in ("target", "authentication"):
+                target = Mock(side_effect=ValueError("private-path secret-token")) if stage == "target" else Mock(return_value="sha256:" + "a" * 64)
+                auth = Mock(side_effect=ValueError("private-path secret-token"))
+                with self.subTest(stage=stage), patch("sys.argv", argv), \
+                     patch.object(tool.bench.recovery, "Recovery"), \
+                     patch.object(tool.bench, "verify_target", target), \
+                     patch.object(tool.bench, "authenticated_client", auth), \
+                     patch("sys.stderr", new=io.StringIO()) as stderr, self.assertRaises(SystemExit):
+                    tool.main()
+                self.assertIn("at " + stage, stderr.getvalue())
+                self.assertNotIn("private-path", stderr.getvalue())
+                self.assertNotIn("secret-token", stderr.getvalue())
+                self.assertFalse(output.exists())
