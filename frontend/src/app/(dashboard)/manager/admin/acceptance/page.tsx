@@ -20,6 +20,8 @@ import { isPhaseOneCase } from '@/lib/phase-one-acceptance';
 import { PhaseTwoAcceptanceGuide } from '@/components/acceptance/PhaseTwoAcceptanceGuide';
 import { isPhaseTwoCase } from '@/lib/phase-two-acceptance';
 import { acceptanceHandoff } from '@/lib/acceptance-handoff';
+import { closureHandoff, CLOSURE_DOWNLOAD_NOTICE } from '@/lib/production-closure';
+import { ProductionClosureGuide } from '@/components/acceptance/ProductionClosureGuide';
 
 import { acceptanceCriteria, visibleAcceptanceCases, type AcceptanceFilter } from '@/lib/acceptance-triage';
 
@@ -117,19 +119,20 @@ function AcceptanceCenter() {
       validateContext(next); setCaseScope('all'); setFilter('all'); setContext(next); toast.info('Ronda local iniciada. Descarga los resultados antes de cerrar sesión.');
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo iniciar la ronda.'); }
   };
-  const download = (handoff = false) => {
+  const download = (kind: 'report' | 'handoff' | 'closure' = 'report') => {
+    const handoff = kind === 'handoff', closure = kind === 'closure';
     let url: string | undefined;
     try {
       const task = assertOwner();
       if (!context || context.operator_id !== user!.id || context.operator_role !== user!.role) throw new Error('Inicia una ronda con la sesión actual.');
-      const report = handoff ? acceptanceHandoff(context, results) : JSON.stringify(makeReport(context, results), null, 2) + '\n';
+      const report = handoff ? acceptanceHandoff(context, results) : closure ? closureHandoff(context, results) : JSON.stringify(makeReport(context, results), null, 2) + '\n';
       task.assertCurrent();
-      url = URL.createObjectURL(new Blob([report], { type: handoff ? 'text/markdown;charset=utf-8' : 'application/json' }));
+      url = URL.createObjectURL(new Blob([report], { type: handoff || closure ? 'text/markdown;charset=utf-8' : 'application/json' }));
       const anchor = document.createElement('a'); anchor.href = url;
-      anchor.download = `delivery360-${handoff ? 'recorrido' : 'aceptacion'}-${context.revision.slice(0, 12)}.${handoff ? 'md' : 'json'}`;
+      anchor.download = `delivery360-${handoff ? 'recorrido' : closure ? 'cierre' : 'aceptacion'}-${context.revision.slice(0, 12)}.${handoff || closure ? 'md' : 'json'}`;
       document.body.appendChild(anchor);
       try { task.assertCurrent(); anchor.click(); } finally { anchor.remove(); }
-      toast.info(handoff ? 'Recorrido preparado para descargar. Incluye los 15 casos sin observaciones ni cuentas; la aceptación sigue pendiente.' : 'Informe preparado para descargar. Comprueba que guardaste el archivo; sigue pendiente de revisión.');
+      toast.info(closure ? CLOSURE_DOWNLOAD_NOTICE : handoff ? 'Recorrido preparado para descargar. Incluye los 15 casos sin observaciones ni cuentas; la aceptación sigue pendiente.' : 'Informe preparado para descargar. Comprueba que guardaste el archivo; sigue pendiente de revisión.');
     } catch { setError('No se pudo descargar el informe. Revisa la sesión y las observaciones de los casos fallidos o bloqueados; después vuelve a intentarlo.'); }
     finally { if (url) { const captured = url; window.setTimeout(() => URL.revokeObjectURL(captured), 1000); } }
   };
@@ -159,7 +162,8 @@ function AcceptanceCenter() {
       <div className="flex flex-wrap gap-3">
         {!context ? <button type="button" className={styles.primaryButton} disabled={importing || !!preview} onClick={start}>Iniciar ronda</button> : <>
           <button type="button" className={styles.primaryButton} onClick={() => download()}><Download className="h-4 w-4" aria-hidden="true" />Descargar informe JSON</button>
-          <button type="button" className={styles.button} onClick={() => download(true)}><ClipboardList className="h-4 w-4" aria-hidden="true" />Descargar recorrido de aceptación</button>
+          <button type="button" className={styles.button} onClick={() => download('handoff')}><ClipboardList className="h-4 w-4" aria-hidden="true" />Descargar recorrido de aceptación</button>
+          <button type="button" className={styles.button} onClick={() => download('closure')}><ListChecks className="h-4 w-4" aria-hidden="true" />Descargar plan de cierre</button>
           <button type="button" className={styles.button} onClick={() => setConfirmReset(true)}>Preparar otra ronda</button>
         </>}
       </div>
@@ -171,6 +175,7 @@ function AcceptanceCenter() {
       <p className="text-sm text-slate-600">Puedes descargar resultados parciales. Un fallo o bloqueo requiere una observación. Ninguna selección modifica órdenes, pagos ni el porcentaje verificado.</p>
       <div className="rounded-xl border border-cyan-200 bg-gradient-to-r from-cyan-50 to-blue-50 p-4 text-sm text-slate-700"><strong className="text-blue-950">Una revisión conjunta, tres responsables.</strong> El recorrido descargable reúne los 15 casos con su página, acción, resultado esperado y estado declarado. Comparte ese recorrido sin observaciones ni cuentas; conserva los informes JSON privados para revisar las incidencias.</div>
     </section>
+    <ProductionClosureGuide results={results} onReview={id => reviewCase(id)} />
     <PhaseOneAcceptanceGuide results={results} focused={caseScope === 'phase1'} onSelect={id => reviewCase(id, 'phase1')}
       onFocus={() => focusScope('phase1')} onShowAll={() => focusScope('all')} />
     <PhaseTwoAcceptanceGuide results={results} focused={caseScope === 'phase2'} onSelect={id => reviewCase(id, 'phase2')}

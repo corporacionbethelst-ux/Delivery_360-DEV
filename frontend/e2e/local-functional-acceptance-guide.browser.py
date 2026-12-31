@@ -47,7 +47,8 @@ def main():
     accounts = json.loads(local_test.ACCOUNTS.read_text())
     base = "http://localhost:" + str(tool.source["web_port"])
     api = "http://localhost:" + str(tool.source["api_port"]) + "/api/v1"
-    checks, screens, downloads, errors, writes, rejected, plans = (
+    checks, screens, downloads, errors, writes, rejected, plans, closures = (
+        [],
         [],
         [],
         [],
@@ -136,15 +137,17 @@ def main():
                 screens += result["screenshots"]
                 downloads += result["downloads"]
                 plans += result["capacity_plans"]
+                closures += result["closure_plans"]
                 c.close()
         browser.close()
     after = tool.source_tables()
     assert all(after[k] == v for k, v in before.items())
     assert (
-        len(checks) == 52
-        and len(screens) == 32
+        len(checks) == 60
+        and len(screens) == 36
         and len(downloads) == 4
         and len(plans) == 4
+        and len(closures) == 4
         and not errors
         and not writes
         and not rejected
@@ -159,6 +162,7 @@ def main():
                 screenshots=screens,
                 downloads=downloads,
                 capacity_plans=plans,
+                closure_plans=closures,
                 page_errors=errors,
                 business_writes=writes,
                 rejected=rejected,
@@ -177,7 +181,7 @@ def main():
         + "\n"
     )
     print(
-        "PASS53 real functional guide checks,32captures,4partial declarations,4capacityplans,30protected tables unchanged"
+        "PASS61 real functional guide checks,36captures,4partial declarations,4capacityplans,4closureplans,30protected tables unchanged"
     )
 
 

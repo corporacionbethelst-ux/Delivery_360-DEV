@@ -1,0 +1,119 @@
+{
+  "schema": 1,
+  "phases": [
+    {
+      "id": 1,
+      "title": "Operación e interfaz"
+    },
+    {
+      "id": 2,
+      "title": "Finanzas USD/VES"
+    },
+    {
+      "id": 3,
+      "title": "Infraestructura y seguridad"
+    },
+    {
+      "id": 4,
+      "title": "Monitoreo y capacidad"
+    },
+    {
+      "id": 5,
+      "title": "Copias y recuperación"
+    },
+    {
+      "id": 6,
+      "title": "Proveedores habilitados"
+    }
+  ],
+  "criteria": [
+    {
+      "id": "operations.acceptance",
+      "phase": 1,
+      "scope": "local",
+      "after": []
+    },
+    {
+      "id": "frontend.devices",
+      "phase": 1,
+      "scope": "local",
+      "after": []
+    },
+    {
+      "id": "finance.acceptance",
+      "phase": 2,
+      "scope": "local",
+      "after": []
+    },
+    {
+      "id": "infrastructure.server-domain",
+      "phase": 3,
+      "scope": "environment",
+      "after": []
+    },
+    {
+      "id": "infrastructure.tls-secrets",
+      "phase": 3,
+      "scope": "environment",
+      "after": [
+        "infrastructure.server-domain"
+      ]
+    },
+    {
+      "id": "infrastructure.staging",
+      "phase": 3,
+      "scope": "environment",
+      "after": [
+        "infrastructure.tls-secrets"
+      ]
+    },
+    {
+      "id": "security.production-review",
+      "phase": 3,
+      "scope": "environment",
+      "after": [
+        "infrastructure.tls-secrets",
+        "infrastructure.staging"
+      ]
+    },
+    {
+      "id": "infrastructure.monitoring",
+      "phase": 4,
+      "scope": "environment",
+      "after": [
+        "infrastructure.staging"
+      ]
+    },
+    {
+      "id": "capacity.target-hardware",
+      "phase": 4,
+      "scope": "environment",
+      "after": [
+        "infrastructure.server-domain"
+      ]
+    },
+    {
+      "id": "recovery.production-drill",
+      "phase": 5,
+      "scope": "environment",
+      "after": [
+        "infrastructure.server-domain"
+      ]
+    },
+    {
+      "id": "providers.scope-config",
+      "phase": 6,
+      "scope": "environment",
+      "after": []
+    },
+    {
+      "id": "providers.homologation",
+      "phase": 6,
+      "scope": "environment",
+      "after": [
+        "providers.scope-config",
+        "infrastructure.staging"
+      ]
+    }
+  ]
+}

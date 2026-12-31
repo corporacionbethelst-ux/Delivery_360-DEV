@@ -1,7 +1,10 @@
 """Functional acceptance navigation: declarations stay separate from verified readiness."""
 
 import argparse
+import hashlib
 import json
+import subprocess
+import sys
 from pathlib import Path
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -24,7 +27,7 @@ def dismiss_info(page, message):
 
 
 def _exercise(page, base, out, role, width, actor, revision):
-    checks, screens, downloads, plans = [], [], [], []
+    checks, screens, downloads, plans, closures = [], [], [], [], []
     tag = role + "-" + str(width)
     page.goto(base + ROUTE, wait_until="domcontentloaded")
     expect(
@@ -198,6 +201,46 @@ def _exercise(page, base, out, role, width, actor, revision):
     expect(page.get_by_label("Resultado: Referencia BCV y cotización", exact=True)).to_have_value("passed")
     expect(page.get_by_role("region",name="Avance verificado",exact=True)).to_contain_text("66%")
     checks.append(tag + ":five financial phase cases and landscape controls preserve hidden operation results, all15export and unchanged verified readiness")
+    closure_board = page.get_by_role("region", name="Plan de cierre por fases", exact=True)
+    click(page, "Ver plan de cierre")
+    expect(closure_board.locator("[data-closure-criterion]")).to_have_count(12)
+    expect(closure_board.locator("[data-closure-phase]")).to_have_count(6)
+    expect(closure_board.get_by_test_id("closure-baseline")).to_have_text("66%")
+    expect(closure_board.get_by_test_id("closure-local-ready")).to_have_text("0/3")
+    click(page, "Cierres locales · 3")
+    expect(closure_board.locator("[data-closure-criterion]")).to_have_count(3)
+    local = json.loads((Path(__file__).resolve().parents[1] / "src/data/production-acceptance.json").read_text())
+    operation = next(c for c in local["pending"] if c["id"] == "operations.acceptance")
+    click(page, "Ver recorridos: " + operation["title"])
+    page.wait_for_function("document.activeElement?.id === 'acceptance-case-op.create'")
+    expect(page.get_by_label("Observación: Crear una orden USD", exact=True)).to_have_value("Incidencia controlada sin datos privados")
+    click(page, "Entorno y proveedores · 9")
+    expect(closure_board.locator("[data-closure-criterion]")).to_have_count(9)
+    expect(closure_board.get_by_role("button", name="Entorno y proveedores · 9", exact=True)).to_have_attribute("aria-pressed", "true")
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    name = "closure-" + tag + ".png"
+    closure_board.screenshot(path=str(out / name), animations="disabled")
+    screens.append(name)
+    checks.append(tag + ":six-phase closure filters and existing-case navigation preserve partial declarations and66percent baseline")
+    with page.expect_download() as event:
+        click(page, "Descargar plan de cierre")
+    closure_file = event.value
+    assert closure_file.failure() is None
+    name = "closure-" + tag + ".md"
+    closure_file.save_as(out / name)
+    closures.append(name)
+    closure_text = (out / name).read_text()
+    assert closure_text.count("\n### ") == 12 and closure_text.count("\n## Fase ") == 6
+    assert all("### " + item["id"] + ":" in closure_text for item in local["pending"])
+    assert revision in closure_text and "23/35 (66%)" in closure_text
+    assert all(secret not in closure_text for secret in (actor, "Incidencia controlada sin datos privados", "Laboratorio controlado", "Chromium"))
+    assert "Ninguna descarga aprueba criterios" in closure_text
+    dismiss_info(page, "Plan de cierre preparado para descargar: 12 criterios, sin observaciones ni cuentas. La aceptación sigue pendiente.")
+    click(page, "Todos los cierres")
+    expect(closure_board.locator("[data-closure-criterion]")).to_have_count(12)
+    click(page, "Ocultar plan de cierre")
+    expect(page.get_by_test_id("declared-count")).to_have_text("1/15")
+    checks.append(tag + ":closure download includes all12criteria despite environment filter and omits private notes and account metadata")
     with page.expect_download() as event:
         click(page, "Descargar informe JSON")
     download = event.value
@@ -243,6 +286,20 @@ def _exercise(page, base, out, role, width, actor, revision):
         page,
         "Recorrido preparado para descargar. Incluye los 15 casos sin observaciones ni cuentas; la aceptación sigue pendiente.",
     )
+    report_path = out / ("declaration-" + tag + ".json")
+    review_dir = out / ("closure-review-" + tag)
+    reviewed = subprocess.run(
+        [sys.executable, str(Path(__file__).resolve().parents[2] / "scripts/acceptance_closure.py"),
+         str(report_path), "--expected-report-sha256", "sha256:" + hashlib.sha256(report_path.read_bytes()).hexdigest(),
+         "--expected-revision", revision, "--output-dir", str(review_dir)],
+        capture_output=True, text=True,
+    )
+    assert reviewed.returncode == 0, "Offline closure review rejected; private payload omitted"
+    reviewed_plan = json.loads((review_dir / "closure.json").read_text())
+    assert (reviewed_plan["pending_count"], reviewed_plan["local_ready_count"], reviewed_plan["baseline"]["percent"]) == (12, 0, 66)
+    assert reviewed_plan["acceptance_verified"] is reviewed_plan["authenticity_verified"] is reviewed_plan["changes_readiness"] is False
+    without_export_time = lambda text: "\n".join(line for line in text.splitlines() if not line.startswith("Exportado UTC: "))
+    assert without_export_time((review_dir / "closure.md").read_text()) == without_export_time(closure_text)
     checks.append(
         tag
         + ":export remains a partial15case operator declaration with no approval or readiness change"
@@ -322,6 +379,8 @@ def _exercise(page, base, out, role, width, actor, revision):
         + ":credential withdrawal retires the complete private guide and export controls"
     )
     expect(help_dialog).to_have_count(0)
+    expect(closure_board).to_have_count(0)
+    expect(page.get_by_role("button", name="Descargar plan de cierre", exact=True)).to_have_count(0)
     checks.append(
         tag
         + ":OTP guidance opens and closes without declarations and its private portal retires with credentials"
@@ -331,7 +390,7 @@ def _exercise(page, base, out, role, width, actor, revision):
         + ":approved one-second reference retains the full round and cannot grant production capacity"
     )
     return dict(
-        checks=checks, screenshots=screens, downloads=downloads, capacity_plans=plans
+        checks=checks, screenshots=screens, downloads=downloads, capacity_plans=plans, closure_plans=closures
     )
 
 
@@ -368,7 +427,7 @@ def main():
     base = a.base_url.rstrip("/")
     assert urlparse(base).hostname in ("localhost", "127.0.0.1")
     a.artifacts_dir.mkdir(parents=True, exist_ok=True)
-    checks, screens, downloads, errors, writes, plans = [], [], [], [], [], []
+    checks, screens, downloads, errors, writes, plans, closures = [], [], [], [], [], [], []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(
             executable_path=a.chromium, args=["--no-sandbox", "--disable-dev-shm-usage"]
@@ -437,13 +496,15 @@ def main():
                 screens += result["screenshots"]
                 downloads += result["downloads"]
                 plans += result["capacity_plans"]
+                closures += result["closure_plans"]
                 c.close()
         browser.close()
     assert (
-        len(checks) == 52
-        and len(screens) == 32
+        len(checks) == 60
+        and len(screens) == 36
         and len(downloads) == 4
         and len(plans) == 4
+        and len(closures) == 4
         and not errors
         and not writes
     )
@@ -454,6 +515,7 @@ def main():
                 screenshots=screens,
                 downloads=downloads,
                 capacity_plans=plans,
+                closure_plans=closures,
                 page_errors=errors,
                 business_writes=writes,
                 synthetic_api=True,
@@ -465,7 +527,7 @@ def main():
         + "\n"
     )
     print(
-        "PASS52 functional guide checks,32captures,4partial declarations and4capacityplans,no business writes"
+        "PASS60 functional guide checks,36captures,4partial declarations,4capacityplans,4closureplans,no business writes"
     )
 
 

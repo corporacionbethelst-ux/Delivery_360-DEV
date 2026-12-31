@@ -296,3 +296,53 @@ it("blocks a financial declaration export from an inactive live profile",()=>{
   expect(screen.getByRole("dialog",{name:"Revisa la ronda"})).toHaveTextContent("No se pudo descargar");
   expect(URL.createObjectURL).not.toHaveBeenCalled();
 });
+
+async function closureDownloadedText() {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(Error('read failed'));
+    reader.readAsText(downloaded!);
+  });
+}
+it('downloads all twelve closure criteria from a filtered round without private notes or accounts', async () => {
+  render(<Page />); start();
+  fireEvent.change(screen.getByLabelText('Resultado: Crear una orden USD'), { target: { value: 'failed' } });
+  fireEvent.change(screen.getByLabelText('Observación: Crear una orden USD'), { target: { value: 'PRIVATE CLOSURE INCIDENT' } });
+  click('Ver plan de cierre'); click('Entorno y proveedores · 9');
+  click('Trabajar fase 2 · 5 casos'); click('Descargar plan de cierre');
+  const text = await closureDownloadedText();
+  expect(downloaded?.type).toBe('text/markdown;charset=utf-8');
+  expect(text.match(/^### /gm)).toHaveLength(12);
+  for (const secret of [owner, 'PRIVATE CLOSURE INCIDENT', 'Linux', 'Chrome']) expect(text).not.toContain(secret);
+  expect(text).toContain('23/35 (66%)'); expect(text).toContain('Revisar fallos o bloqueos');
+  expect(jest.mocked(toast.info).mock.calls.at(-1)?.[0]).toContain('12 criterios, sin observaciones ni cuentas');
+  expect(screen.getByTestId('declared-count')).toHaveTextContent('0/15');
+  click('Volver a los 15 casos');
+  expect(screen.getByLabelText('Observación: Crear una orden USD')).toHaveValue('PRIVATE CLOSURE INCIDENT');
+});
+it.each(['actor', 'role', 'logout', 'inactive', 'credentials'])('refuses a retained closure download after %s', change => {
+  render(<Page />); start(); const button = screen.getByRole('button', { name: 'Descargar plan de cierre' });
+  if (change === 'actor') mockAuth = { ...mockAuth, user: { ...mockAuth.user, id: '22222222-2222-4222-8222-222222222222' } };
+  if (change === 'role') mockAuth = { ...mockAuth, user: { ...mockAuth.user, role: 'OPERADOR' } };
+  if (change === 'logout') mockAuth = { ...mockAuth, isAuthenticated: false };
+  if (change === 'inactive') mockAuth = { ...mockAuth, user: { ...mockAuth.user, is_active: false } };
+  if (change === 'credentials') localStorage.setItem('access_token', 'unobserved-phase7');
+  act(() => fireEvent.click(button)); expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+it('keeps invalid failed notes in the round and shows a central error before closure download', () => {
+  render(<Page />); start(); fireEvent.change(screen.getAllByRole('combobox')[0], { target: { value: 'failed' } });
+  click('Descargar plan de cierre');
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog', { name: 'Revisa la ronda' })).toHaveTextContent('observaciones');
+  expect(screen.getByTestId('closure-local-ready')).toHaveTextContent('0/3');
+});
+it('retires an expanded closure plan and its export control with credential generation', () => {
+  render(<Page />); start(); click('Ver plan de cierre'); click('Cierres locales · 3');
+  expect(document.querySelectorAll('[data-closure-criterion]')).toHaveLength(3);
+  act(() => storeTokens({ access_token: 'closure-new', refresh_token: 'closure-refresh' }));
+  expect(document.querySelectorAll('[data-closure-criterion]')).toHaveLength(0);
+  expect(screen.getByRole('button', { name: 'Ver plan de cierre' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('button', { name: 'Descargar plan de cierre' })).not.toBeInTheDocument();
+  expect(screen.getByTestId('closure-local-ready')).toHaveTextContent('0/3');
+});
