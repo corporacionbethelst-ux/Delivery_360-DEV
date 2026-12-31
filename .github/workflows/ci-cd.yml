@@ -67,6 +67,7 @@ jobs:
           pip install -r requirements-dev.txt
       
       - name: Verify private operational telemetry before the full regression
+        id: operational-http-preflight
         env:
           DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
           TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
@@ -306,7 +307,7 @@ jobs:
           retention-days: 14
 
       - name: Run tests
-        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' && steps.zone-metadata-preflight.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.operational-http-preflight.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' && steps.zone-metadata-preflight.outcome == 'success' }}
         run: |
           cd backend
           pytest tests/ -v --cov=app --cov-report=xml --cov-report=html --durations=20

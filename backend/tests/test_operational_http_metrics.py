@@ -145,7 +145,8 @@ async def test_slow_success_is_not_counted_in_the_one_second_bucket():
         for family in text_string_to_metric_families(metrics.render().decode())
         for sample in family.samples
         if sample.name == "delivery360_operational_http_duration_seconds_bucket"
-        and sample.labels == {
+        and sample.labels
+        == {
             "endpoint": "profile",
             "outcome": "success",
             "le": "1.0",
@@ -269,9 +270,10 @@ def test_concurrent_recording_and_export_keep_counter_and_histogram_coherent():
             for sample in family.samples
             if sample.labels == {"endpoint": "profile", "outcome": "success"}
         }
-        assert samples["delivery360_operational_http_requests_total"] == samples[
-            "delivery360_operational_http_duration_seconds_count"
-        ]
+        assert (
+            samples["delivery360_operational_http_requests_total"]
+            == samples["delivery360_operational_http_duration_seconds_count"]
+        )
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(record, range(100)))
@@ -303,9 +305,7 @@ def test_real_export_roundtrips_through_the_independent_loopback_parser(monkeypa
         metrics.observe(endpoint, "success", 0.2)
     report = parse_metrics(metrics.render(), require_observed=True)
     assert report["observations"]["profile"]["success"]["requests"] == 1
-    assert report["observations"]["profile"]["success"][
-        "within_one_server_second"
-    ] == 1
+    assert report["observations"]["profile"]["success"]["within_one_server_second"] == 1
     assert report["production_capacity_verified"] is False
     assert report["client_latency_verified"] is False
 
