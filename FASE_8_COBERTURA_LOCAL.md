@@ -58,8 +58,8 @@ modales centrales; los avisos mantienen las notificaciones existentes.
 
 ## Cuenta, sesión y selección
 
-Se refuerza la frontera común de páginas de Gerente y las tareas de revisión
-para exigir cuenta activa. La desactivación retira la pantalla privada y sus
+La frontera común incorpora una comprobación explícita de cuenta activa en las
+rutas de aceptación y revisión. Las tareas de revisión también la exigen. La desactivación retira la pantalla privada y sus
 portales; los callbacks antiguos tampoco pueden leer/exportar entre renders.
 Se mantienen verificaciones de cuenta, rol, credenciales, desmontaje y selección.
 

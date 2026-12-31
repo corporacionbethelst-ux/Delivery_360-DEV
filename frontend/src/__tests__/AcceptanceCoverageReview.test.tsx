@@ -1,3 +1,4 @@
+import { TextEncoder } from 'util';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AcceptanceCoverageReview } from '@/components/acceptance/AcceptanceCoverageReview';
 import { ManagerPageBoundary } from '@/components/layout/ManagerPageBoundary';
@@ -11,10 +12,11 @@ import { credentials, deferred, profile } from '../../test-utils/realtime';
 jest.mock('@/lib/local-evidence-file', () => ({ readLocalEvidence: jest.fn() }));
 jest.mock('@/lib/feedback', () => ({ toast: { info: jest.fn() } }));
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: jest.fn() }) }));
+Object.assign(globalThis, { TextEncoder });
 const sha = 'a'.repeat(40), read = jest.mocked(readLocalEvidence);
 const matrix = () => acceptanceMatrix([makeReport({ revision: sha, device: 'PC', browser: 'Chrome', operator_id: '11111111-1111-4111-8111-111111111111', operator_role: 'GERENTE', started_at: '2026-12-23T00:00:00.000Z' }, initialResults().map(r => ({ ...r, status: 'passed' as const })), '2026-12-23T00:01:00.000Z')], sha);
 const plan = () => ({ schema: 1, format: 'delivery360.acceptance-coverage-plan', revision: sha, targets: coverageCriteria.map(c => ({ criterion: c.id, device: 'PC', browser: 'Chrome', operator_role: 'GERENTE' })) });
-const click = (name: string) => fireEvent.click(screen.getByRole('button', { name, exact: true }));
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const open = () => fireEvent.click(screen.getByText('Planificar cobertura local'));
 function add(device = 'PC') {
   fireEvent.change(screen.getByLabelText('Dispositivo esperado'), { target: { value: device } });
@@ -83,7 +85,7 @@ test('invalid imports retain the complete current plan and omit the file payload
 });
 test('credential withdrawal removes an open plan review through the private boundary', async () => {
   read.mockResolvedValue(JSON.stringify(plan()));
-  render(<ManagerPageBoundary scope="coverage"><AcceptanceCoverageReview matrix={matrix()} isCurrent={() => true} /></ManagerPageBoundary>);
+  render(<ManagerPageBoundary scope="coverage" requireActive><AcceptanceCoverageReview matrix={matrix()} isCurrent={() => true} /></ManagerPageBoundary>);
   open(); fireEvent.change(screen.getByLabelText('Importar plan de cobertura'), { target: { files: [new File(['{}'], 'plan.json')] } });
   await screen.findByRole('dialog', { name: 'Revisar plan de cobertura' });
   act(() => { localStorage.removeItem('access_token'); localStorage.removeItem('refresh_token'); window.dispatchEvent(new StorageEvent('storage', { key: 'access_token' })); });
@@ -92,7 +94,7 @@ test('credential withdrawal removes an open plan review through the private boun
 
 test('deactivation retires an open private coverage review and its export controls', async () => {
   read.mockResolvedValue(JSON.stringify(plan()));
-  render(<ManagerPageBoundary scope="coverage-active"><AcceptanceCoverageReview matrix={matrix()} isCurrent={() => true} /></ManagerPageBoundary>);
+  render(<ManagerPageBoundary scope="coverage-active" requireActive><AcceptanceCoverageReview matrix={matrix()} isCurrent={() => true} /></ManagerPageBoundary>);
   open(); add();
   fireEvent.change(screen.getByLabelText('Importar plan de cobertura'), { target: { files: [new File(['{}'], 'plan.json')] } });
   await screen.findByRole('dialog', { name: 'Revisar plan de cobertura' });

@@ -2,7 +2,7 @@
 
 Bloque técnico: cobertura explícita por criterio/equipo/navegador/rol, detección
 de evidencia ausente e incidencias fuera del plan, revisión offline por hashes
-y retirada de evidencias al desactivar la cuenta. El PR registra fuente final,
+y retirada de evidencias locales al desactivar la cuenta. El PR registra fuente final,
 CI, publicación previa e integración efectivas.
 
 | Frente | Verificado | Avance | Pendiente |

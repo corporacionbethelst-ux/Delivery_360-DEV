@@ -27,7 +27,7 @@ import { acceptanceCriteria, visibleAcceptanceCases, type AcceptanceFilter } fro
 
 const labels = { not_run: 'Sin ejecutar', passed: 'Conforme declarado', failed: 'Falló', blocked: 'Bloqueado' };
 export default function AcceptancePage() {
-  return <ManagerPageBoundary scope="local-acceptance"><AcceptanceCenter /></ManagerPageBoundary>;
+  return <ManagerPageBoundary scope="local-acceptance" requireActive><AcceptanceCenter /></ManagerPageBoundary>;
 }
 function AcceptanceCenter() {
   const user = useAuthStore(s => s.user);
