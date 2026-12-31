@@ -108,6 +108,11 @@ nuevos logins: noventa controles y 42 capturas sobre el frontend de producción,
 los bytes originales y conserva las 28 tablas protegidas. Son requisitos del
 recorrido; el cierre del PR registra la ejecución efectiva.
 
+La revisión de evidencias sobre producción se ejecuta antes del lote completo
+con límite propio de cinco minutos para recibir errores de esta pantalla antes.
+Se conserva una sola ejecución, el resto del lote y el límite previo de cuarenta
+minutos del job. Los selectores declaran nombres accesibles explícitos.
+
 No se cambian los cincuenta escenarios nativos, sus ventanas, cuotas o tiempos.
 La guía funcional de fase 7 mantiene 60/61 controles y 36 capturas. Permanecen
 ambos ensayos de cincuenta repartidores/900 segundos; combinado con quince

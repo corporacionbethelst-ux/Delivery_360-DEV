@@ -1033,6 +1033,11 @@ jobs:
           # That unrelated feed can return 403 and block apt before browser setup.
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           python scripts/ci_browser_dependencies.py --output browser-artifacts/browser-setup.json
+      - name: Verify explicit acceptance coverage before the full browser regression
+        timeout-minutes: 5
+        run: |
+          chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
+          python frontend/e2e/evidence-review.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/evidence-review
       - name: Verify production assets, form validation and catalog regressions
         run: |
           chromium=$(python -c 'from playwright.sync_api import sync_playwright; p = sync_playwright().start(); print(p.chromium.executable_path); p.stop()')
@@ -1092,7 +1097,6 @@ jobs:
           python frontend/e2e/acceptance-resume.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/acceptance-resume
           python frontend/e2e/dashboard-export.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/dashboard-export
           python frontend/e2e/dashboard-report.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/dashboard-report
-          python frontend/e2e/evidence-review.browser.py --base-url http://127.0.0.1:3072 --chromium "$chromium" --artifacts-dir browser-artifacts/evidence-review
       - name: Verify bounded legacy fleet catalogs in the production browser
         timeout-minutes: 5
         run: |

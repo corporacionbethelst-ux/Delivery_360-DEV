@@ -50,6 +50,7 @@ def exercise(page,directory,revision,operational,role,width):
     coverage.get_by_label('Dispositivo esperado',exact=True).fill('Equipo de revisión')
     coverage.get_by_label('Navegador esperado',exact=True).fill('Navegador de revisión')
     coverage.get_by_role('button',name='Agregar objetivo de cobertura',exact=True).click()
+    expect(coverage.get_by_test_id('coverage-matched')).to_contain_text('1/1')
     coverage.get_by_label('Criterio de cobertura',exact=True).select_option('frontend.devices')
     coverage.get_by_label('Dispositivo esperado',exact=True).fill('Equipo faltante')
     coverage.get_by_role('button',name='Agregar objetivo de cobertura',exact=True).click()
