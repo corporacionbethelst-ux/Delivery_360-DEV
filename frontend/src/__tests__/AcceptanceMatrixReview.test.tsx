@@ -24,13 +24,13 @@ test.each(['storage','focus'])('an idle %s observation retires visible data thro
 
 test('an inactive live profile cannot start a private batch read', () => {
   render(<AcceptanceMatrixReview />);
-  useAuthStore.setState({ user: { ...profile, is_active: false } });
+  act(() => useAuthStore.setState({ user: { ...profile, is_active: false } }));
   select(); expect(read).not.toHaveBeenCalled(); expect(screen.queryByTestId('acceptance-matrix')).toBeNull();
 });
 test('deactivation during a private read cannot publish its preview', async () => {
   const pending = deferred<ReturnType<typeof value>>(); read.mockReturnValue(pending.promise);
   render(<AcceptanceMatrixReview />); select();
-  useAuthStore.setState({ user: { ...profile, is_active: false } });
+  act(() => useAuthStore.setState({ user: { ...profile, is_active: false } }));
   await act(async () => pending.resolve(value()));
   expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.queryByTestId('acceptance-matrix')).toBeNull();
 });

@@ -1,7 +1,7 @@
 # Fase 8: cobertura explícita y acceso activo a evidencias locales
 
 Base: fase 7 integrada por PR #501, main 5a18b228951f3579b1858452bfee0e79330d26b1.
-Su CI fuente y publicación se verifican antes de publicar este bloque. El cierre
+Su CI fuente y publicación se verifican antes de integrar este bloque. El cierre
 del PR de fase 8 registra los resultados efectivos y el merge real.
 
 ## Problema y comportamiento

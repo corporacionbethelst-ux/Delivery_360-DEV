@@ -47,9 +47,9 @@ test('rejects duplicates centrally and clears only after explicit confirmation',
 });
 test.each(['actor', 'role', 'inactive', 'credentials', 'selection'])('refuses captured coverage downloads after %s', change => {
   let current = true; render(<AcceptanceCoverageReview matrix={matrix()} isCurrent={() => current} />); open(); add();
-  if (change === 'actor') useAuthStore.setState({ user: { ...profile, id: 'other' } });
-  if (change === 'role') useAuthStore.setState({ user: { ...profile, role: 'OPERADOR' } });
-  if (change === 'inactive') useAuthStore.setState({ user: { ...profile, is_active: false } });
+  if (change === 'actor') act(() => useAuthStore.setState({ user: { ...profile, id: 'other' } }));
+  if (change === 'role') act(() => useAuthStore.setState({ user: { ...profile, role: 'OPERADOR' } }));
+  if (change === 'inactive') act(() => useAuthStore.setState({ user: { ...profile, is_active: false } }));
   if (change === 'credentials') localStorage.setItem('access_token', 'unobserved-coverage-change');
   if (change === 'selection') current = false;
   click('Descargar cobertura JSON'); expect(URL.createObjectURL).not.toHaveBeenCalled();
