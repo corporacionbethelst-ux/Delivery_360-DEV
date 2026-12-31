@@ -86,10 +86,12 @@ test('invalid imports retain the complete current plan and omit the file payload
 test('credential withdrawal removes an open plan review through the private boundary', async () => {
   read.mockResolvedValue(JSON.stringify(plan()));
   render(<ManagerPageBoundary scope="coverage" requireActive><AcceptanceCoverageReview matrix={matrix()} isCurrent={() => true} /></ManagerPageBoundary>);
-  open(); fireEvent.change(screen.getByLabelText('Importar plan de cobertura'), { target: { files: [new File(['{}'], 'plan.json')] } });
+  open(); add(); fireEvent.change(screen.getByLabelText('Importar plan de cobertura'), { target: { files: [new File(['{}'], 'plan.json')] } });
   await screen.findByRole('dialog', { name: 'Revisar plan de cobertura' });
   act(() => { localStorage.removeItem('access_token'); localStorage.removeItem('refresh_token'); window.dispatchEvent(new StorageEvent('storage', { key: 'access_token' })); });
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); expect(screen.queryByRole('region', { name: 'Cobertura de aceptación local' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); expect(screen.queryByTestId('acceptance-coverage')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Descargar cobertura JSON' })).not.toBeInTheDocument();
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
 });
 
 test('deactivation retires an open private coverage review and its export controls', async () => {
