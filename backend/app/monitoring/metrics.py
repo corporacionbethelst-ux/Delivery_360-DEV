@@ -10,6 +10,7 @@ from prometheus_client import (
 
 from app.core.rate_limiter import rate_limiter
 from app.monitoring.password_metrics import password_work_metrics
+from app.monitoring.operational_http import operational_http_metrics
 from app.monitoring.redis_rate_metrics import redis_rate_metrics
 
 metrics_router = APIRouter()
@@ -45,6 +46,7 @@ async def metrics():
             + local_rate_metrics()
             + password_work_metrics()
             + redis_rate_metrics(rate_limiter)
+            + operational_http_metrics.render()
         ),
         media_type=CONTENT_TYPE_LATEST,
         headers={"Cache-Control": "no-store"},

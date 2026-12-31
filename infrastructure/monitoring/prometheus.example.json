@@ -1,0 +1,41 @@
+{
+  "global": {
+    "scrape_interval": "15s",
+    "evaluation_interval": "15s"
+  },
+  "rule_files": [
+    "rules.json"
+  ],
+  "scrape_configs": [
+    {
+      "job_name": "delivery360-api",
+      "metrics_path": "/metrics",
+      "scheme": "http",
+      "follow_redirects": false,
+      "honor_labels": false,
+      "honor_timestamps": false,
+      "scrape_timeout": "4s",
+      "sample_limit": 1200,
+      "body_size_limit": "128KB",
+      "label_limit": 12,
+      "label_name_length_limit": 100,
+      "label_value_length_limit": 128,
+      "static_configs": [
+        {
+          "targets": [
+            "127.0.0.1:8000"
+          ]
+        }
+      ],
+      "metric_relabel_configs": [
+        {
+          "source_labels": [
+            "__name__"
+          ],
+          "regex": "delivery360_(operational_http_.*|password_work_.*|redis_rate_.*|rate_limiter_local_.*)",
+          "action": "keep"
+        }
+      ]
+    }
+  ]
+}
