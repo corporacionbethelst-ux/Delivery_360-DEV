@@ -53,9 +53,11 @@ async def exercise(status=200, duration=1.25):
     async def app(original_scope, original_receive, send):
         assert original_scope["query_string"] == b"token=PRIVATE_QUERY"
         assert original_receive is receive
-        await send({"type": "http.response.start", "status": status, "headers": []})
         await send(
-            {"type": "http.response.body", "body": b"PRIVATE", "more_body": True}
+            {"type": "http.response.start", "status": status, "headers": []},
+        )
+        await send(
+            {"type": "http.response.body", "body": b"PRIVATE", "more_body": True},
         )
         await send({"type": "http.response.body", "body": b"DONE"})
 
@@ -103,20 +105,37 @@ def test_unrelated_routes_and_methods_allocate_no_series(path, method):
 
 @pytest.mark.parametrize(
     "status,outcome",
-    [(200, "success"), (201, "success"), (307, "redirect"),
-     (401, "client_error"), (429, "client_error"), (500, "server_error")],
+    [
+        (200, "success"),
+        (201, "success"),
+        (307, "redirect"),
+        (401, "client_error"),
+        (429, "client_error"),
+        (500, "server_error"),
+    ],
 )
 async def test_full_stream_is_observed_once_with_the_actual_outcome(status, outcome):
     metrics, sent = await exercise(status)
     assert [message["type"] for message in sent] == [
-        "http.response.start", "http.response.body", "http.response.body"
+        "http.response.start",
+        "http.response.body",
+        "http.response.body",
     ]
-    assert values(metrics, "delivery360_operational_http_requests_total",
-                  outcome=outcome) == [1]
-    assert values(metrics, "delivery360_operational_http_duration_seconds_count",
-                  outcome=outcome) == [1]
-    assert values(metrics, "delivery360_operational_http_duration_seconds_sum",
-                  outcome=outcome) == [1.25]
+    assert values(
+        metrics,
+        "delivery360_operational_http_requests_total",
+        outcome=outcome,
+    ) == [1]
+    assert values(
+        metrics,
+        "delivery360_operational_http_duration_seconds_count",
+        outcome=outcome,
+    ) == [1]
+    assert values(
+        metrics,
+        "delivery360_operational_http_duration_seconds_sum",
+        outcome=outcome,
+    ) == [1.25]
 
 
 async def test_slow_success_is_not_counted_in_the_one_second_bucket():
@@ -127,7 +146,9 @@ async def test_slow_success_is_not_counted_in_the_one_second_bucket():
         for sample in family.samples
         if sample.name == "delivery360_operational_http_duration_seconds_bucket"
         and sample.labels == {
-            "endpoint": "profile", "outcome": "success", "le": "1.0"
+            "endpoint": "profile",
+            "outcome": "success",
+            "le": "1.0",
         }
     )
     assert sample.value == 0
@@ -149,8 +170,11 @@ async def test_original_exceptions_are_preserved_and_never_count_as_success(fail
         await OperationalHTTPMiddleware(app, metrics)(scope(), receive, send)
     assert raised.value is original
     outcome = "interrupted" if failure is asyncio.CancelledError else "server_error"
-    assert values(metrics, "delivery360_operational_http_requests_total",
-                  outcome=outcome) == [1]
+    assert values(
+        metrics,
+        "delivery360_operational_http_requests_total",
+        outcome=outcome,
+    ) == [1]
     assert values(metrics, "delivery360_operational_http_requests_total") == [0]
     assert "PRIVATE_EXCEPTION" not in metrics.render().decode()
 
@@ -160,7 +184,9 @@ async def test_failed_transport_and_incomplete_bodies_are_not_successes():
         metrics = OperationalHTTPMetrics()
 
         async def app(_scope, _receive, send):
-            await send({"type": "http.response.start", "status": 200, "headers": []})
+            await send(
+                {"type": "http.response.start", "status": 200, "headers": []},
+            )
 
         async def send(_message):
             if fail_send:
@@ -171,8 +197,11 @@ async def test_failed_transport_and_incomplete_bodies_are_not_successes():
                 await OperationalHTTPMiddleware(app, metrics)(scope(), receive, send)
         else:
             await OperationalHTTPMiddleware(app, metrics)(scope(), receive, send)
-        assert values(metrics, "delivery360_operational_http_requests_total",
-                      outcome="interrupted") == [1]
+        assert values(
+            metrics,
+            "delivery360_operational_http_requests_total",
+            outcome="interrupted",
+        ) == [1]
         assert values(metrics, "delivery360_operational_http_requests_total") == [0]
 
 
@@ -188,7 +217,9 @@ async def test_telemetry_failure_cannot_change_a_successful_business_response(
     sent = []
 
     async def app(_scope, _receive, send):
-        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send(
+            {"type": "http.response.start", "status": 200, "headers": []},
+        )
         await send({"type": "http.response.body", "body": b"BUSINESS"})
 
     async def send(message):
@@ -206,9 +237,8 @@ async def test_export_has_fixed_labels_no_private_values_and_no_shared_registry(
     for endpoint in ENDPOINTS:
         metrics.observe(endpoint, "success", 0.1)
     text = metrics.render().decode()
-    assert all(value not in text for value in (
-        "PRIVATE", RIDER, "authorization", "token=", PROFILE
-    ))
+    for private in ("PRIVATE", RIDER, "authorization", "token=", PROFILE):
+        assert private not in text
     labels = [
         sample.labels
         for family in text_string_to_metric_families(text)
@@ -217,8 +247,10 @@ async def test_export_has_fixed_labels_no_private_values_and_no_shared_registry(
     assert all(set(label) <= {"endpoint", "outcome", "le"} for label in labels)
     assert all(label.get("endpoint") in ENDPOINTS for label in labels if label)
     assert all(label.get("outcome") in OUTCOMES for label in labels if label)
-    assert values(OperationalHTTPMetrics(),
-                  "delivery360_operational_http_requests_total") == [0]
+    assert values(
+        OperationalHTTPMetrics(),
+        "delivery360_operational_http_requests_total",
+    ) == [0]
     monkeypatch.setattr(exporter, "operational_http_metrics", metrics)
     response = await exporter.metrics()
     assert response.headers["cache-control"] == "no-store"
@@ -231,8 +263,12 @@ def test_concurrent_recording_and_export_keep_counter_and_histogram_coherent():
     def record(_):
         metrics.observe("profile", "success", 0.01)
         families = list(text_string_to_metric_families(metrics.render().decode()))
-        samples = {s.name: s.value for f in families for s in f.samples
-                   if s.labels == {"endpoint": "profile", "outcome": "success"}}
+        samples = {
+            sample.name: sample.value
+            for family in families
+            for sample in family.samples
+            if sample.labels == {"endpoint": "profile", "outcome": "success"}
+        }
         assert samples["delivery360_operational_http_requests_total"] == samples[
             "delivery360_operational_http_duration_seconds_count"
         ]
@@ -279,7 +315,9 @@ async def test_post_response_background_failure_does_not_retime_a_sent_response(
     original = RuntimeError("PRIVATE_BACKGROUND")
 
     async def app(_scope, _receive, send):
-        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send(
+            {"type": "http.response.start", "status": 200, "headers": []},
+        )
         await send({"type": "http.response.body", "body": b"DONE"})
         raise original
 
@@ -293,4 +331,7 @@ async def test_post_response_background_failure_does_not_retime_a_sent_response(
         await middleware(scope(), receive, send)
     assert raised.value is original
     assert values(metrics, "delivery360_operational_http_requests_total") == [1]
-    assert values(metrics, "delivery360_operational_http_duration_seconds_sum") == [0.25]
+    assert values(
+        metrics,
+        "delivery360_operational_http_duration_seconds_sum",
+    ) == [0.25]
