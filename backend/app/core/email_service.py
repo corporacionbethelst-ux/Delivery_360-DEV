@@ -94,18 +94,33 @@ async def send_smtp_email(
             local_hostname="delivery360",
         )
 
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + settings.SMTP_TIMEOUT_SECONDS
+
         async def deliver():
             await client.connect()
-            result = await client.send_message(
+            return await client.send_message(
                 message, sender=sender, recipients=[recipient]
             )
-            await client.quit()
-            return result
 
-        refused, _ = await asyncio.wait_for(
+        result = await asyncio.wait_for(
             deliver(), timeout=settings.SMTP_TIMEOUT_SECONDS
         )
-        if refused:
+        accepted = (
+            type(result) is tuple
+            and len(result) == 2
+            and type(result[0]) is dict
+            and not result[0]
+            and isinstance(result[1], str)
+        )
+        try:
+            remaining = deadline - loop.time()
+            if remaining > 0:
+                await asyncio.wait_for(client.quit(), timeout=remaining)
+        except Exception:
+            # QUIT is cleanup, not a second acknowledgement of DATA.
+            logger.warning("SMTP email transport cleanup failed")
+        if not accepted:
             logger.warning("SMTP email rejected")
             return False
     except Exception:
@@ -116,7 +131,10 @@ async def send_smtp_email(
         # connect() in the pinned client can fail after opening the transport
         # (STARTTLS/auth). Close explicitly even before context entry succeeds.
         if client is not None:
-            client.close()
+            try:
+                client.close()
+            except Exception:
+                logger.warning("SMTP email transport cleanup failed")
     logger.info("SMTP email accepted")
     return True
 
