@@ -88,3 +88,18 @@ Se solicitan RPO/RTO explícitos; el límite local previo de 600 segundos no los
 sustituye. Sin servidor ni dominio, recovery.production-drill sigue 0/1. La base
 permanece 23/35 (66%). Cerrar solo ese criterio llevaría a 24/35 (69%); con los
 cierres anteriores del plan, a 33/35 (94%), siempre con evidencia responsable.
+
+
+## Fase 6: contratos de proveedores y alcance propuesto
+
+El bloque técnico refuerza la aceptación explícita de FCM/Twilio/SMTP, preserva
+aceptaciones parciales y separa acuse de mensaje de fallos de limpieza. Añade
+revisión offline del diagnóstico e inspección real de permisos en el laboratorio,
+sin activar canales ni enviar a destinatarios externos. Ver FASE_6_PROVEEDORES.md
+y AVANCE_FASE_6.md; el cierre del PR registra pruebas y merge efectivos.
+
+Se solicita elegir canales/proveedor SMTP. Los criterios providers.scope-config
+y providers.homologation siguen 0/2 hasta configuración y ensayos autorizados
+en destino. La base permanece 23/35 (66%). Cerrar solo estos dos llevaría a 25/35
+(71%); con todos los cierres previos del plan se llegaría a 35/35 (100%).
+Los seis bloques técnicos no sustituyen las doce aceptaciones externas pendientes.

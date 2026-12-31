@@ -43,6 +43,7 @@ async def check_providers():
     )
     push_calls = []
     sms_calls = []
+    sms_reply = {"sid": "SM" + "0" * 32, "status": "queued"}
 
     def push_body(client, method, **kwargs):
         assert client.timeout == 7.0 and method == "post"
@@ -57,7 +58,7 @@ async def check_providers():
         assert kwargs["data"]["To"] == "+15557654321"
         assert kwargs["data"]["Body"] == "Offline body"
         sms_calls.append(True)
-        return Response(201, json.dumps({"sid": "SM" + "0" * 32, "status": "queued"}))
+        return Response(201, json.dumps(sms_reply))
 
     with patch.object(providers, "settings", config), patch.object(
         credentials, "Certificate", return_value=OfflineCredential()
@@ -76,13 +77,20 @@ async def check_providers():
             assert sorted(push_calls) == ["offline-one", "offline-two"]
             assert await providers.send_sms("+15557654321", "Offline body")
             assert len(sms_calls) == 1
+            for status, expected in (
+                ("accepted", True), ("delivered", True), (None, False),
+                ("unknown", False), ("failed", False), ([], False),
+            ):
+                sms_reply["status"] = status
+                assert await providers.send_sms("+15557654321", "Offline body") is expected
+            assert len(sms_calls) == 7
             certificate.assert_called_once_with(config.FCM_CREDENTIALS_JSON_PATH)
             config.NOTIFICATIONS_ENABLED = False
             assert not await providers.send_sms("+15557654321", "Offline body")
             assert not (
                 await providers.send_push(["offline-one"], "T", "B", {})
             ).accepted
-            assert len(push_calls) == 2 and len(sms_calls) == 1
+            assert len(push_calls) == 2 and len(sms_calls) == 7
         finally:
             firebase.delete_app(app)
 

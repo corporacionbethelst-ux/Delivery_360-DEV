@@ -66,7 +66,7 @@ de rollback todavía puede duplicar mensajes: siguen pendientes idempotencia
 por proveedor, outbox y conciliación.
 
 ENVIADO significa aceptación: al menos un dispositivo en PUSH o una respuesta
-SMS con SID y sin estado failed/undelivered/canceled. No significa recepción
+SMS con SID y estado de salida reconocido (ver fase 6). No significa recepción
 por todos los dispositivos ni lectura. Una respuesta parcial no conserva aún
 un ledger individual de cada dispositivo ni reintenta solo los no aceptados.
 Los fallos de red/cuota y los lotes con respuesta malformada no invalidan todos
@@ -229,3 +229,26 @@ que anuncia Redis no disponible conserva el polling; un pong no prueba salud de
 Redis ni aceptación por FCM/SMTP/Twilio. Los cierres 1008/4001 conservan la limpieza
 y no se reintentan como simples timeouts. La revocación de cuenta sigue siendo
 la de la entrega 48 y no se sustituye por un temporizador del navegador.
+
+
+## Respuestas explícitas y cierre SMTP (fase 6)
+
+FCM exige success de tipo bool; un valor truthy no acredita aceptación. Un true
+con excepción contradictoria queda sin confirmar. Lecturas fallidas de propiedades,
+respuesta de lote malformada o fallo al construir un lote no borran los resultados
+válidos de otros lotes/elementos. Solo false con UnregisteredError es token inválido.
+
+SMS requiere SID y estado de salida accepted/scheduled/queued/sending/sent/delivered/read.
+Estado ausente, desconocido, entrante o malformado no acredita ENVIADO. No cambia
+el presupuesto de reintentos ni convierte un acuse en confirmación de recepción.
+Los SDK instalados se prueban además con estados ausentes/desconocidos y malformados,
+con transporte sustituido y sockets bloqueados.
+
+El transporte SMTP compartido conserva el acuse de DATA aunque QUIT falle o
+agote el presupuesto restante. close fallido no oculta un rechazo o cancelación
+original. La cancelación sigue propagándose; aceptación externa y persistencia
+SQL no se vuelven atómicas. No se añade idempotencia externa ni outbox.
+
+Ver infrastructure/providers/README.md para propuesta de canales e inspección
+local. Los informes nunca acreditan activación, credenciales, recepción ni
+homologación productiva; el alcance de canales requiere decisión del negocio.

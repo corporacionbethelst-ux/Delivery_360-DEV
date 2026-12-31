@@ -19,11 +19,11 @@ class BrowserSummaryTests(unittest.TestCase):
     def test_complete_success_is_explicit_and_source_bound(self):
         statuses = {key: "success" for key, _ in summary.SCENARIOS}
         data, markdown = summary.report(statuses, REVISION, "123")
-        self.assertEqual(data["total"], 49)
-        self.assertEqual(data["counts"]["success"], 49)
+        self.assertEqual(data["total"], 50)
+        self.assertEqual(data["counts"]["success"], 50)
         self.assertTrue(data["all_scenarios_succeeded"])
         self.assertEqual(data["source_revision"], REVISION)
-        self.assertIn("Aprobados: 49/49", markdown)
+        self.assertIn("Aprobados: 50/50", markdown)
 
     def test_failure_cancellation_and_skip_never_become_success(self):
         for outcome in ("failure", "cancelled", "skipped", ""):
@@ -32,14 +32,32 @@ class BrowserSummaryTests(unittest.TestCase):
                 statuses["sessions"] = outcome
                 data, _ = summary.report(statuses, REVISION, "123")
                 self.assertFalse(data["all_scenarios_succeeded"])
-                self.assertEqual(data["counts"]["success"], 48)
+                self.assertEqual(data["counts"]["success"], 49)
                 self.assertEqual(data["counts"][outcome], 1)
 
     def test_missing_steps_remain_unexecuted(self):
         data, markdown = summary.report({}, REVISION, "123")
-        self.assertEqual(data["counts"][""], 49)
+        self.assertEqual(data["counts"][""], 50)
         self.assertFalse(data["all_scenarios_succeeded"])
-        self.assertIn("Sin ejecutar: 49", markdown)
+        self.assertIn("Sin ejecutar: 50", markdown)
+
+    def test_provider_inspection_is_required_in_its_own_unchanged_request_budget(self):
+        statuses = {key: "success" for key, _ in summary.SCENARIOS}
+        statuses["provider_scope"] = "failure"
+        data, _ = summary.report(statuses, REVISION, "123")
+        self.assertFalse(data["all_scenarios_succeeded"])
+        self.assertEqual(data["counts"]["success"], 49)
+        workflow = yaml.load((ROOT / ".github/workflows/ci-cd.yml").read_text(), Loader=yaml.BaseLoader)
+        job = workflow["jobs"]["local-functional-test"]
+        step = next(s for s in job["steps"] if s.get("id") == "provider_scope")
+        self.assertEqual(job["timeout-minutes"], "92")
+        self.assertEqual(step["timeout-minutes"], "3")
+        self.assertNotIn("continue-on-error", step)
+        self.assertIn("--wait-request-window", step["run"])
+        self.assertIn('--revision "$SOURCE_REVISION"', step["run"])
+        self.assertEqual(step["env"]["SOURCE_REVISION"], "${{ github.event.pull_request.head.sha || github.sha }}")
+        next_step = job["steps"][job["steps"].index(step) + 1]
+        self.assertIn("--wait-request-window", next_step["run"])
 
     def test_unreviewed_metadata_is_rejected_without_echoing_payloads(self):
         for outcomes, revision, run in (
@@ -83,7 +101,7 @@ class BrowserSummaryTests(unittest.TestCase):
         statuses["fleet_catalog_reads"] = "failure"
         data, _ = summary.report(statuses, REVISION, "123")
         self.assertFalse(data["all_scenarios_succeeded"])
-        self.assertEqual(data["counts"]["success"], 48)
+        self.assertEqual(data["counts"]["success"], 49)
         workflow = yaml.load(
             (ROOT / ".github/workflows/ci-cd.yml").read_text(), Loader=yaml.BaseLoader
         )
@@ -109,7 +127,7 @@ class BrowserSummaryTests(unittest.TestCase):
         statuses["functional_guide"] = "failure"
         data, _ = summary.report(statuses, REVISION, "123")
         self.assertFalse(data["all_scenarios_succeeded"])
-        self.assertEqual(data["counts"]["success"], 48)
+        self.assertEqual(data["counts"]["success"], 49)
         workflow = yaml.load(
             (ROOT / ".github/workflows/ci-cd.yml").read_text(), Loader=yaml.BaseLoader
         )

@@ -77,6 +77,17 @@ jobs:
           cd backend
           black --check --diff app/core/operational_http_contract.py app/monitoring/operational_http.py app/monitoring/metrics.py app/main.py
           pytest tests/test_operational_http_metrics.py -q
+      - name: Verify provider reply contracts and SMTP acknowledgement before the full suite
+        id: provider-response-preflight
+        env:
+          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
+          DEBUG: "true"
+        run: |
+          cd backend
+          black --check --diff app/core/email_service.py app/services/notification_providers.py
+          pytest tests/test_notification_response_contract.py tests/test_smtp_acknowledgement.py -q
       - name: Verify vehicle creation receipts with real PostgreSQL before the full suite
         env:
           DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
@@ -307,7 +318,7 @@ jobs:
           retention-days: 14
 
       - name: Run tests
-        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.operational-http-preflight.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' && steps.zone-metadata-preflight.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.backend-dependencies.outcome == 'success' && steps.operational-http-preflight.outcome == 'success' && steps.provider-response-preflight.outcome == 'success' && steps.native-telemetry-preflight.outcome == 'success' && steps.api-surface-preflight.outcome == 'success' && steps.order-read-preflight.outcome == 'success' && steps.order-creation-preflight.outcome == 'success' && steps.policy-checkpoint-preflight.outcome == 'success' && steps.zone-metadata-preflight.outcome == 'success' }}
         run: |
           cd backend
           pytest tests/ -v --cov=app --cov-report=xml --cov-report=html --durations=20
@@ -1125,6 +1136,12 @@ jobs:
         run: |
           python scripts/local_test.py init
           python scripts/local_test.py up
+      - name: Inspect provider diagnostics with real roles in an independent request window
+        id: provider_scope
+        timeout-minutes: 3
+        env:
+          SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/local_provider_readiness.py --revision "$SOURCE_REVISION" --wait-request-window --output browser-real/providers/readiness.json
       - name: Verify fifty distinct authenticated rider sessions and owned orders
         id: rider_capacity
         timeout-minutes: 5
@@ -1496,6 +1513,7 @@ jobs:
         env:
           SCENARIO_RESULTS: >-
             {
+              "provider_scope": "${{ steps.provider_scope.outcome }}",
               "sessions": "${{ steps.sessions.outcome }}",
               "mail_otp": "${{ steps.mail_otp.outcome }}",
               "lifecycle": "${{ steps.lifecycle.outcome }}",

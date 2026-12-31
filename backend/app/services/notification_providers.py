@@ -21,6 +21,9 @@ _gates: weakref.WeakKeyDictionary[
     asyncio.AbstractEventLoop, weakref.WeakValueDictionary[int, asyncio.Semaphore]
 ] = weakref.WeakKeyDictionary()
 _phone = re.compile(r"\+[1-9][0-9]{6,14}\Z")
+_sms_accepted_statuses = frozenset(
+    {"accepted", "scheduled", "queued", "sending", "sent", "delivered", "read"}
+)
 
 
 @dataclass(frozen=True)
@@ -101,23 +104,32 @@ def _push_sync(
     # FCM permits 500; smaller chunks also bound the SDK's own thread fan-out.
     for offset in range(0, len(tokens), 50):
         batch = tokens[offset : offset + 50]
-        message = messaging.MulticastMessage(
-            tokens=batch,
-            notification=messaging.Notification(title=title, body=body),
-            data=data,
-        )
         try:
+            message = messaging.MulticastMessage(
+                tokens=batch,
+                notification=messaging.Notification(title=title, body=body),
+                data=data,
+            )
             response = messaging.send_each_for_multicast(message, app=app)
+            items = response.responses
+            if type(items) not in (list, tuple) or len(items) != len(batch):
+                continue
+            items = tuple(items)
         except Exception:
-            # An outage or ambiguous request failure does not invalidate devices.
+            # Ambiguous/malformed batches cannot erase earlier acceptances.
             continue
-        if len(response.responses) != len(batch):
-            continue
-        for token, item in zip(batch, response.responses):
-            if item.success:
+        for token, item in zip(batch, items):
+            try:
+                success = item.success
+                failure = getattr(item, "exception", None)
+            except Exception:
+                continue
+            if type(success) is not bool:
+                continue
+            if success and failure is None:
                 accepted = True
                 successful.append(token)
-            elif isinstance(item.exception, messaging.UnregisteredError):
+            elif success is False and isinstance(failure, messaging.UnregisteredError):
                 invalid.append(token)
     return PushResult(accepted, tuple(invalid), tuple(successful))
 
@@ -149,7 +161,8 @@ def _sms_sync(phone: str, message: str) -> bool:
         return (
             isinstance(result.sid, str)
             and bool(result.sid.strip())
-            and result.status not in {"failed", "undelivered", "canceled"}
+            and type(result.status) is str
+            and result.status in _sms_accepted_statuses
         )
     finally:
         if http.session is not None:
