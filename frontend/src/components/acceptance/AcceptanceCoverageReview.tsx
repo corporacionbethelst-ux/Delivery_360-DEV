@@ -64,7 +64,8 @@ export function AcceptanceCoverageReview({ matrix, isCurrent }: { matrix: Accept
       downloadLocalEvidence(text, kind === 'markdown' ? 'text/markdown;charset=utf-8' : 'application/json',
         'delivery360-cobertura-' + (kind === 'plan' ? 'plan-' : '') + matrix.revision.slice(0, 12) + (kind === 'markdown' ? '.md' : '.json'), guard);
       toast.info(kind === 'plan' ? 'Plan preparado: contiene dispositivos y navegadores declarados; consérvalo privado.'
-        : 'Cobertura preparada sin notas, cuentas ni equipos. La aceptación sigue pendiente.');
+        : kind === 'json' ? 'Cobertura JSON preparada sin notas, cuentas ni equipos. La aceptación sigue pendiente.'
+        : 'Cobertura Markdown preparada sin notas, cuentas ni equipos. La aceptación sigue pendiente.');
     } catch { setError('No se pudo descargar la cobertura. Revisa sesión, selección y objetivos del plan.'); }
   };
   let report: ReturnType<typeof acceptanceCoverage> | null = null;

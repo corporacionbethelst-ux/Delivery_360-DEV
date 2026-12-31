@@ -22,9 +22,9 @@ def save(page,button,directory,name):
 
 def dismiss_info(page,message):
     notice=page.get_by_text(message,exact=True)
-    if notice.count() and notice.is_visible():
-        notice.locator('xpath=ancestor::li[@data-sonner-toast][1]').locator('button[data-close-button]').click()
-        expect(notice).not_to_be_visible()
+    expect(notice.first).to_be_visible()
+    notice.first.locator('xpath=ancestor::li[@data-sonner-toast][1]').locator('button[data-close-button]').click()
+    expect(notice).to_have_count(0)
 
 def bounded(page):
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
@@ -65,11 +65,11 @@ def exercise(page,directory,revision,operational,role,width):
     dismiss_info(page,'Plan preparado: contiene dispositivos y navegadores declarados; consérvalo privado.')
     expected_plan=json.loads(plan_path.read_text());assert expected_plan['revision']==revision and len(expected_plan['targets'])==2
     json_path=save(page,'Descargar cobertura JSON',directory,f'coverage-{prefix}.json');coverage_downloads.append(json_path.name)
-    dismiss_info(page,'Cobertura preparada sin notas, cuentas ni equipos. La aceptación sigue pendiente.')
+    dismiss_info(page,'Cobertura JSON preparada sin notas, cuentas ni equipos. La aceptación sigue pendiente.')
     model=json.loads(json_path.read_text());assert model['target_count']==2 and model['covered_target_count']==1 and len(model['outside_plan_incidents'])==10
     assert model['ready_for_responsible_review'] is model['acceptance_verified'] is model['authenticity_verified'] is model['changes_readiness'] is False
     md_path=save(page,'Descargar cobertura Markdown',directory,f'coverage-{prefix}.md');coverage_downloads.append(md_path.name)
-    dismiss_info(page,'Cobertura preparada sin notas, cuentas ni equipos. La aceptación sigue pendiente.')
+    dismiss_info(page,'Cobertura Markdown preparada sin notas, cuentas ni equipos. La aceptación sigue pendiente.')
     for secret in (OWNER,OTHER,'PRIVATE-OBSERVATION','Equipo de revisión','Navegador de revisión','Equipo faltante'):
         assert secret not in json_path.read_text()+md_path.read_text()
     original_paths=[]
