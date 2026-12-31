@@ -22,7 +22,7 @@ export function useLocalReviewTask() {
     const guard = () => {
       const live = useAuthStore.getState();
       if (!alive.current || task.generation !== owner.generation || !live.isAuthenticated || !live.user
-          || live.user.id !== owner.id || live.user.role !== owner.role || !['GERENTE', 'SUPERADMIN'].includes(live.user.role))
+          || live.user.is_active !== true || live.user.id !== owner.id || live.user.role !== owner.role || !['GERENTE', 'SUPERADMIN'].includes(live.user.role))
         throw Error('Sesión de revisión cambiada.');
       task.assertCurrent();
     };

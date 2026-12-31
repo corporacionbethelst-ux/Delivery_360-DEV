@@ -21,3 +21,16 @@ test('confirmed clear invalidates a pending read before its result arrives',asyn
 test('credentials replaced during a read cannot publish a preview',async()=>{const pending=deferred<ReturnType<typeof value>>();read.mockReturnValue(pending.promise);render(<AcceptanceMatrixReview/>);select();act(()=>storeTokens({...credentials,access_token:'replacement-token'}));await act(async()=>pending.resolve(value()));expect(screen.queryByRole('dialog')).toBeNull();expect(screen.queryByTestId('acceptance-matrix')).toBeNull();});
 test('failure is private and does not reveal file names or raw payload',async()=>{read.mockRejectedValue(Error('private-name.json private-payload'));render(<AcceptanceMatrixReview/>);select();const dialog=await screen.findByRole('dialog',{name:'No se pudo revisar la aceptación'});expect(dialog).not.toHaveTextContent('private-name');expect(dialog).not.toHaveTextContent('private-payload');expect(screen.queryByTestId('acceptance-matrix')).toBeNull();});
 test.each(['storage','focus'])('an idle %s observation retires visible data through its private boundary',async event=>{read.mockResolvedValue(value());render(<ManagerPageBoundary scope="review"><AcceptanceMatrixReview/></ManagerPageBoundary>);select();await screen.findByRole('dialog',{name:'Revisar selección de aceptación'});fireEvent.click(screen.getByRole('button',{name:'Mostrar matriz revisada'}));expect(screen.getByTestId('acceptance-matrix')).toBeInTheDocument();act(()=>{localStorage.removeItem('access_token');localStorage.removeItem('refresh_token');window.dispatchEvent(event==='storage'?new StorageEvent('storage',{key:'access_token',newValue:null}):new Event('focus'));});expect(screen.queryByTestId('acceptance-matrix')).toBeNull();});
+
+test('an inactive live profile cannot start a private batch read', () => {
+  render(<AcceptanceMatrixReview />);
+  act(() => useAuthStore.setState({ user: { ...profile, is_active: false } }));
+  select(); expect(read).not.toHaveBeenCalled(); expect(screen.queryByTestId('acceptance-matrix')).toBeNull();
+});
+test('deactivation during a private read cannot publish its preview', async () => {
+  const pending = deferred<ReturnType<typeof value>>(); read.mockReturnValue(pending.promise);
+  render(<AcceptanceMatrixReview />); select();
+  act(() => useAuthStore.setState({ user: { ...profile, is_active: false } }));
+  await act(async () => pending.resolve(value()));
+  expect(screen.queryByRole('dialog')).toBeNull(); expect(screen.queryByTestId('acceptance-matrix')).toBeNull();
+});

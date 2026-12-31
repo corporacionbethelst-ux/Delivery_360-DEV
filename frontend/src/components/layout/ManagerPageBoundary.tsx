@@ -17,10 +17,12 @@ export function ManagerPageBoundary({
   scope,
   pending = "Verificando acceso…",
   roles = ["GERENTE", "SUPERADMIN"],
+  requireActive = false,
 }: PropsWithChildren<{
   scope: string;
   pending?: string;
   roles?: readonly string[];
+  requireActive?: boolean;
 }>) {
   const router = useRouter(),
     { user, isAuthenticated } = useAuthStore();
@@ -29,7 +31,7 @@ export function ManagerPageBoundary({
     getCredentialGeneration,
     () => 0,
   );
-  const allowed = isAuthenticated && !!user && roles.includes(user.role);
+  const allowed = isAuthenticated && !!user && roles.includes(user.role) && (!requireActive || user.is_active === true);
   useEffect(() => {
     if (!allowed) router.replace("/login");
   }, [allowed, router]);

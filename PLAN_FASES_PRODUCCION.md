@@ -117,3 +117,16 @@ Ver FASE_7_CIERRE_ACEPTACION.md y AVANCE_FASE_7.md. Se mantienen **23/35 (66%)**
 y doce criterios externos: tres revisiones locales y nueve de entorno o
 proveedores. El usuario confirmó que aún no dispone de servidor ni dominio.
 La integración de código no sustituye aceptación, instalación ni homologación.
+
+
+## Fase 8: cobertura explícita de aceptación local
+
+El plan de objetivos identifica equipos, navegadores y roles ausentes para los
+tres criterios locales. Mantiene incidencias fuera del plan y los quince casos
+de cada original. La revisión offline coteja hashes del plan/informes y coincide
+con los resúmenes del navegador. La frontera privada y sus tareas exigen cuenta
+activa y retiran portales y callbacks obsoletos al desactivarla.
+
+Ver FASE_8_COBERTURA_LOCAL.md y AVANCE_FASE_8.md. Continúan **23/35 (66%)** y doce
+criterios pendientes: la cobertura declarada prepara revisión responsable,
+sin otorgar aceptación humana ni acreditar infraestructura o proveedores.
