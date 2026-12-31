@@ -1,0 +1,174 @@
+{
+  "schema": 1,
+  "encoding": "utf16-code-units",
+  "cases": [
+    {
+      "id": "device-ascii-limit",
+      "field": "device",
+      "unit": "x",
+      "count": 120,
+      "valid": true
+    },
+    {
+      "id": "device-ascii-over",
+      "field": "device",
+      "unit": "x",
+      "count": 121,
+      "valid": false
+    },
+    {
+      "id": "device-astral-limit",
+      "field": "device",
+      "unit": "🚚",
+      "count": 60,
+      "valid": true
+    },
+    {
+      "id": "device-astral-over",
+      "field": "device",
+      "unit": "🚚",
+      "count": 61,
+      "valid": false
+    },
+    {
+      "id": "device-combining-limit",
+      "field": "device",
+      "unit": "é",
+      "count": 60,
+      "valid": true
+    },
+    {
+      "id": "device-combining-over",
+      "field": "device",
+      "unit": "é",
+      "count": 61,
+      "valid": false
+    },
+    {
+      "id": "device-control",
+      "field": "device",
+      "unit": "\u0000",
+      "count": 1,
+      "valid": false
+    },
+    {
+      "id": "device-empty",
+      "field": "device",
+      "unit": "",
+      "count": 1,
+      "valid": false
+    },
+    {
+      "id": "browser-ascii-limit",
+      "field": "browser",
+      "unit": "x",
+      "count": 120,
+      "valid": true
+    },
+    {
+      "id": "browser-ascii-over",
+      "field": "browser",
+      "unit": "x",
+      "count": 121,
+      "valid": false
+    },
+    {
+      "id": "browser-astral-limit",
+      "field": "browser",
+      "unit": "🚚",
+      "count": 60,
+      "valid": true
+    },
+    {
+      "id": "browser-astral-over",
+      "field": "browser",
+      "unit": "🚚",
+      "count": 61,
+      "valid": false
+    },
+    {
+      "id": "browser-combining-limit",
+      "field": "browser",
+      "unit": "é",
+      "count": 60,
+      "valid": true
+    },
+    {
+      "id": "browser-combining-over",
+      "field": "browser",
+      "unit": "é",
+      "count": 61,
+      "valid": false
+    },
+    {
+      "id": "browser-control",
+      "field": "browser",
+      "unit": "\u0000",
+      "count": 1,
+      "valid": false
+    },
+    {
+      "id": "browser-empty",
+      "field": "browser",
+      "unit": "",
+      "count": 1,
+      "valid": false
+    },
+    {
+      "id": "note-ascii-limit",
+      "field": "note",
+      "unit": "x",
+      "count": 500,
+      "valid": true
+    },
+    {
+      "id": "note-ascii-over",
+      "field": "note",
+      "unit": "x",
+      "count": 501,
+      "valid": false
+    },
+    {
+      "id": "note-astral-limit",
+      "field": "note",
+      "unit": "🚚",
+      "count": 250,
+      "valid": true
+    },
+    {
+      "id": "note-astral-over",
+      "field": "note",
+      "unit": "🚚",
+      "count": 251,
+      "valid": false
+    },
+    {
+      "id": "note-combining-limit",
+      "field": "note",
+      "unit": "é",
+      "count": 250,
+      "valid": true
+    },
+    {
+      "id": "note-combining-over",
+      "field": "note",
+      "unit": "é",
+      "count": 251,
+      "valid": false
+    },
+    {
+      "id": "note-control",
+      "field": "note",
+      "unit": "\u0000",
+      "count": 1,
+      "valid": false
+    },
+    {
+      "id": "note-empty",
+      "field": "note",
+      "unit": "",
+      "count": 1,
+      "valid": true
+    }
+  ]
+}

@@ -103,3 +103,17 @@ y providers.homologation siguen 0/2 hasta configuración y ensayos autorizados
 en destino. La base permanece 23/35 (66%). Cerrar solo estos dos llevaría a 25/35
 (71%); con todos los cierres previos del plan se llegaría a 35/35 (100%).
 Los seis bloques técnicos no sustituyen las doce aceptaciones externas pendientes.
+
+
+## Fase 7: consolidación del cierre de aceptación
+
+Este bloque transversal organiza los doce pendientes de las seis fases
+originales. Añade panel por responsable/evidencia, filtros, navegación a los
+quince casos y plan Markdown sin observaciones ni cuentas; la revisión offline
+coteja hash/revisión y conserva las reglas de privacidad y no aprobación.
+Los límites UTF-16 de declaraciones coinciden entre navegador y Python.
+
+Ver FASE_7_CIERRE_ACEPTACION.md y AVANCE_FASE_7.md. Se mantienen **23/35 (66%)**
+y doce criterios externos: tres revisiones locales y nueve de entorno o
+proveedores. El usuario confirmó que aún no dispone de servidor ni dominio.
+La integración de código no sustituye aceptación, instalación ni homologación.

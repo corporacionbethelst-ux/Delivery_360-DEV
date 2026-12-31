@@ -65,7 +65,7 @@ def timestamp(value):
     datetime.strptime(value, '%Y-%m-%dT%H:%M:%S.%fZ')
 
 def bounded(value, limit, nonempty=True):
-    return isinstance(value, str) and len(value) <= limit and (not nonempty or bool(value.strip())) and re.search(r'[\x00-\x08\x0b-\x1f\x7f]', value) is None
+    return isinstance(value, str) and len(value) <= limit and len(value.encode('utf-16-le', errors='surrogatepass')) // 2 <= limit and (not nonempty or bool(value.strip())) and re.search(r'[\x00-\x08\x0b-\x1f\x7f]', value) is None
 
 def review(data, expected_revision):
     guide = catalog()
