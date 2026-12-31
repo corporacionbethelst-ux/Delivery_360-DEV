@@ -87,8 +87,9 @@ def exercise(page,directory,revision,operational,role,width):
     invalid=copy.deepcopy(expected_plan);invalid['revision']='b'*40
     coverage.get_by_label('Importar plan de cobertura',exact=True).set_input_files(upload(invalid))
     coverage_error=page.get_by_role('dialog',name='No se pudo revisar la cobertura',exact=True)
-    expect(coverage_error).to_be_visible();expect(coverage.get_by_test_id('coverage-matched')).to_contain_text('1/2');bounded(page)
+    expect(coverage_error).to_be_visible();bounded(page)
     coverage_error.get_by_role('button',name='Entendido',exact=True).click()
+    expect(coverage.get_by_test_id('coverage-matched')).to_contain_text('1/2')
     coverage.get_by_label('Importar plan de cobertura',exact=True).set_input_files(str(plan_path))
     plan_dialog=page.get_by_role('dialog',name='Revisar plan de cobertura',exact=True);expect(plan_dialog).to_contain_text('2 objetivos');bounded(page)
     plan_dialog.get_by_role('button',name='Aplicar plan revisado',exact=True).click()
