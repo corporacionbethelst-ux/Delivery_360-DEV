@@ -74,7 +74,7 @@ jobs:
           DEBUG: "true"
         run: |
           cd backend
-          black --check --diff app/core/operational_http_contract.py app/monitoring/operational_http.py app/monitoring/metrics.py app/main.py tests/test_operational_http_metrics.py
+          black --check --diff app/core/operational_http_contract.py app/monitoring/operational_http.py app/monitoring/metrics.py app/main.py
           pytest tests/test_operational_http_metrics.py -q
       - name: Verify vehicle creation receipts with real PostgreSQL before the full suite
         env:
@@ -737,6 +737,10 @@ jobs:
       - run: pip install -r scripts/requirements-release.txt
       - name: Verify reviewed immutable action references
         run: python scripts/check_workflow_actions.py
+      - name: Install the project's pinned development formatter
+        run: pip install black==26.10.1
+      - name: Check new telemetry regression test formatting
+        run: black --check --diff backend/tests/test_operational_http_metrics.py
       - run: python -m unittest discover -s scripts/tests -v
       - name: Prepare the official checksum-pinned Prometheus rule checker
         run: |
