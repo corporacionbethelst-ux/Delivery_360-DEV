@@ -75,3 +75,16 @@ capacity.target-hardware requieren destinos reales y pruebas en el hardware
 definitivo; siguen 0/2 cierres. La base es 23/35 (66%).
 Cerrar solo esos dos llevaría a 25/35 (71%); con los cierres previos del plan,
 se alcanzaría la meta acumulada 32/35 (91%). No son porcentajes concedidos por CI.
+
+
+## Fase 5: validación de copias y preparación del ejercicio
+
+El bloque técnico valida la instantánea de bytes consumidos, prueba siete fallos
+en copias temporales y revisa antigüedad desde captura UTC con duración monotónica.
+Conserva la compatibilidad de los backups anteriores y el ensayo completo de
+restauración. Ver FASE_5_COPIAS_RECUPERACION.md y AVANCE_FASE_5.md.
+
+Se solicitan RPO/RTO explícitos; el límite local previo de 600 segundos no los
+sustituye. Sin servidor ni dominio, recovery.production-drill sigue 0/1. La base
+permanece 23/35 (66%). Cerrar solo ese criterio llevaría a 24/35 (69%); con los
+cierres anteriores del plan, a 33/35 (94%), siempre con evidencia responsable.

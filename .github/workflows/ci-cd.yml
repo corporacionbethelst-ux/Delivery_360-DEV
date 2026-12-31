@@ -1450,12 +1450,33 @@ jobs:
           expected_api = tool.run(["image", "inspect", "--format", "{{.Id}}", "delivery360-local-test-api:" + tool.source["instance"]]).decode().strip()
           expected_web = tool.run(["image", "inspect", "--format", "{{.Id}}", "delivery360-local-test-web:" + tool.source["instance"]]).decode().strip()
           backup_id = tool.backup()
-          expected_backup = {name: item["sha256"] for name, item in load_bundle(tool.root / "backups" / backup_id)["files"].items()}
+          from scripts.recovery_bundle import read_bundle
+          from scripts.recovery_fault_drill import exercise
+          from datetime import datetime, timezone
+          bundle = read_bundle(tool.root / "backups" / backup_id)
+          expected_backup = {name: item["sha256"] for name, item in bundle.manifest["files"].items()}
+          report_root = Path("browser-real/recovery")
+          report_root.mkdir(parents=True, exist_ok=True)
+          faults = exercise(tool.root / "backups" / backup_id, temporary_parent=tool.root)
+          assert len(faults["cases"]) == 7 and set(faults["cases"].values()) == {"rejected"}
+          assert faults["source_bytes_unchanged"] and not faults["docker_invoked"]
+          local_test.write_private(report_root / "backup-faults.json", json.dumps(faults, indent=2))
+          subprocess.run([
+              "python", "scripts/recovery_point.py", str(tool.root / "backups" / backup_id),
+              "--expected-manifest-sha256", bundle.manifest_sha256,
+              "--reference-utc", datetime.now(timezone.utc).isoformat(),
+              "--output", str(report_root / "backup-point.json"),
+          ], check=True)
+          point = json.loads((report_root / "backup-point.json").read_text())
+          assert point["capture_available"] and point["maximum_age_seconds"] is None
+          assert not point["production_rpo_verified"] and not point["changes_readiness"]
+          print("Seven corrupt backup copies rejected; original bytes preserved before isolated restore.")
           subprocess.run(tool.compose + ["down"], env=tool.env, check=True)
           from playwright.sync_api import sync_playwright
           with sync_playwright() as pw:
               chromium = pw.chromium.executable_path
-          result = tool.restore(backup_id, api_image="delivery360-local-test-api:" + tool.source["instance"], web_image="delivery360-local-test-web:" + tool.source["instance"], chromium=chromium, browser_artifacts=Path("browser-real/recovery-ui"))
+          result = tool.restore(backup_id, api_image="delivery360-local-test-api:" + tool.source["instance"], web_image="delivery360-local-test-web:" + tool.source["instance"], chromium=chromium, browser_artifacts=Path("browser-real/recovery-ui"), expected_manifest_sha256=bundle.manifest_sha256)
+          assert result["backup_manifest_sha256"] == bundle.manifest_sha256
           timing = result["rehearsal_timing"]
           assert timing["elapsed_seconds"] > 0 and timing["objective_met"] is None
           assert set(timing["phases_seconds"]) == {"preflight", "restore_and_verification", "shutdown"}
