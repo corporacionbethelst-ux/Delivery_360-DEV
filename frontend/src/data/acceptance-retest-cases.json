@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "not_run-to-not_run",
+      "before": "not_run",
+      "after": "not_run",
+      "change": "not_retested",
+      "ready": false
+    },
+    {
+      "id": "not_run-to-passed",
+      "before": "not_run",
+      "after": "passed",
+      "change": "new_declared_pass",
+      "ready": true
+    },
+    {
+      "id": "not_run-to-failed",
+      "before": "not_run",
+      "after": "failed",
+      "change": "still_failed",
+      "ready": false
+    },
+    {
+      "id": "not_run-to-blocked",
+      "before": "not_run",
+      "after": "blocked",
+      "change": "still_blocked",
+      "ready": false
+    },
+    {
+      "id": "passed-to-not_run",
+      "before": "passed",
+      "after": "not_run",
+      "change": "not_retested",
+      "ready": false
+    },
+    {
+      "id": "passed-to-passed",
+      "before": "passed",
+      "after": "passed",
+      "change": "remains_passed",
+      "ready": true
+    },
+    {
+      "id": "passed-to-failed",
+      "before": "passed",
+      "after": "failed",
+      "change": "regressed",
+      "ready": false
+    },
+    {
+      "id": "passed-to-blocked",
+      "before": "passed",
+      "after": "blocked",
+      "change": "regressed",
+      "ready": false
+    },
+    {
+      "id": "failed-to-not_run",
+      "before": "failed",
+      "after": "not_run",
+      "change": "not_retested",
+      "ready": false
+    },
+    {
+      "id": "failed-to-passed",
+      "before": "failed",
+      "after": "passed",
+      "change": "declared_recovered",
+      "ready": true
+    },
+    {
+      "id": "failed-to-failed",
+      "before": "failed",
+      "after": "failed",
+      "change": "still_failed",
+      "ready": false
+    },
+    {
+      "id": "failed-to-blocked",
+      "before": "failed",
+      "after": "blocked",
+      "change": "still_blocked",
+      "ready": false
+    },
+    {
+      "id": "blocked-to-not_run",
+      "before": "blocked",
+      "after": "not_run",
+      "change": "not_retested",
+      "ready": false
+    },
+    {
+      "id": "blocked-to-passed",
+      "before": "blocked",
+      "after": "passed",
+      "change": "declared_recovered",
+      "ready": true
+    },
+    {
+      "id": "blocked-to-failed",
+      "before": "blocked",
+      "after": "failed",
+      "change": "still_failed",
+      "ready": false
+    },
+    {
+      "id": "blocked-to-blocked",
+      "before": "blocked",
+      "after": "blocked",
+      "change": "still_blocked",
+      "ready": false
+    }
+  ]
+}

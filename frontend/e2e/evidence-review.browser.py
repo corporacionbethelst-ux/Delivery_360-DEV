@@ -15,6 +15,16 @@ def declaration(revision,actor,state):
         context=dict(revision=revision,device='Equipo de revisión',browser='Navegador de revisión',operator_id=actor,operator_role='GERENTE',started_at='2026-12-23T00:00:00.000Z'),exported_at='2026-12-23T00:01:00.000Z',
         results=[dict(id=c['id'],status=state,note='PRIVATE-OBSERVATION' if state=='failed' else '') for c in CATALOG['cases']],counts={s:15 if s==state else 0 for s in ('passed','failed','blocked','not_run')},ready_for_review=state=='passed',baseline=dict(verified=22,total=35))
 
+def retest_pair(revision):
+    before=declaration('c'*40,OWNER,'passed');after=declaration(revision,OTHER,'passed')
+    after['context']['started_at']='2026-12-23T00:02:00.000Z';after['exported_at']='2026-12-23T00:03:00.000Z'
+    for data,patch in ((before,{'op.create':'failed','fin.cash':'blocked'}),(after,{'ui.mobile':'failed'})):
+        for row in data['results']:
+            if row['id'] in patch:row.update(status=patch[row['id']],note='PRIVATE-RETEST')
+        data['counts']={state:sum(row['status']==state for row in data['results']) for state in ('not_run','passed','failed','blocked')}
+        data['ready_for_review']=False
+    return before,after
+
 def upload(value):return dict(name='local.json',mimeType='application/json',buffer=json.dumps(value).encode())
 def save(page,button,directory,name):
     with page.expect_download() as event:page.get_by_role('button',name=button,exact=True).click()
@@ -34,7 +44,7 @@ def bounded(page):
             control.scroll_into_view_if_needed();assert control.evaluate('e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}')
 
 def exercise(page,directory,revision,operational,role,width):
-    prefix=f'{role}-{width}';checks=[];downloads=[];screens=[];capacity_downloads=[];coverage_downloads=[]
+    prefix=f'{role}-{width}';checks=[];downloads=[];screens=[];capacity_downloads=[];coverage_downloads=[];retest_downloads=[]
     page.get_by_label('Revisión Git de los informes',exact=True).fill(revision)
     field=page.get_by_label('Seleccionar informes de aceptación',exact=True)
     field.set_input_files([upload(declaration(revision,OWNER,'passed')),upload(declaration(revision,OTHER,'failed'))])
@@ -96,6 +106,48 @@ def exercise(page,directory,revision,operational,role,width):
     dismiss_info(page,'Plan de cobertura aplicado. La aceptación sigue pendiente.')
     expect(coverage.get_by_test_id('coverage-matched')).to_contain_text('1/2')
     checks.append('coverage: invalid import retains current plan and whole replacement requires explicit central confirmation')
+    retest=page.get_by_role('region',name='Revisar correcciones de aceptación',exact=True)
+    retest.locator('summary',has_text='Comparar dos rondas de aceptación').click()
+    before_round,after_round=retest_pair(revision)
+    retest.get_by_label('Revisión Git anterior',exact=True).fill('c'*40);retest.get_by_label('Revisión Git posterior',exact=True).fill(revision)
+    retest.get_by_label('Ronda anterior JSON',exact=True).set_input_files(upload(before_round));retest.get_by_label('Ronda posterior JSON',exact=True).set_input_files(upload(after_round))
+    retest.get_by_role('button',name='Revisar dos rondas',exact=True).click()
+    retest_dialog=page.get_by_role('dialog',name='Revisar corrección declarada',exact=True)
+    expect(retest_dialog).to_contain_text('2 correcciones declaradas');bounded(page)
+    retest_dialog.get_by_role('button',name='Mostrar correcciones revisadas',exact=True).click()
+    expect(retest.get_by_test_id('retest-recovered')).to_contain_text('2');expect(retest.get_by_test_id('retest-regressions')).to_contain_text('1')
+    expect(retest.locator('[data-retest-case]')).to_have_count(15)
+    retest.get_by_role('button',name='Pendientes de nueva revisión',exact=True).click()
+    expect(retest.locator('[data-retest-case]')).to_have_count(1);expect(retest).to_contain_text('66%');bounded(page)
+    name=f'retest-{prefix}.png';retest.screenshot(path=str(directory/name),animations='disabled');screens.append(name)
+    checks.append('retest: two declared corrections and one regression retain original references and complete15case scope')
+    retest_json=save(page,'Descargar correcciones JSON',directory,f'retest-{prefix}.json');retest_downloads.append(retest_json.name)
+    dismiss_info(page,'Correcciones JSON preparadas sin notas, cuentas ni equipos. La aceptación sigue pendiente.')
+    retest_md=save(page,'Descargar correcciones Markdown',directory,f'retest-{prefix}.md');retest_downloads.append(retest_md.name)
+    dismiss_info(page,'Correcciones Markdown preparadas sin notas, cuentas ni equipos. La aceptación sigue pendiente.')
+    value=json.loads(retest_json.read_text());assert len(value['cases'])==15 and value['counts']['declared_recovered']==2 and value['counts']['regressed']==1
+    assert value['acceptance_verified'] is value['authenticity_verified'] is value['changes_readiness'] is value['ready_for_responsible_review'] is False
+    for secret in (OWNER,OTHER,'PRIVATE-RETEST','Equipo de revisión','Navegador de revisión'):
+        assert secret not in retest_json.read_text()+retest_md.read_text()
+    bp=directory/f'retest-before-{prefix}.json';ap=directory/f'retest-after-{prefix}.json'
+    bp.write_text(json.dumps(before_round));ap.write_text(json.dumps(after_round))
+    reviewed=subprocess.run([sys.executable,str(ROOT/'scripts/acceptance_retest.py'),'--before',str(bp),'--after',str(ap),
+        '--expected-before-revision','c'*40,'--expected-after-revision',revision,'--expected-before-sha256',digest(bp),
+        '--expected-after-sha256',digest(ap),'--output-dir',str(directory/f'retest-review-{prefix}')],capture_output=True,text=True)
+    assert reviewed.returncode==0,'Offline retest rejected; private payload omitted'
+    assert json.loads((directory/f'retest-review-{prefix}'/'retest.json').read_text())==value
+    assert (directory/f'retest-review-{prefix}'/'retest.md').read_text()==retest_md.read_text()
+    checks.append('retest: browser byte identities and complete sanitized exports match independent Python originals')
+    retest.get_by_role('button',name='Retirar comparación de correcciones',exact=True).click()
+    page.get_by_role('button',name='Retirar correcciones revisadas',exact=True).click()
+    retest.get_by_label('Revisión Git anterior',exact=True).fill('c'*40);retest.get_by_label('Revisión Git posterior',exact=True).fill(revision)
+    wrong=copy.deepcopy(after_round);wrong['context']['browser']='Other browser'
+    retest.get_by_label('Ronda anterior JSON',exact=True).set_input_files(upload(before_round));retest.get_by_label('Ronda posterior JSON',exact=True).set_input_files(upload(wrong))
+    retest.get_by_role('button',name='Revisar dos rondas',exact=True).click()
+    pair_error=page.get_by_role('dialog',name='No se pudo revisar la corrección',exact=True);expect(pair_error).to_be_visible();bounded(page)
+    pair_error.get_by_role('button',name='Entendido',exact=True).click()
+    expect(retest.get_by_test_id('acceptance-retest')).to_have_count(0)
+    checks.append('retest: mismatched context rejects the whole pair without stale or partial correction')
     page.get_by_role('button',name='Retirar selección de aceptación',exact=True).click();page.get_by_role('button',name='Retirar datos de aceptación',exact=True).click();expect(matrix).to_have_count(0)
     page.get_by_label('Revisión Git de los informes',exact=True).fill(revision);bad=declaration('b'*40,OTHER,'failed');field.set_input_files([upload(declaration(revision,OWNER,'passed')),upload(bad)])
     error=page.get_by_role('dialog',name='No se pudo revisar la aceptación',exact=True);expect(error).to_be_visible();expect(page.get_by_test_id('acceptance-matrix')).to_have_count(0);bounded(page);name=f'error-{prefix}.png';page.screenshot(path=str(directory/name),animations='disabled');screens.append(name);error.get_by_role('button',name='Entendido',exact=True).click();checks.append('mixed revision rejects whole batch with central private error')
@@ -123,14 +175,19 @@ def exercise(page,directory,revision,operational,role,width):
     name=f'capacity-error-{prefix}.png';page.screenshot(path=str(directory/name),animations='disabled');screens.append(name);error.get_by_role('button',name='Entendido',exact=True).click();checks.append('capacity: private extra fields reject whole replacement and retire stale data')
     foreign=copy.deepcopy(capacity);foreign['source_revision']='b'*40;capacity_field.set_input_files(upload(foreign));error=page.get_by_role('dialog',name='No se pudo revisar la capacidad',exact=True);expect(error).to_be_visible();expect(capacity_view).to_have_count(0);error.get_by_role('button',name='Entendido',exact=True).click();checks.append('capacity: foreign revision cannot publish partial or stale results')
     capacity_field.set_input_files(upload(capacity));expect(capacity_view).to_be_visible()
-    field.set_input_files(upload(declaration(revision,OWNER,'passed')));page.get_by_role('button',name='Mostrar matriz revisada',exact=True).click();expect(page.get_by_test_id('acceptance-matrix')).to_be_visible();page.evaluate("localStorage.removeItem('refresh_token');localStorage.removeItem('access_token');window.dispatchEvent(new StorageEvent('storage',{key:'access_token',newValue:null}));")
-    expect(page.get_by_test_id('acceptance-matrix')).to_have_count(0);expect(page.get_by_test_id('operational-comparison')).to_have_count(0);expect(capacity_view).to_have_count(0);checks.append('credential withdrawal removes local private review')
-    return dict(checks=[f'{prefix}:{x}' for x in checks],downloads=downloads,capacity_downloads=capacity_downloads,coverage_downloads=coverage_downloads,screenshots=screens)
+    field.set_input_files(upload(declaration(revision,OWNER,'passed')));page.get_by_role('button',name='Mostrar matriz revisada',exact=True).click();expect(page.get_by_test_id('acceptance-matrix')).to_be_visible()
+    retest.get_by_label('Ronda anterior JSON',exact=True).set_input_files(upload(before_round));retest.get_by_label('Ronda posterior JSON',exact=True).set_input_files(upload(after_round))
+    retest.get_by_role('button',name='Revisar dos rondas',exact=True).click()
+    expect(page.get_by_role('dialog',name='Revisar corrección declarada',exact=True)).to_be_visible()
+
+    page.evaluate("localStorage.removeItem('refresh_token');localStorage.removeItem('access_token');window.dispatchEvent(new StorageEvent('storage',{key:'access_token',newValue:null}));")
+    expect(page.get_by_test_id('acceptance-matrix')).to_have_count(0);expect(page.get_by_test_id('operational-comparison')).to_have_count(0);expect(capacity_view).to_have_count(0);expect(page.get_by_role('dialog',name='Revisar corrección declarada',exact=True)).to_have_count(0);expect(page.get_by_test_id('acceptance-retest')).to_have_count(0);checks.append('credential withdrawal removes local private review')
+    return dict(checks=[f'{prefix}:{x}' for x in checks],downloads=downloads,capacity_downloads=capacity_downloads,coverage_downloads=coverage_downloads,retest_downloads=retest_downloads,screenshots=screens)
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--base-url',default='http://127.0.0.1:3072');p.add_argument('--chromium',default='/usr/bin/chromium');p.add_argument('--artifacts-dir',type=Path,required=True);a=p.parse_args();base=a.base_url.rstrip('/');assert urlparse(base).hostname in ('localhost','127.0.0.1');a.artifacts_dir.mkdir(parents=True,exist_ok=True)
     spec=importlib.util.spec_from_file_location('report_ui',Path(__file__).with_name('dashboard-report.browser.py'));ui=importlib.util.module_from_spec(spec);spec.loader.exec_module(ui);operational=ui.expected(ui.fixture())
-    checks,errors,writes,downloads,screens,capacity_downloads,coverage_downloads=[],[],[],[],[],[],[]
+    checks,errors,writes,downloads,screens,capacity_downloads,coverage_downloads,retest_downloads=[],[],[],[],[],[],[],[]
     with sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=a.chromium,args=['--no-sandbox','--disable-dev-shm-usage'])
         for role in ('SUPERADMIN','GERENTE'):
@@ -143,8 +200,8 @@ def main():
                     elif path.endswith(('/auth/me','/users/me')):r.fulfill(json=dict(id=OWNER,role=role,is_active=True,email='review@example.test',first_name='Prueba',last_name='Revisión'),headers=headers)
                     elif path.startswith('/api/v1/') or u.netloc!=urlparse(base).netloc:r.fulfill(json=dict(items=[],unread_count=0),headers=headers)
                     else:r.continue_()
-                context.route('**/*',route);page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(base+'/manager/admin/review',wait_until='domcontentloaded');expect(page.get_by_role('heading',name='Revisión de evidencias locales',exact=True)).to_be_visible();out=exercise(page,a.artifacts_dir,'a'*40,operational,role,width);checks+=out['checks'];downloads+=out['downloads'];screens+=out['screenshots'];capacity_downloads+=out['capacity_downloads'];coverage_downloads+=out['coverage_downloads'];context.close()
+                context.route('**/*',route);page=context.new_page();page.on('pageerror',lambda e:errors.append(str(e)));page.goto(base+'/manager/admin/review',wait_until='domcontentloaded');expect(page.get_by_role('heading',name='Revisión de evidencias locales',exact=True)).to_be_visible();out=exercise(page,a.artifacts_dir,'a'*40,operational,role,width);checks+=out['checks'];downloads+=out['downloads'];screens+=out['screenshots'];capacity_downloads+=out['capacity_downloads'];coverage_downloads+=out['coverage_downloads'];retest_downloads+=out['retest_downloads'];context.close()
         browser.close()
-    assert len(checks)==90 and len(downloads)==24 and len(capacity_downloads)==6 and len(coverage_downloads)==18 and len(screens)==42 and not errors and not writes
-    (a.artifacts_dir/'results.json').write_text(json.dumps(dict(checks=checks,downloads=downloads,capacity_downloads=capacity_downloads,coverage_downloads=coverage_downloads,capacity_summary_source='synthetic_aggregate_ui_fixture',capacity_measurement_performed=False,screenshots=screens,page_errors=errors,business_writes=writes,synthetic_api=True),indent=2)+'\n');print('PASS90 local evidence review checks;24prior+6capacity+18coverage downloads;42captures')
+    assert len(checks)==108 and len(downloads)==24 and len(capacity_downloads)==6 and len(coverage_downloads)==18 and len(retest_downloads)==12 and len(screens)==48 and not errors and not writes
+    (a.artifacts_dir/'results.json').write_text(json.dumps(dict(checks=checks,downloads=downloads,capacity_downloads=capacity_downloads,coverage_downloads=coverage_downloads,retest_downloads=retest_downloads,capacity_summary_source='synthetic_aggregate_ui_fixture',capacity_measurement_performed=False,screenshots=screens,page_errors=errors,business_writes=writes,synthetic_api=True),indent=2)+'\n');print('PASS108 local evidence review checks;24prior+6capacity+18coverage+12retest downloads;48captures')
 if __name__=='__main__':main()
