@@ -126,6 +126,9 @@ def bounded_file(directory, name, limit):
 
 def validate_manifest(manifest, backup_id):
     require(type(manifest) is dict)
+    require({"version", "backup_id", "source_instance", "files", "uploads",
+             "migration_head", "tables", "consistency"} <= set(manifest))
+    require(manifest["consistency"] == "offline_local_lab_checked_before_and_after")
     require(type(manifest.get("version")) is int and manifest["version"] == 1)
     require(manifest.get("backup_id") == backup_id)
     require(type(manifest.get("source_instance")) is str

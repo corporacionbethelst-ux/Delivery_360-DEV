@@ -42,6 +42,9 @@ class RecoveryTests(unittest.TestCase):
             version=1,
             backup_id=p.name,
             source_instance="1" * 16,
+            migration_head="local_head",
+            consistency="offline_local_lab_checked_before_and_after",
+            tables={"users": {"rows": 1, "sha256": "a" * 64}},
             files={
                 n: {"sha256": hashlib.sha256(d).hexdigest()} for n, d in files.items()
             },

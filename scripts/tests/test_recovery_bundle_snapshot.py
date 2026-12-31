@@ -23,6 +23,8 @@ def make_bundle(parent):
         (path / name).write_bytes(raw)
     manifest = dict(
         version=1, backup_id=path.name, source_instance="1" * 16,
+        migration_head="local_head", consistency="offline_local_lab_checked_before_and_after",
+        tables={"users": {"rows": 1, "sha256": "a" * 64}},
         files={n: {"sha256": hashlib.sha256(v).hexdigest(), "bytes": len(v)} for n, v in files.items()},
         uploads=tool.archive_manifest(files["uploads.tar.gz"]),
     )
@@ -205,3 +207,21 @@ class RecoveryBundleSnapshotTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 restore.restore(self.path.name, api_image="local", expected_manifest_sha256=value)
         restore.run.assert_not_called()
+
+    def test_missing_restore_catalog_is_rejected_before_any_docker_call(self):
+        for key in ("tables", "migration_head", "consistency"):
+            data = copy.deepcopy(self.manifest)
+            data.pop(key)
+            save(self.path, data)
+            restore = object.__new__(recovery.Recovery)
+            restore.root = Path(self.temp.name)
+            restore.source = {"instance": "1" * 16}
+            restore.run = MagicMock()
+            with self.assertRaises(ValueError):
+                restore.restore(self.path.name, api_image="local")
+            restore.run.assert_not_called()
+
+    def test_unrecognized_consistency_contract_is_rejected(self):
+        self.manifest["consistency"] = "online_copy_not_verified"
+        save(self.path, self.manifest)
+        self.rejected()
