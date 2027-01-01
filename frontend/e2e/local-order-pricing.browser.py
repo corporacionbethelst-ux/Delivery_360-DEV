@@ -164,7 +164,7 @@ def main():
             page.set_viewport_size(dict(width=width, height=height))
             dialog_geometry(
                 page, confirmation,
-                confirmation.get_by_role("button", name="Cancelar", exact=True),
+                confirmation.get_by_role("button", name="Volver al formulario", exact=True),
             )
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
             filename = "new-confirmation-" + str(width) + "x" + str(height) + ".png"
