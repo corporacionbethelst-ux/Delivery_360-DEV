@@ -1,7 +1,7 @@
 """Clipboard and manual receipt links over the actual financial detail, without writes."""
 from urllib.parse import urlparse
 from playwright.sync_api import expect
-from order_read_control_browser import dialog_geometry
+from collection_method_matrix import dialog_geometry
 
 
 def exercise_receipt_link(page, order_id, receipt_id, kind, out):
