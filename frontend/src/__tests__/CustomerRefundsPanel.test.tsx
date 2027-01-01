@@ -150,6 +150,9 @@ it("refreshes after a definitive conflict and requires review again", async () =
     }),
   );
   await waitFor(() => expect(service.context).toHaveBeenCalledTimes(2));
+  const notice = await screen.findByRole("dialog", { name: "Revisa la devolución" });
+  expect(within(notice).getByRole("alert")).toHaveTextContent("Las devoluciones cambiaron");
+  fireEvent.click(within(notice).getByRole("button", { name: "Cerrar aviso de devoluciones" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Reintentar devolución pendiente" }),
@@ -219,6 +222,8 @@ it("requires an actual matching execution and explicit confirmation", async () =
     "Confirma la comprobación",
   );
   expect(service.event).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Revisa la devolución" })).getByRole("button", { name: "Cerrar aviso de devoluciones" }));
+  fireEvent.change(screen.getByLabelText("Motivo o comprobación de devolución"), { target: { value: "Ejecución corregida después de revisar la validación" } });
   fireEvent.click(screen.getByLabelText(/Confirmo que ya realicé/));
   for (const [label, value] of [
     ["Importe realmente devuelto", "0.10"],
@@ -241,6 +246,7 @@ it("requires an actual matching execution and explicit confirmation", async () =
     refund.id,
     expect.objectContaining({
       kind: "DECLARAR_EJECUCION",
+      note: "Ejecución corregida después de revisar la validación",
       paid_amount: "0.10",
       paid_currency: "USD",
       confirmed_execution: true,
@@ -272,6 +278,7 @@ it("requires independent evidence before confirming the refund", async () => {
     screen.getByRole("button", { name: "Revisar acción de devolución" }),
   );
   expect(service.event).not.toHaveBeenCalled();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Revisa la devolución" })).getByRole("button", { name: "Cerrar aviso de devoluciones" }));
   fireEvent.click(screen.getByLabelText(/He comprobado el efectivo/));
   fireEvent.click(
     screen.getByRole("button", { name: "Revisar acción de devolución" }),
@@ -406,4 +413,35 @@ it("keeps corrupt warning content opaque to the financial UI", async () => {
   expect(notice).not.toHaveTextContent("PRIVATE_TRANSFER_BODY");
   expect(within(notice).getByRole("button",{name:"Consultar solicitud original de devolución"})).toBeDisabled();
   expect(sessionStorage.getItem(key)).toBe("PRIVATE_TRANSFER_BODY");
+});
+
+it("acknowledges a failed refund read without requesting or repeating a payout", async () => {
+  jest.mocked(service.context).mockRejectedValueOnce(new Error("Devolución temporalmente no disponible"));
+  panel();
+  const dialog = await screen.findByRole("dialog", { name: "Revisa la devolución" });
+  expect(within(dialog).getByRole("alert")).toHaveTextContent("Devolución temporalmente no disponible");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar aviso de devoluciones" }));
+  expect(service.context).toHaveBeenCalledTimes(1);
+  expect(service.request).not.toHaveBeenCalled();
+  expect(service.event).not.toHaveBeenCalled();
+});
+
+it("keeps the reason editable by its accessible name after dismissing an invalid amount", async () => {
+  panel();
+  const amount = await screen.findByLabelText("Importe a devolver en USD");
+  const reason = screen.getByRole("textbox", { name: "Motivo de devolución" });
+  fireEvent.change(amount, { target: { value: "999.00" } });
+  fireEvent.change(reason, { target: { value: "Solicitud inicial para revisión responsable" } });
+  fireEvent.click(screen.getByLabelText(/Confirmo que solicito este importe/));
+  fireEvent.click(screen.getByRole("button", { name: "Revisar solicitud de devolución" }));
+  const error = await screen.findByRole("dialog", { name: "Revisa la devolución" });
+  expect(service.request).not.toHaveBeenCalled();
+  fireEvent.click(within(error).getByRole("button", { name: "Cerrar aviso de devoluciones" }));
+  expect(screen.getByRole("textbox", { name: "Motivo de devolución" })).toHaveValue("Solicitud inicial para revisión responsable");
+  fireEvent.change(amount, { target: { value: "0.10" } });
+  fireEvent.change(reason, { target: { value: "Motivo corregido conservado después del aviso" } });
+  fireEvent.click(screen.getByRole("button", { name: "Revisar solicitud de devolución" }));
+  const review = await screen.findByRole("dialog", { name: "Confirmar solicitud de devolución" });
+  expect(review).toHaveTextContent("Motivo corregido conservado después del aviso");
+  expect(service.request).not.toHaveBeenCalled();
 });

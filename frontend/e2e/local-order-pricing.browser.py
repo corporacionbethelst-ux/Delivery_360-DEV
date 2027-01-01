@@ -157,6 +157,21 @@ def main():
             "dialog", name="Confirmar nueva orden", exact=True
         )
         expect(confirmation).to_contain_text("USD 0,50")
+        from collection_method_matrix import dialog_geometry
+
+        orientation_proofs = []
+        for width, height in [(390, 844), (844, 390), (320, 844), (568, 320)]:
+            page.set_viewport_size(dict(width=width, height=height))
+            dialog_geometry(
+                page, confirmation,
+                confirmation.get_by_role("button", name="Volver al formulario", exact=True),
+            )
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+            filename = "new-confirmation-" + str(width) + "x" + str(height) + ".png"
+            page.screenshot(path=str(out / filename), animations="disabled")
+            orientation_proofs.append(dict(width=width, height=height, screenshot=filename))
+        page.set_viewport_size(dict(width=390, height=844))
+        passed("real creation confirmation and cancellation stay reachable in portrait and landscape")
         transport = {"posts": 0}
 
         def lose_ack(route):
@@ -308,6 +323,7 @@ def main():
                 "lost_response_after_real_commit": True,
                 "mobile_original_total_unobstructed": True,
                 "mobile_summary_viewport_capture": True,
+                "orientation_proofs": orientation_proofs,
                 "instance": state["instance"],
                 "bank_transfer_performed": False,
             },

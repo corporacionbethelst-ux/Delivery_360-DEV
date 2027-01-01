@@ -347,7 +347,7 @@ function Panel({
       <input
         className={inputClass}
         value={value}
-        onChange={(e) => set(e.target.value)}
+        onChange={(e) => { set(e.target.value); setReceived(false); }}
         disabled={disabled}
         maxLength={max}
         required
@@ -393,7 +393,7 @@ function Panel({
         </p>
         {error && (
           <p
-            role="alert"
+            role={proposal || !pending ? undefined : "alert"}
             className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900"
           >
             {error}
@@ -482,7 +482,11 @@ function Panel({
                         onChange={(e) => {
                           const m = e.target.value as CollectionMethod;
                           setMethod(m);
-                          if (m === "PAGO_MOVIL") setCurrency("VES");
+                          setReceived(false);
+                          if (m === "PAGO_MOVIL" && currency !== "VES") {
+                            setCurrency("VES");
+                            setPaid("");
+                          }
                         }}
                       >
                         {Object.entries(methodName).map(([key, label]) => (
@@ -502,6 +506,7 @@ function Panel({
                         onChange={(e) => {
                           setCurrency(e.target.value as "USD" | "VES");
                           setPaid("");
+                          setReceived(false);
                         }}
                       >
                         <option value="USD">Dólares · USD</option>
@@ -519,7 +524,7 @@ function Panel({
                           className={inputClass}
                           aria-label="Cotización BCV conservada"
                           value={quoteId}
-                          onChange={(e) => setQuoteId(e.target.value)}
+                          onChange={(e) => { setQuoteId(e.target.value); setReceived(false); }}
                           disabled={disabled}
                           required
                         >
@@ -698,6 +703,7 @@ function Panel({
                 <label className="block text-sm">
                   Comprobación o motivo
                   <textarea
+                    aria-label="Comprobación o motivo"
                     className={inputClass + " h-20 py-2"}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
@@ -817,13 +823,23 @@ function Panel({
           </div>
         )}
       </div>
+      <Dialog open={!!error && !proposal && !pending} onOpenChange={(open) => { if (!open) setError(null); }}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Revisa el cobro</DialogTitle>
+            <DialogDescription>Revisa el mensaje antes de continuar. Cerrar este aviso conserva el formulario y las referencias pendientes.</DialogDescription>
+          </DialogHeader>
+          <p role="alert" className="break-words rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>
+          <DialogFooter><Button type="button" variant="outline" onClick={() => setError(null)}>Cerrar aviso de cobros</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={!!proposal}
         onOpenChange={(open) => {
           if (!open && !saving) setProposal(null);
         }}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {proposal?.kind === "declare"

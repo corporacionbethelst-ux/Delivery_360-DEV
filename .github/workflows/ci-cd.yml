@@ -376,6 +376,11 @@ jobs:
           cd frontend
           npm ci
       
+      - name: Verify financial confirmations and recoverable error dialogs before full regression
+        run: |
+          cd frontend
+          npm run test -- --runInBand --watchAll=false --runTestsByPath src/__tests__/CustomerCollectionsPanel.test.tsx src/__tests__/CustomerRefundsPanel.test.tsx
+
       - name: Run linting
         run: |
           cd frontend
@@ -1517,6 +1522,14 @@ jobs:
           local_test.write_private(Path("browser-real/recovery/objective-review.json"), json.dumps(reviewed, indent=2))
           assert reviewed["local_objective_met"] and not reviewed["production_rto_verified"] and not reviewed["production_rpo_verified"]
           PY
+      - name: Review native technical coverage of the fifteen acceptance cases
+        id: acceptance_round
+        if: ${{ always() && hashFiles('scripts/local_acceptance_round.py') != '' }}
+        env:
+          SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+          SCENARIO_RESULTS: >-
+            {"sessions":"${{ steps.sessions.outcome }}","lifecycle":"${{ steps.lifecycle.outcome }}","mail_otp":"${{ steps.mail_otp.outcome }}","order_pricing":"${{ steps.order_pricing.outcome }}","manager_orders":"${{ steps.manager_orders.outcome }}","maps":"${{ steps.maps.outcome }}","shifts":"${{ steps.shifts.outcome }}","currency":"${{ steps.currency.outcome }}","collections":"${{ steps.collections.outcome }}","refunds":"${{ steps.refunds.outcome }}","cashbook":"${{ steps.cashbook.outcome }}","financial_exact":"${{ steps.financial_exact.outcome }}","order_creation_lookup":"${{ steps.order_creation_lookup.outcome }}"}
+        run: python scripts/local_acceptance_round.py --artifacts-dir browser-real --revision "$SOURCE_REVISION" --run-id "$GITHUB_RUN_ID"
       - name: Summarize real laboratory scenarios
         if: ${{ always() && hashFiles('scripts/ci_browser_summary.py') != '' }}
         env:

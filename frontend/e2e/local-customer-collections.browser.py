@@ -12,6 +12,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts import local_test
 from financial_request_recovery import pending_reference, exercise_retained_recovery
+from collection_method_matrix import exercise as exercise_methods
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -195,6 +196,17 @@ def main():
         expect(
             panel.get_by_role("button", name="Revisar declaración de cobro", exact=True)
         ).to_be_disabled(timeout=20000)
+        fill("0.51", "0.51", "USD-" + run.upper())
+        validation = page.get_by_role("dialog", name="Revisa el cobro", exact=True)
+        expect(validation).to_be_visible()
+        expect(validation.get_by_role("alert")).to_be_visible()
+        page.set_viewport_size(dict(width=844, height=390))
+        from collection_method_matrix import dialog_geometry
+        dialog_geometry(page, validation, validation.get_by_role("button", name="Cerrar aviso de cobros", exact=True))
+        validation.get_by_role("button", name="Cerrar aviso de cobros", exact=True).click()
+        assert call("GET", path)["collection_revision"] == 0
+        page.set_viewport_size(dict(width=1440, height=1100))
+        passed("collection validation is centered in landscape and dismissal preserves the original form without writing")
         fill("0.20", "0.20", "USD-" + run.upper())
         modal = page.get_by_role("dialog", name="Confirmar declaración de cobro")
         expect(modal.get_by_text("USD 0,20", exact=True)).to_be_visible()
@@ -475,6 +487,10 @@ def main():
         passed(
             "cancellation preserves original declarations and surfaces a refund liability without executing a refund"
         )
+        method_matrix = exercise_methods(
+            page, call, review_call, sql, base, out, run, rate, admin, supervisor
+        )
+        checks.extend(method_matrix["checks"])
         after = ledger()
         assert before == after and not errors, errors
         passed(
@@ -495,6 +511,7 @@ def main():
                 ledger_after=after,
                 expected_lost_response_simulated=True,
                 read_only_recovery=[declaration_recovery, review_recovery],
+                method_matrix=method_matrix,
                 bank_transfer_performed=False,
             ),
             indent=2,
