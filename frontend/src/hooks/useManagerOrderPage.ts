@@ -108,8 +108,8 @@ export function useManagerOrderPage(
       const page = await readOrderCatalogPage(query, lease.signal);
       if (!current()) return null;
       const data = { ...page, query };
-      confirmedRead.current = true;
       setSnapshot(data); snapshotRef.current = data; eventsRef.current.read(page.items);
+      confirmedRead.current = true;
       return page.items;
     } catch (e) {
       if (!active() || sequence.current !== n || (task && !task.isCurrent())
