@@ -130,3 +130,16 @@ activa y retiran portales y callbacks obsoletos al desactivarla.
 Ver FASE_8_COBERTURA_LOCAL.md y AVANCE_FASE_8.md. Continúan **23/35 (66%)** y doce
 criterios pendientes: la cobertura declarada prepara revisión responsable,
 sin otorgar aceptación humana ni acreditar infraestructura o proveedores.
+
+
+## Fase 9: comparación de nuevas pruebas sin borrar incidencias
+
+La comparación de rondas anterior/posterior conserva referencias de bytes,
+revisiones esperadas y los quince casos. Expone correcciones declaradas,
+regresiones y casos sin repetir, con validación de contexto y cronología.
+No reemplaza la matriz ni autentica declaraciones. El CI cancela únicamente
+ejecuciones obsoletas del mismo PR; las publicaciones conservan grupos propios.
+
+Ver FASE_9_CORRECCIONES_ACEPTACION.md y AVANCE_FASE_9.md. Permanecen **23/35 (66%)**
+y doce criterios pendientes; los tres cierres locales requieren responsables,
+y los otros nueve requieren entorno/proveedores y evidencia real.
