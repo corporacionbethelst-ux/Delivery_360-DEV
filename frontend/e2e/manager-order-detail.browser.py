@@ -9,7 +9,7 @@ def fixture():
     return {'id':OID,'external_id':'MANAGER-140','status':'PENDIENTE','assigned_rider_id':None,'assigned_rider':None,'delivery':None,'customer_name':'Client 140','customer_phone':'+584120000000','pickup_address':'Origin 140','delivery_address':'Destination 140','pickup_lat':0,'pickup_lng':0,'created_at':'2026-11-29T02:00:00','currency':'USD','pricing':pricing,'subtotal':0.30,'delivery_fee':0.01,'total':0.31,'items':[{'product_name':'Wrong compatibility product','quantity':2,'unit_price':444}]}
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--base-url',default='http://127.0.0.1:3072');parser.add_argument('--chromium',default='/usr/bin/chromium');parser.add_argument('--artifacts-dir',required=True,type=Path);args=parser.parse_args();base=args.base_url.rstrip('/');assert urlparse(base).hostname in ('localhost','127.0.0.1');args.artifacts_dir.mkdir(parents=True,exist_ok=True)
-    state={'row':fixture(),'rider_error':True,'order_status':200};writes=[];errors=[];rejected=[];reads=[];checks=[]
+    state={'row':fixture(),'rider_error':True,'order_status':200,'collection_status':200};writes=[];errors=[];rejected=[];reads=[];checks=[]
     def passed(t):checks.append(t);print('passed:',t,flush=True)
     def assigned():state['row'].update(status='ASIGNADO',assigned_rider_id=RID,assigned_rider={'id':RID,'full_name':'Server Rider 140'},delivery={'id':DID,'order_id':OID,'rider_id':RID,'status':'INICIADA'})
     with sync_playwright() as pw:
@@ -25,6 +25,9 @@ def main():
                 if path in ('/auth/me','/users/me'):reply({'id':ACTOR,'role':'GERENTE','is_active':True,'email':'manager140@example.test','first_name':'Manager','last_name':'140','created_at':'2026-11-01T00:00:00Z'})
                 elif path=='/orders/'+OID:reads.append({'path':path,'status':state['order_status']});reply(state['row'] if state['order_status']==200 else {'detail':'Synthetic denied read'},state['order_status'])
                 elif path=='/riders':reply({'detail':'Synthetic catalog unavailable'} if state['rider_error'] else [{'id':RID,'status':'ACTIVO','is_online':False,'first_name':'Catalog Rider','last_name':'140'}],503 if state['rider_error'] else 200)
+                elif path=='/customer-collections/orders/'+OID:
+                    row=state['row']
+                    reply({'order_id':OID,'pricing':row['pricing'],'order_status':row['status'],'currency':'USD','collection_revision':0,'price_locked':False,'today':'2026-11-28','summary':{'currency':'USD','total_usd':'0.31','pending_usd':'0.00','verified_usd':'0.00','due_usd':'0.31','available_to_declare_usd':'0.31','refund_due_usd':'0.00','state':'SIN_COBROS','declaration_count':0,'review_count':0},'collections':[],'has_more':False,'ves_quotes':[],'scope':'manual_customer_collections','bank_integration_available':False} if state['collection_status']==200 else {'detail':'Synthetic collection read unavailable'},state['collection_status'])
                 elif 'notifications' in path:reply({'items':[],'unread_count':0})
                 elif 'alerts' in path:reply([])
                 else:reply({'detail':'Synthetic optional financial section unavailable'},503)
@@ -66,6 +69,22 @@ def main():
         passed('automatic ACK is followed by a validated GET and displays canonical rider data without optimistic reconstruction')
         state['order_status']=403;page.get_by_role('button',name='Actualizar orden',exact=True).click();modal=page.get_by_role('dialog',name='Revisa la consulta de órdenes',exact=True);expect(modal).to_be_visible();modal.get_by_role('button',name='Cerrar',exact=True).click();expect(order).to_have_count(0);expect(page.get_by_role('region',name='Precio registrado de la orden',exact=True)).to_have_count(0);assert len(writes)==2
         state['order_status']=200;page.get_by_role('button',name='Reintentar',exact=True).click();expect(order).to_contain_text('Server Rider 140');passed('denied order reads retire private order and price until an explicit authorized query')
+        # Keep optional financial data healthy while testing assignment errors.
+        # Then fail only that financial read and verify its new central dialog.
+        state['collection_status']=503
+        page.get_by_role('button',name='Actualizar cobros',exact=True).click()
+        financial_error=page.get_by_role('dialog',name='Revisa el cobro',exact=True)
+        expect(financial_error).to_be_visible()
+        expect(financial_error.get_by_role('alert')).to_contain_text('Synthetic collection read unavailable')
+        page.wait_for_function("() => {const e=[...document.querySelectorAll('[role=dialog]')].find(e=>e.textContent.includes('Revisa el cobro'));if(!e)return false;const r=e.getBoundingClientRect();return Math.abs(r.x+r.width/2-innerWidth/2)<3;}")
+        page.screenshot(path=str(args.artifacts_dir/'manager-financial-error-320.png'),animations='disabled')
+        financial_error.get_by_role('button',name='Cerrar aviso de cobros',exact=True).click()
+        assert len(writes)==2
+        state['collection_status']=200
+        page.get_by_role('button',name='Actualizar cobros',exact=True).click()
+        expect(page.get_by_role('heading',name='Declarar un abono recibido',exact=True)).to_be_visible()
+        assert len(writes)==2
+        passed('independent collection outage is centered and recovers explicitly without affecting assignment or sending another mutation')
         assert not errors and not rejected and [w['method'] for w in writes]==['PATCH','POST'];passed('only the two allowed synthetic assignment writes occurred; no external traffic or browser exceptions')
         (args.artifacts_dir/'results.json').write_text(json.dumps({'synthetic_api':True,'actual_production_pages':True,'device_timezone':'Asia/Tokyo','checks':checks,'writes':writes,'rejected_mutations':rejected,'page_errors':errors},indent=2));browser.close()
     subprocess.run([sys.executable,str(Path(__file__).with_name('order-edit.browser.py')),'--base-url',base,'--chromium',args.chromium,'--artifacts-dir',str(args.artifacts_dir/'edit')],check=True)
