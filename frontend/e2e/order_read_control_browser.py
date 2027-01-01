@@ -88,8 +88,11 @@ def exercise(page, base, path, endpoint, out, tag, export=False):
     page.unroute(pattern, hold)
     page.goto(base + path, wait_until="domcontentloaded")
     ready()
-    release(request)
+    # Navigation already closes the old intercepted route in Playwright.
+    # Its transport signal is asserted separately by the hook unmount tests;
+    # do not attempt to fulfill that closed route a second time.
     expect(page.get_by_role("article").first).to_be_visible()
+    assert page.url == base + path
     checks.append(f"{tag}:leaving the mounted page retires its pending GET")
 
     if export:
