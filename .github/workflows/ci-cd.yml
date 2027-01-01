@@ -1146,6 +1146,17 @@ jobs:
           # That unrelated feed can return 403 and block apt before browser setup.
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           python scripts/ci_browser_dependencies.py --output browser-real/browser-setup.json
+      - name: Verify financial receipt browser helper imports before starting the laboratory
+        run: |
+          python - <<'PY'
+          import sys
+          sys.path.insert(0, 'frontend/e2e')
+          from financial_receipt_link_browser import exercise_receipt_link
+          from collection_method_matrix import dialog_geometry
+          assert callable(exercise_receipt_link) and callable(dialog_geometry)
+          print('Financial receipt browser helpers imported successfully')
+          PY
+
       - name: Build and start the isolated functional laboratory
         run: |
           python scripts/local_test.py init

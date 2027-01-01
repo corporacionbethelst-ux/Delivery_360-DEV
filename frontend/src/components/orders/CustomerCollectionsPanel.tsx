@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Banknote, RefreshCw, ShieldCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FinancialReceiptLink } from "@/components/financial/FinancialReceiptLink";
 import {
   Dialog,
   DialogContent,
@@ -801,25 +802,7 @@ function Panel({
                 {saved.review.note} · {saved.review.reviewed_at}
               </p>
             )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                if (!session.current() || denied.current) return;
-                const url = new URL(window.location.href);
-                url.searchParams.set("customer_collection", saved.id);
-                void navigator.clipboard
-                  ?.writeText(url.toString())
-                  .catch(() =>
-                    setError(
-                      "Conserva la dirección del navegador para recuperar este registro.",
-                    ),
-                  );
-              }}
-            >
-              Copiar enlace del cobro
-            </Button>
+            <FinancialReceiptLink orderId={orderId} receiptId={saved.id} kind="collection" current={recoveryCurrent} />
           </div>
         )}
       </div>

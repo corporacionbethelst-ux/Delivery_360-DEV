@@ -22,6 +22,24 @@ transferencia y pago móvil, verificación independiente y devoluciones con tasa
 original. Nombrar un banco no contrata una API. No hay homologación bancaria
 automática, factura electrónica, ERP o POS acreditados por este bloque.
 
+## Alcance inicial solicitado por negocio
+
+El alcance de arranque acordado es IN_APP, EMAIL, SMS y WhatsApp. Correo, SMS y
+WhatsApp aún necesitan proveedor/configuración autorizada y homologación real;
+esta decisión de canales no activa envíos ni acredita recepción.
+
+IN_APP, EMAIL y SMS existen en el modelo actual. WhatsApp es un requisito nuevo:
+no figura en NotificationChannel, transportes, preferencias ni diagnósticos
+actuales. Debe incorporarse su integración después de concretar el proveedor,
+incluyendo persistencia compatible, plantillas/consentimiento, preferencias,
+resultados ambiguos, límites y pruebas. No tratar SMS, PUSH ni instalar Twilio
+como evidencia de soporte WhatsApp. PUSH/FCM no forma parte del alcance solicitado.
+
+Los comandos actuales de diagnóstico solo aceptan EMAIL, SMS y PUSH. No añadir
+WhatsApp a esos JSON ni marcar su configuración como aprobada mientras no exista
+el contrato correspondiente. El pendiente de proveedores comprende esta
+integración además de las credenciales y pruebas de los canales seleccionados.
+
 ## Revisar sin enviar
 
 GET /api/v1/notifications/providers/diagnostics admite Gerente/Superadmin,

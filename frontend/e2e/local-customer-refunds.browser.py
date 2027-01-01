@@ -1,5 +1,6 @@
 """Manual refunds with two real staff accounts, original BCV and immutable reconciliation."""
 
+from financial_receipt_link_browser import exercise_receipt_link
 import argparse, json, re, subprocess, sys, time
 from pathlib import Path
 from uuid import uuid4
@@ -604,6 +605,12 @@ def main():
                 "button", name="Revisar solicitud de devolución", exact=True
             )
         ).to_have_count(0)
+        before_link = call("GET", path)
+        receipt_link = exercise_receipt_link(page, oid, last["id"], "refund", out)
+        after_link = call("GET", path)
+        assert after_link["summary"] == before_link["summary"] and after_link["book_revision"] == before_link["book_revision"]
+        passed("financial recovery link confirms native clipboard copy, manual fallback and canonical GET lookup without financial writes")
+        page.set_viewport_size(dict(width=1440, height=1100))
         panel.locator("h2").scroll_into_view_if_needed()
         page.screenshot(
             path=str(out / "refunds-desktop.png"), full_page=True, animations="disabled"
@@ -636,6 +643,7 @@ def main():
         json.dumps(
             dict(
                 checks=checks,
+                receipt_link=receipt_link,
                 errors=errors,
                 instance=state["instance"],
                 order_id=oid,

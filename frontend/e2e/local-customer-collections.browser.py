@@ -1,5 +1,6 @@
 """Customer declarations and independent manual review in the marked real laboratory."""
 
+from financial_receipt_link_browser import exercise_receipt_link
 import argparse
 import json
 from pathlib import Path
@@ -451,6 +452,12 @@ def main():
         expect(
             panel.get_by_role("button", name="Revisar declaración de cobro", exact=True)
         ).to_have_count(0)
+        before_link = call("GET", path)
+        receipt_link = exercise_receipt_link(page, oid, second["id"], "collection", out)
+        after_link = call("GET", path)
+        assert after_link["summary"] == before_link["summary"] and after_link["collections"] == before_link["collections"]
+        passed("financial recovery link confirms native clipboard copy, manual fallback and canonical GET lookup without financial writes")
+        page.set_viewport_size(dict(width=1440, height=1100))
         panel.scroll_into_view_if_needed()
         page.screenshot(
             path=str(out / "collections-desktop.png"),
@@ -503,6 +510,7 @@ def main():
         json.dumps(
             dict(
                 checks=checks,
+                receipt_link=receipt_link,
                 errors=errors,
                 instance=state["instance"],
                 order_id=oid,

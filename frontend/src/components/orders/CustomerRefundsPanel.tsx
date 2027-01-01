@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RotateCcw, RefreshCw, ShieldCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FinancialReceiptLink } from "@/components/financial/FinancialReceiptLink";
 import {
   Dialog,
   DialogContent,
@@ -950,25 +951,7 @@ function Panel({
                 Cargar eventos anteriores
               </Button>
             )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                if (!session.current() || denied.current) return;
-                const url = new URL(window.location.href);
-                url.searchParams.set("refund", selected.id);
-                void navigator.clipboard
-                  ?.writeText(url.toString())
-                  .catch(() =>
-                    setError(
-                      "Conserva la dirección del navegador para recuperar la devolución.",
-                    ),
-                  );
-              }}
-            >
-              Copiar enlace de devolución
-            </Button>
+            <FinancialReceiptLink orderId={orderId} receiptId={selected.id} kind="refund" current={recoveryCurrent} />
           </div>
         )}
       </div>
