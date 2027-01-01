@@ -135,6 +135,8 @@ it("a 429 retains the confirmed page, prevents every captured read action and re
   act(() => jest.advanceTimersByTime(3000));
   expect(v.result.current.waiting).toBe(false); expect(read).toHaveBeenCalledTimes(2);
   expect(v.result.current.blocked).toBe(true);
+  await act(async () => { await old.exportRows("page"); await old.go(20); await old.resize(50); });
+  expect(downloadCSV).not.toHaveBeenCalled(); expect(read).toHaveBeenCalledTimes(2);
   await act(async () => { await v.result.current.load(); });
   expect(read.mock.calls[2][0]?.search).toBe("limited"); expect(v.result.current.error).toBeNull();
 });
@@ -162,4 +164,17 @@ it("a retired request's late throttle cannot postpone a newer successful query",
   await act(async () => { a.reject({ response: { status: 429, headers: { "Retry-After": "60" } } }); await old; });
   expect(v.result.current.waiting).toBe(false); expect(v.result.current.snapshot?.items[0].id).toBe("confirmed");
   expect(v.result.current.error).toBeNull();
+});
+
+it("a captured export callback cannot publish an older page after a failed read", async () => {
+  const v = mount(); await act(async () => { await v.result.current.load(); });
+  const old = v.result.current;
+  read.mockRejectedValueOnce({ response: { status: 500 } });
+  await act(async () => { await v.result.current.load(); });
+  await act(async () => { await old.exportRows("page"); await old.go(20); await old.resize(50); });
+  expect(downloadCSV).not.toHaveBeenCalled(); expect(read).toHaveBeenCalledTimes(2);
+  expect(v.result.current.snapshot?.items[0].id).toBe("confirmed");
+  await act(async () => { await v.result.current.load(); });
+  await act(async () => { await v.result.current.exportRows("page"); });
+  expect(downloadCSV).toHaveBeenCalledTimes(1);
 });
