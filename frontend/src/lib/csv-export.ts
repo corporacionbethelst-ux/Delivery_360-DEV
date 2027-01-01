@@ -17,9 +17,11 @@ export function serializeCSV(data: ReadonlyArray<Record<string, unknown>>): stri
   return '\uFEFF' + [headers.map(csvCell).join(','), ...data.map(row => headers.map(name => csvCell(Object.prototype.hasOwnProperty.call(row, name) ? row[name] : undefined)).join(','))].join('\r\n') + '\r\n';
 }
 
-export function downloadCSV(data: ReadonlyArray<Record<string, unknown>>, filename: string): boolean {
+export function downloadCSV(data: ReadonlyArray<Record<string, unknown>>, filename: string, assertCurrent?: () => void): boolean {
+  assertCurrent?.();
   if (!data.length) { toast.info('No hay datos para exportar'); return false; }
   const content = serializeCSV(data);
+  assertCurrent?.();
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   let link: HTMLAnchorElement | undefined;
@@ -30,6 +32,7 @@ export function downloadCSV(data: ReadonlyArray<Record<string, unknown>>, filena
     link.download = `${safeName}_${new Date().toISOString().split('T')[0]}.csv`;
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
+    assertCurrent?.();
     link.click();
     toast.info('Archivo CSV preparado');
     return true;

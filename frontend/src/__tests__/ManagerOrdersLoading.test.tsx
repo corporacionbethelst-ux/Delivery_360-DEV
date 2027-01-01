@@ -381,7 +381,7 @@ it("renders real validated orders for superadmin", async () => {
   render(<Page />);
   expect(await screen.findByText("Cliente de carga")).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  expect(api.get).toHaveBeenCalledWith("/orders/page?limit=20&offset=0");
+  expect(api.get).toHaveBeenCalledWith("/orders/page?limit=20&offset=0", { signal: expect.any(AbortSignal) });
 });
 it("keeps orders visible when the riders endpoint returns HTTP500", async () => {
   mockRead.mockImplementation(async (url) => {

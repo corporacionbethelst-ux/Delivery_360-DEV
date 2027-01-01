@@ -21,6 +21,7 @@ import { useOperatorOrderPage } from "@/hooks/useOperatorOrderPage";
 import { useRiderOrderAccess } from "@/hooks/useRiderOrderAccess";
 import { RiderTransitionDirectoryNotice } from "@/components/deliveries/RiderTransitionDirectoryNotice";
 import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import { OrderReadControl } from "@/components/orders/OrderReadControl";
 import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
 import { OrderPriceAmount } from "@/components/orders/OperationalOrderPrice";
 import { Badge } from "@/components/ui/badge";
@@ -119,6 +120,7 @@ function SessionOrdersPage() {
           </Button>
         </header>
         {!read.accessDenied && <RiderTransitionDirectoryNotice snapshot={access.snapshot} refresh={access.refresh} review={access.open}/>}
+        <OrderReadControl busy={read.loading} cancel={read.cancel} />
         <form
           aria-label="Filtros de órdenes"
           onSubmit={(e) => {

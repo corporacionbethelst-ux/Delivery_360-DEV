@@ -73,7 +73,7 @@ afterEach(() => { jest.restoreAllMocks(); clearStoredTokens(); });
 it("uses the server page, original exact USD and Caracas dates rather than legacy totals", async () => {
   render(<Page />);
   const card = await screen.findByRole("article", { name: "Orden REF-1" });
-  expect(get).toHaveBeenCalledWith("/orders/my/page?limit=20&offset=0");
+  expect(get).toHaveBeenCalledWith("/orders/my/page?limit=20&offset=0", { signal: expect.any(AbortSignal) });
   expect(card).toHaveTextContent("0,31");
   expect(card).toHaveTextContent("Revisión 3");
   expect(card).toHaveTextContent("Destino");
@@ -126,7 +126,7 @@ it("navigates over 2000 results without downloading or filtering the complete ca
   expect(screen.getByLabelText("Consulta confirmada")).toHaveTextContent(
     "Mostrando 2041–2047 de 2047",
   );
-  expect(get).toHaveBeenLastCalledWith("/orders/my/page?limit=20&offset=2040");
+  expect(get).toHaveBeenLastCalledWith("/orders/my/page?limit=20&offset=2040", { signal: expect.any(AbortSignal) });
   expect(get).toHaveBeenCalledTimes(2);
   expect(screen.queryByText("#REF-1")).not.toBeInTheDocument();
 });
@@ -154,8 +154,7 @@ it("draft search, status and size never relabel verified results and submit one 
   submit();
   await screen.findByText("#REF-201");
   expect(get).toHaveBeenLastCalledWith(
-    "/orders/my/page?limit=40&offset=0&status=EN_RECOLECCION&search=Remote+address",
-  );
+    "/orders/my/page?limit=40&offset=0&status=EN_RECOLECCION&search=Remote+address", { signal: expect.any(AbortSignal) });
   expect(screen.getByLabelText("Consulta confirmada")).toHaveTextContent(
     "Búsqueda consultada: Remote address",
   );
@@ -177,8 +176,7 @@ it("a failed new filter leaves the previous query visible and explicit retry rep
   fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
   await screen.findByText("#REF-2");
   expect(get).toHaveBeenLastCalledWith(
-    "/orders/my/page?limit=20&offset=0&search=Other",
-  );
+    "/orders/my/page?limit=20&offset=0&search=Other", { signal: expect.any(AbortSignal) });
 });
 it("adjusts an offset that is out of range using one corrective GET", async () => {
   get
