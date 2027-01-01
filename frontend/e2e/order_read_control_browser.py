@@ -6,6 +6,7 @@ from playwright.sync_api import expect, Error as PlaywrightError
 def exercise(page, base, path, endpoint, out, tag, export=False):
     out = Path(out)
     checks, screens, held, downloads = [], [], [], []
+    released = set()
     page.on("download", lambda item: downloads.append(item))
     pattern = "**/api/v1" + endpoint + "?*"
     region = page.get_by_role("region", name="Consulta confirmada", exact=True)
@@ -14,6 +15,10 @@ def exercise(page, base, path, endpoint, out, tag, export=False):
         held.append(route)
 
     def release(route, complete=False):
+        # Exactly one harness reply attempt per held request. Chromium may have
+        # already retired it after an explicit cancellation or the read deadline.
+        assert route not in released, "The harness must not reply twice"
+        released.add(route)
         body = dict(items=[], total=0, limit=1000 if complete else 20, offset=0)
         if endpoint == "/orders/my/page":
             body["owner_rider_id"] = "00000000-0000-4000-a000-000000000149"
@@ -21,8 +26,12 @@ def exercise(page, base, path, endpoint, out, tag, export=False):
             body["scope"] = "complete_filtered_query"
         try:
             route.fulfill(json=body)
-        except PlaywrightError:
-            if not route.request.failure:
+        except PlaywrightError as error:
+            # Playwright can report terminal handling before request.failure is
+            # observable. Do not confuse that expected cancellation with a
+            # second allowed response; unexpected transport errors still fail.
+            already_retired = str(error) == "Route.fulfill: Route is already handled!"
+            if not route.request.failure and not already_retired:
                 raise
 
     def ready():
@@ -109,10 +118,12 @@ def exercise(page, base, path, endpoint, out, tag, export=False):
         expect(page.get_by_role("button", name="Exportar consulta", exact=True)).to_be_enabled()
         page.unroute(export_pattern, hold)
         release(held[-1], complete=True)
+        page.wait_for_timeout(200)
         expect(page.get_by_role("article").first).to_be_visible()
         assert not downloads
         checks.append(f"{tag}:export cancellation retains the verified query and never downloads its late CSV")
 
+    assert len(released) == (4 if export else 3)
     assert len(held) == (5 if export else 4) and not downloads
     checks.append(f"{tag}:one intercepted GET per explicit action; no automatic repeat or download")
     assert len(checks) == (6 if export else 5) and len(screens) == 3

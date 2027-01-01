@@ -256,7 +256,8 @@ def main():
         assert page.evaluate('localStorage.getItem("refresh_token")') is None
         assert page.locator("article").count() == 0
         page.goto(base + "/manager/operations/orders", wait_until="domcontentloaded")
-        page.wait_for_url(base + "/login", timeout=30000)
+        page.wait_for_url(re.compile(re.escape(base) + r"/login(?:\?|$)"), timeout=30000)
+        assert page.url.startswith(base + "/login")
         page.locator("input[type=email]").first.fill(users["GERENTE"]["email"])
         page.locator("input[type=password]").first.fill(users["GERENTE"]["password"])
         page.get_by_role("button", name=re.compile("Iniciar sesi", re.I)).click()
