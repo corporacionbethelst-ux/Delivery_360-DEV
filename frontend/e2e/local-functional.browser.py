@@ -240,6 +240,26 @@ def main():
         passed(
             "real manager session has a read-only form and backend rejects unauthorized writes"
         )
+        page.goto(base + "/manager/operations/orders", wait_until="domcontentloaded")
+        expect(page.get_by_role("button", name="Cerrar todas las sesiones", exact=True)).to_be_visible(timeout=20000)
+        page.get_by_role("button", name="Cerrar todas las sesiones", exact=True).click()
+        page.wait_for_url(base + "/login", timeout=30000)
+        assert page.evaluate('localStorage.getItem("access_token")') is None
+        assert page.evaluate('localStorage.getItem("refresh_token")') is None
+        assert page.locator("article").count() == 0
+        page.goto(base + "/manager/operations/orders", wait_until="domcontentloaded")
+        page.wait_for_url(base + "/login", timeout=30000)
+        page.locator("input[type=email]").first.fill(users["GERENTE"]["email"])
+        page.locator("input[type=password]").first.fill(users["GERENTE"]["password"])
+        page.get_by_role("button", name=re.compile("Iniciar sesi", re.I)).click()
+        page.wait_for_url(re.compile("/manager(?:/|$)"), timeout=30000)
+        renewed = page.evaluate('localStorage.getItem("access_token")')
+        assert isinstance(renewed, str) and renewed and renewed != headers["Authorization"].removeprefix("Bearer ")
+        me = page.request.get(api + "/auth/me", headers={"Authorization": "Bearer " + renewed})
+        assert me.status == 200 and me.json()["role"] == "GERENTE"
+        passed("explicit logout removes private order UI and credentials, protects navigation and permits a fresh manager login")
+        session_proof = dict(logout_clears_credentials=True, protected_navigation_denied=True,
+                             fresh_login_verified=True, separate_browser_contexts=True)
         context.close()
         browser.close()
     assert not errors, errors
@@ -301,6 +321,7 @@ def main():
                 "mode": "real isolated laboratory",
                 "created_and_cancelled_order_id": order_id,
                 "configuration_restored": True,
+                "session_proof": session_proof,
                 "real_business_writes": "conditional config change and restoration, one order creation and cancellation",
             },
             indent=2,

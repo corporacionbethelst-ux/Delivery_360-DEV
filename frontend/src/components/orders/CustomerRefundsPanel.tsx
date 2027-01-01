@@ -526,7 +526,7 @@ function Panel({
         </p>
         {error && (
           <p
-            role="alert"
+            role={proposal || !pending ? undefined : "alert"}
             className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900"
           >
             {error}
@@ -970,13 +970,23 @@ function Panel({
           </div>
         )}
       </div>
+      <Dialog open={!!error && !proposal && !pending} onOpenChange={(open) => { if (!open) setError(null); }}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Revisa la devolución</DialogTitle>
+            <DialogDescription>Revisa el mensaje antes de continuar. Cerrar este aviso conserva la solicitud y sus referencias pendientes.</DialogDescription>
+          </DialogHeader>
+          <p role="alert" className="break-words rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>
+          <DialogFooter><Button type="button" variant="outline" onClick={() => setError(null)}>Cerrar aviso de devoluciones</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={!!proposal}
         onOpenChange={(open) => {
           if (!open && !saving) setProposal(null);
         }}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {proposal?.kind === "request"

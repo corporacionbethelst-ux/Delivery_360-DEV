@@ -7,6 +7,7 @@ from uuid import uuid4
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts import local_test
 from financial_request_recovery import pending_reference, exercise_retained_recovery
+from collection_method_matrix import dialog_geometry
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -225,10 +226,27 @@ def main():
                 "button", name="Revisar solicitud de devolución", exact=True
             )
         ).to_be_disabled(timeout=20000)
+        fill("0.51")
+        validation = page.get_by_role("dialog", name="Revisa la devolución", exact=True)
+        expect(validation).to_be_visible()
+        expect(validation.get_by_role("alert")).to_be_visible()
+        page.set_viewport_size(dict(width=844, height=390))
+        dialog_geometry(page, validation, validation.get_by_role("button", name="Cerrar aviso de devoluciones", exact=True))
+        validation.get_by_role("button", name="Cerrar aviso de devoluciones", exact=True).click()
+        assert call("GET", path)["book_revision"] == 0
+        passed("refund validation is centered in landscape and dismissal leaves the book unchanged")
         fill("0.01")
         modal = page.get_by_role("dialog", name="Confirmar solicitud de devolución")
         expect(modal.get_by_text("Bs. 0,02", exact=True)).to_be_visible()
+        refund_orientations = []
+        for width, height in [(844, 390), (320, 844)]:
+            page.set_viewport_size(dict(width=width, height=height))
+            dialog_geometry(page, modal, modal.get_by_role("button", name="Cancelar", exact=True))
+            filename = "refund-review-" + str(width) + "x" + str(height) + ".png"
+            page.screenshot(path=str(out / filename), animations="disabled")
+            refund_orientations.append(dict(width=width, height=height, screenshot=filename))
         modal.get_by_role("button", name="Cancelar", exact=True).click()
+        page.set_viewport_size(dict(width=1440, height=1100))
         assert call("GET", path)["book_revision"] == 0
         passed(
             "original-currency preview uses exact cents and cancelling the review performs no write"
@@ -622,6 +640,7 @@ def main():
                 ledger_after=after,
                 expected_lost_response_simulated=True,
                 read_only_recovery=[request_recovery, approval_recovery],
+                refund_orientations=refund_orientations,
                 bank_transfer_performed=False,
             ),
             indent=2,

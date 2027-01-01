@@ -133,6 +133,9 @@ it("refreshes and requires a new review after a definitive freshness conflict", 
     within(modal).getByRole("button", { name: "Confirmar y guardar" }),
   );
   await waitFor(() => expect(service.context).toHaveBeenCalledTimes(2));
+  const notice = await screen.findByRole("dialog", { name: "Revisa el cobro" });
+  expect(within(notice).getByRole("alert")).toHaveTextContent("Los cobros cambiaron");
+  fireEvent.click(within(notice).getByRole("button", { name: "Cerrar aviso de cobros" }));
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(
     screen.queryByRole("button", { name: "Reintentar solicitud de cobro" }),
@@ -153,6 +156,7 @@ it("prevents self review and allows another supervisor with evidence and note", 
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "Confirma la evidencia",
   );
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Revisa el cobro" })).getByRole("button", { name: "Cerrar aviso de cobros" }));
   fireEvent.click(screen.getByLabelText(/He comprobado el efectivo/));
   fireEvent.click(screen.getByRole("button", { name: "Revisar decisión" }));
   const modal = await screen.findByRole("dialog");
@@ -287,10 +291,12 @@ it("retires private recovery after 403 and a later 503 cannot restore it", async
   const notice = await screen.findByRole("region",{name:"Recuperación de cobro"});
   fireEvent.click(within(notice).getByRole("button",{name:"Consultar solicitud original de cobro"}));
   await waitFor(() => expect(screen.queryByRole("region",{name:"Recuperación de cobro"})).not.toBeInTheDocument());
+  fireEvent.click(within(await screen.findByRole("dialog",{name:"Revisa el cobro"})).getByRole("button",{name:"Cerrar aviso de cobros"}));
   jest.mocked(service.context).mockRejectedValueOnce({response:{status:503}});
   fireEvent.click(screen.getByRole("button",{name:"Actualizar cobros"}));
   await waitFor(() => expect(service.context).toHaveBeenCalledTimes(2));
   expect(screen.queryByRole("region",{name:"Recuperación de cobro"})).not.toBeInTheDocument();
+  fireEvent.click(within(await screen.findByRole("dialog",{name:"Revisa el cobro"})).getByRole("button",{name:"Cerrar aviso de cobros"}));
   jest.mocked(service.context).mockResolvedValueOnce(collectionContext);
   await waitFor(() => expect(screen.getByRole("button",{name:"Actualizar cobros"})).toBeEnabled());
   fireEvent.click(screen.getByRole("button",{name:"Actualizar cobros"}));
@@ -322,4 +328,49 @@ it("leaves corrupt stored bodies hidden and requires a current read before retir
   expect(within(notice).getByRole("button",{name:"Consultar solicitud original de cobro"})).toBeDisabled();
   expect(service.declare).not.toHaveBeenCalled();
   expect(sessionStorage.getItem(key)).toContain("PRIVATE_BANK_REFERENCE");
+});
+
+it("clears the receipt acknowledgement whenever an amount, source or reference changes", async () => {
+  render(<CustomerCollectionsPanel orderId={orderId} />);
+  const modal = await openDeclaration();
+  fireEvent.click(within(modal).getByRole("button", { name: "Cancelar" }));
+  const acknowledgement = screen.getByLabelText(/Confirmo que el importe/);
+  for (const [label, value] of [
+    ["Abono a la orden en USD", "0.10"], ["Importe realmente recibido", "0.10"],
+    ["Alias interno de caja o cuenta", "OTRA-CAJA"], ["Referencia completa o recibo único", "OTRO-RECIBO"],
+  ]) {
+    expect(acknowledgement).toBeChecked();
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    expect(acknowledgement).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Revisar declaración de cobro" })).toBeDisabled();
+    fireEvent.click(acknowledgement);
+  }
+  expect(service.declare).not.toHaveBeenCalled();
+});
+it("switching from USD to mobile payment clears the old received amount and requires a new acknowledgement", async () => {
+  render(<CustomerCollectionsPanel orderId={orderId} />);
+  const modal = await openDeclaration();
+  fireEvent.click(within(modal).getByRole("button", { name: "Cancelar" }));
+  fireEvent.change(screen.getByLabelText("Medio de cobro"), { target: { value: "PAGO_MOVIL" } });
+  expect(screen.getByLabelText("Moneda recibida")).toHaveValue("VES");
+  expect(screen.getByLabelText("Moneda recibida")).toBeDisabled();
+  expect(screen.getByLabelText("Importe realmente recibido")).toHaveValue("");
+  const acknowledgement = screen.getByLabelText(/Confirmo que el importe/);
+  expect(acknowledgement).not.toBeChecked();
+  fireEvent.click(acknowledgement);
+  fireEvent.change(screen.getByLabelText("Cotización BCV conservada"), { target: { value: collectionContext.ves_quotes[0].id } });
+  expect(acknowledgement).not.toBeChecked();
+  expect(service.declare).not.toHaveBeenCalled();
+});
+it("acknowledges a failed context read in a centered dialog without triggering a retry", async () => {
+  jest.mocked(service.context).mockRejectedValueOnce(new Error("Consulta temporalmente no disponible"));
+  render(<CustomerCollectionsPanel orderId={orderId} />);
+  const dialog = await screen.findByRole("dialog", { name: "Revisa el cobro" });
+  expect(within(dialog).getByRole("alert")).toHaveTextContent("Consulta temporalmente no disponible");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar aviso de cobros" }));
+  expect(service.context).toHaveBeenCalledTimes(1);
+  expect(service.declare).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Actualizar cobros" }));
+  await screen.findByText("Declarar un abono recibido");
+  expect(service.context).toHaveBeenCalledTimes(2);
 });
