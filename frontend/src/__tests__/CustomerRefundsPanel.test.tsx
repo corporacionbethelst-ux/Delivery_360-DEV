@@ -11,6 +11,7 @@ import { financialReminderKey, reserveFinancialReminder } from "@/lib/financial-
 import { recoverFinancialRequest } from "@/services/financial-request-recovery.service";
 jest.mock("@/services/financial-request-recovery.service", () => ({ recoverFinancialRequest: jest.fn() }));
 jest.mock("@/lib/feedback", () => ({ toast: { info: jest.fn() } }));
+import { toast } from "@/lib/feedback";
 import { customerRefundsService as service } from "@/services/customer-refunds.service";
 import {
   refund,
@@ -444,4 +445,31 @@ it("keeps the reason editable by its accessible name after dismissing an invalid
   const review = await screen.findByRole("dialog", { name: "Confirmar solicitud de devolución" });
   expect(review).toHaveTextContent("Motivo corregido conservado después del aviso");
   expect(service.request).not.toHaveBeenCalled();
+});
+
+const receiptClipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+afterEach(() => {
+  if (receiptClipboardDescriptor) Object.defineProperty(navigator, "clipboard", receiptClipboardDescriptor);
+  else delete (navigator as { clipboard?: Clipboard }).clipboard;
+});
+it.each(["missing", "rejected", "success"])("copies a retained refund safely without financial writes: %s", async mode => {
+  window.history.replaceState(null, "", "/manager/operations/orders/" + orderId + "?refund=" + returned.id + "&token=PRIVATE#PRIVATE");
+  jest.mocked(service.receipt).mockResolvedValue(returned);
+  const writeText = jest.fn();
+  if (mode === "rejected") writeText.mockRejectedValue(Error("PRIVATE BROWSER ERROR"));
+  else writeText.mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: mode === "missing" ? undefined : { writeText } });
+  panel();
+  const button = await screen.findByRole("button", { name: "Copiar enlace de devolución", exact: true });
+  const reads = jest.mocked(service.context).mock.calls.length, receipts = jest.mocked(service.receipt).mock.calls.length;
+  fireEvent.click(button);
+  if (mode === "success") await waitFor(() => expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("copiado")));
+  else {
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox", { name: "Enlace del registro conservado" })).toHaveValue(window.location.origin + "/manager/operations/orders/" + orderId + "?refund=" + returned.id);
+    expect(dialog).not.toHaveTextContent("PRIVATE");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cerrar enlace manual" }));
+  }
+  expect(service.context).toHaveBeenCalledTimes(reads); expect(service.receipt).toHaveBeenCalledTimes(receipts);
+  expect(service.request).not.toHaveBeenCalled(); expect(service.event).not.toHaveBeenCalled();
 });

@@ -111,3 +111,21 @@ sesión o cambiar de cuenta retira los datos privados.
 Para la revisión humana prevista: PC con Windows y Chrome, anotando su versión;
 Android con Chrome puede añadirse como otra ronda con su propia identificación.
 Las pruebas automatizadas con tamaños móviles no sustituyen esos dispositivos.
+
+## Conservar enlaces financieros desde otros dispositivos
+En el registro conservado de un cobro o una devolución, «Copiar enlace» muestra
+un aviso informativo solo si el navegador confirma la copia. Si no dispone de
+portapapeles, rechaza el permiso o no responde, se ofrece un campo de solo
+lectura en un modal central: selecciona el enlace y cópialo con Ctrl+C o con la
+opción Copiar del móvil.
+
+El enlace contiene la ruta del detalle y el identificador de ese registro; se
+omiten el resto de parámetros y el fragmento de la dirección. Consérvalo de
+forma privada. Abrirlo exige la autorización habitual y solo consulta el
+registro: no acredita ingresos ni repite cobros o devoluciones. Cerrar el modal
+no realiza ninguna operación financiera.
+
+La espera limitada se refiere a la interfaz. Una escritura de portapapeles ya
+iniciada pertenece al navegador y no puede revocarse; una respuesta tardía no
+genera nuevos avisos ni reintentos. Cambiar de sesión, orden o registro retira
+el modal y evita aplicar resultados anteriores a la nueva pantalla.
