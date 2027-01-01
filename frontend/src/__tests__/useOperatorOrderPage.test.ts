@@ -144,3 +144,41 @@ it("invalid input never reaches the service and does not drop a verified page", 
   expect(view.result.current.snapshot?.total).toBe(1);
   expect(view.result.current.message).toContain("200 caracteres");
 });
+
+it("manual cancellation aborts transport and retains only the last confirmed page", async () => {
+  const view = renderHook(() => useOperatorOrderPage({}));
+  await waitFor(() => expect(view.result.current.loading).toBe(false));
+  const held = defer(); read.mockReturnValueOnce(held.promise); let work!: Promise<void>;
+  act(() => { work = view.result.current.load({ search: "cancelled" }); });
+  const signal = read.mock.calls[1][1]!; act(() => view.result.current.cancel());
+  expect(signal.aborted).toBe(true); expect(view.result.current.loading).toBe(false);
+  expect(view.result.current.snapshot?.items[0].id).toBe("one");
+  expect(view.result.current.error).toContain("retirada"); expect(view.result.current.message).toBeNull();
+  await act(async () => { held.resolve(page(0, 1, ["late"])); await work; });
+  expect(view.result.current.snapshot?.items[0].id).toBe("one"); expect(read).toHaveBeenCalledTimes(2);
+});
+it("the deadline covers the original and corrective reads together", async () => {
+  jest.useFakeTimers();
+  try {
+    const held = defer();
+    const view = renderHook(() => useOperatorOrderPage({}));
+    await act(async () => {});
+    read.mockResolvedValueOnce(page(40, 0, []) as never).mockReturnValueOnce(held.promise);
+    let work!: Promise<void>; act(() => { work = view.result.current.load({ offset: 40 }); });
+    await act(async () => {});
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(read.mock.calls[1][1]).toBe(read.mock.calls[2][1]);
+    act(() => jest.advanceTimersByTime(30000));
+    expect(read.mock.calls[2][1]!.aborted).toBe(true);
+    expect(view.result.current.message).toContain("30 segundos"); expect(view.result.current.loading).toBe(false);
+    await act(async () => { held.resolve(page(0, 0, [])); await work; });
+    expect(view.result.current.snapshot?.items[0].id).toBe("one");
+    expect(read).toHaveBeenCalledTimes(3);
+  } finally { jest.useRealTimers(); }
+});
+it("unmount aborts the pending transport immediately", async () => {
+  const held = defer(); read.mockReturnValueOnce(held.promise);
+  const view = renderHook(() => useOperatorOrderPage({})); const signal = read.mock.calls[0][1]!;
+  view.unmount(); expect(signal.aborted).toBe(true);
+  await act(async () => held.resolve(page()));
+});

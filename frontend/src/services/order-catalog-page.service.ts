@@ -31,6 +31,10 @@ export class OrderExportTooLarge extends Error {
     );
   }
 }
+function assertReadCurrent(task: ReturnType<typeof capturePrivateTask>, signal?: AbortSignal) {
+  task.assertCurrent();
+  if (signal?.aborted) throw Error("La consulta de órdenes fue retirada.");
+}
 function checkedPage(
   raw: unknown,
   q: PreparedOrderQuery,
@@ -68,33 +72,37 @@ function checkedPage(
 /** One server page; no claim of completeness or snapshot across requests. */
 export async function readOrderCatalogPage(
   input: OrderPageQuery = {},
+  signal?: AbortSignal,
 ): Promise<OrderCatalogPage> {
   const task = capturePrivateTask(),
     q = prepareOrderQuery(input);
   try {
-    const raw = await api.get<unknown>(`/orders/page?${orderQueryParams(q)}`);
-    task.assertCurrent();
+    assertReadCurrent(task, signal);
+    const url = `/orders/page?${orderQueryParams(q)}`;
+    const raw = signal ? await api.get<unknown>(url, { signal }) : await api.get<unknown>(url);
+    assertReadCurrent(task, signal);
     return checkedPage(raw, q, false);
   } catch (e) {
-    task.assertCurrent();
+    assertReadCurrent(task, signal);
     throw e;
   }
 }
 /** One complete filtered read from the server, never stitched from offset pages. */
 export async function readOrderExport(
   input: OrderExportQuery = {},
+  signal?: AbortSignal,
 ): Promise<OrderExportSnapshot> {
   const task = capturePrivateTask(),
     q = prepareOrderQuery(input, true);
   try {
     const params = orderQueryParams(q, true).toString();
-    const raw = await api.get<unknown>(
-      `/orders/export-snapshot${params ? `?${params}` : ""}`,
-    );
-    task.assertCurrent();
+    assertReadCurrent(task, signal);
+    const url = `/orders/export-snapshot${params ? `?${params}` : ""}`;
+    const raw = signal ? await api.get<unknown>(url, { signal }) : await api.get<unknown>(url);
+    assertReadCurrent(task, signal);
     return { ...checkedPage(raw, q, true), scope: "complete_filtered_query" };
   } catch (e) {
-    task.assertCurrent();
+    assertReadCurrent(task, signal);
     const error = e as { response?: { status?: number } };
     if (error?.response?.status === 409) throw new OrderExportTooLarge();
     throw e;
@@ -104,15 +112,16 @@ export async function readOrderExport(
 /** Session-owned page. Never accepts a client-selected rider or assignment scope. */
 export async function readMyOrderCatalogPage(
   input: OrderPageQuery = {},
+  signal?: AbortSignal,
 ): Promise<OrderCatalogPage> {
   const task = capturePrivateTask(),
     q = prepareOrderQuery(input);
   if (q.rider || q.assignment !== "ALL") throw invalidOrderPage();
   try {
-    const raw = await api.get<unknown>(
-      `/orders/my/page?${orderQueryParams(q)}`,
-    );
-    task.assertCurrent();
+    assertReadCurrent(task, signal);
+    const url = `/orders/my/page?${orderQueryParams(q)}`;
+    const raw = signal ? await api.get<unknown>(url, { signal }) : await api.get<unknown>(url);
+    assertReadCurrent(task, signal);
     if (!raw || typeof raw !== "object" || Array.isArray(raw))
       throw invalidOrderPage();
     const owner = (raw as Record<string, unknown>).owner_rider_id;
@@ -125,7 +134,7 @@ export async function readMyOrderCatalogPage(
       throw invalidOrderPage();
     return checkedPage(raw, { ...q, rider: owner.toLowerCase() }, false);
   } catch (e) {
-    task.assertCurrent();
+    assertReadCurrent(task, signal);
     if ((e as { response?: { status?: number } })?.response?.status === 404)
       throw Object.assign(new Error("Perfil de repartidor no confirmado"), {
         response: { status: 403 },

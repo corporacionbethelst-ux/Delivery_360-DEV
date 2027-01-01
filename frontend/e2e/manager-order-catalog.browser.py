@@ -3,6 +3,7 @@
 import argparse, csv, io, json, subprocess, sys
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
+from order_read_control_browser import exercise as exercise_read_control
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -371,6 +372,7 @@ def main():
         passed(
             "transient reads preserve labeled stale cards, denied reads retire private data and explicit GET restores access without exposing raw server bodies"
         )
+        checks.extend(exercise_read_control(page, base, "/manager/operations/orders", "/orders/page", args.artifacts_dir, "manager", export=True))
         assert not writes and not errors
         passed("zero business writes, external traffic or JavaScript exceptions")
         (args.artifacts_dir / "results.json").write_text(

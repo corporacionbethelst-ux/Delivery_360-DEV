@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useFleetCatalogRead, type CatalogReadLease } from "@/hooks/useFleetCatalogRead";
 import { getCredentialGeneration } from "@/lib/auth-session";
 import { capturePrivateTask } from "@/lib/private-task";
 import { deliveryAccessDenied } from "@/lib/delivery-detail";
@@ -30,6 +31,9 @@ export function useOperatorOrderPage(
   const [notice, setNotice] = useState<string | null>(null);
   const alive = useRef(false),
     sequence = useRef(0);
+  const reads = useFleetCatalogRead();
+  const readsRef = useRef(reads);
+  readsRef.current = reads;
   const generation = useRef(getCredentialGeneration());
   const latest = useRef<Snapshot | null>(null);
   const wanted = useRef(prepareOrderQuery());
@@ -48,8 +52,10 @@ export function useOperatorOrderPage(
     }
     const ticket = ++sequence.current;
     let task: ReturnType<typeof capturePrivateTask> | undefined;
+    let lease: CatalogReadLease | null = null;
     const current = () =>
-      active() && ticket === sequence.current && (!task || task.isCurrent());
+      active() && ticket === sequence.current && (!task || task.isCurrent())
+      && (!lease || lease.isCurrent());
     try {
       task = capturePrivateTask();
       if (!active()) return;
@@ -58,7 +64,14 @@ export function useOperatorOrderPage(
       setError(null);
       setMessage(null);
       setNotice(null);
-      let page = await reader(query);
+      lease = readsRef.current.begin(() => {
+        if (!active() || ticket !== sequence.current) return;
+        sequence.current++;
+        const text = "La consulta de órdenes superó 30 segundos. Se conserva la última página confirmada, si existe. Vuelve a consultar cuando lo decidas.";
+        setLoading(false); setError(text); setMessage(text); setNotice(null);
+      }, true);
+      if (!lease) { setLoading(false); return; }
+      let page = await reader(query, lease.signal);
       if (!current()) return;
       // One bounded corrective read; changes can continue between requests.
       // Neither response is treated as a snapshot spanning multiple pages.
@@ -70,7 +83,7 @@ export function useOperatorOrderPage(
             : 0,
         };
         wanted.current = query;
-        page = await reader(query);
+        page = await reader(query, lease.signal);
         if (!current()) return;
         setNotice(
           "La consulta cambió. Se volvió a consultar una página dentro del rango informado.",
@@ -107,6 +120,7 @@ export function useOperatorOrderPage(
       setNotice(null);
     } finally {
       if (current()) setLoading(false);
+      lease?.finish();
     }
   }, [reader]);
   useEffect(() => {
@@ -136,6 +150,12 @@ export function useOperatorOrderPage(
     notice,
     dirty,
     blocked: loading || !!error || dirty || !snapshot,
+    cancel: () => {
+      if (!alive.current || generation.current !== getCredentialGeneration() || !readsRef.current.cancel()) return;
+      sequence.current++; setLoading(false); setMessage(null);
+      setError("Consulta retirada. Vuelve a consultar para confirmar los datos.");
+      setNotice("Consulta retirada. No se repetirán solicitudes automáticamente.");
+    },
     load,
     apply: () => load({ ...draft, offset: 0 }),
     refresh: () => load(latest.current?.query ?? wanted.current),

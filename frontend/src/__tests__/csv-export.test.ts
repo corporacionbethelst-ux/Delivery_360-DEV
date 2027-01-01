@@ -45,3 +45,24 @@ it('does not create a URL for an invalid/empty CSV', () => {
   expect(downloadCSV([], 'empty')).toBe(false); expect(serializeCSV([])).toBe('');
   expect(() => downloadCSV([{ invalid: {} }], 'bad')).toThrow(); expect(URL.createObjectURL).not.toHaveBeenCalled(); alert.mockRestore();
 });
+
+it('checks ownership before reading cells or creating a Blob', () => {
+  const guard = jest.fn(() => { throw Error('retired'); });
+  const cell = jest.fn();
+  const row = Object.defineProperty({}, 'private', { enumerable: true, get: cell });
+  expect(() => downloadCSV([row], 'private', guard)).toThrow('retired');
+  expect(cell).not.toHaveBeenCalled(); expect(URL.createObjectURL).not.toHaveBeenCalled();
+});
+it('checks again after serialization and before creating an object URL', () => {
+  let valid = true;
+  const row = Object.defineProperty({}, 'value', { enumerable: true, get() { valid = false; return 'private'; } });
+  expect(() => downloadCSV([row], 'private', () => { if (!valid) throw Error('retired'); })).toThrow('retired');
+  expect(URL.createObjectURL).not.toHaveBeenCalled(); expect(click).not.toHaveBeenCalled();
+});
+it('withdrawal during URL creation prevents the click and cleans up the URL and link', () => {
+  let valid = true;
+  jest.mocked(URL.createObjectURL).mockImplementation(() => { valid = false; return 'blob:retired'; });
+  expect(() => downloadCSV([{ value: 'private' }], 'private', () => { if (!valid) throw Error('retired'); })).toThrow('retired');
+  expect(click).not.toHaveBeenCalled(); expect(document.querySelector('a[download]')).toBeNull();
+  jest.runOnlyPendingTimers(); expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:retired');
+});

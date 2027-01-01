@@ -20,6 +20,7 @@ import { useOperatorOrderPage } from "@/hooks/useOperatorOrderPage";
 import { useOperatorOrderAccess } from "@/hooks/useOperatorOrderAccess";
 import { AssignmentReminderNotice } from "@/components/orders/AssignmentReminderNotice";
 import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import { OrderReadControl } from "@/components/orders/OrderReadControl";
 import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
 import { OrderPriceAmount } from "@/components/orders/OperationalOrderPrice";
 import { Badge } from "@/components/ui/badge";
@@ -121,6 +122,7 @@ function SessionOrdersPage() {
             {read.loading ? "Consultando…" : "Actualizar"}
           </Button>
         </header>
+        <OrderReadControl busy={read.loading} cancel={read.cancel} />
         <form
           aria-label="Filtros de órdenes"
           onSubmit={(e) => {

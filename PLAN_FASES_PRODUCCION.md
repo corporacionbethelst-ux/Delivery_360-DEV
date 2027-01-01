@@ -143,3 +143,15 @@ ejecuciones obsoletas del mismo PR; las publicaciones conservan grupos propios.
 Ver FASE_9_CORRECCIONES_ACEPTACION.md y AVANCE_FASE_9.md. Permanecen **23/35 (66%)**
 y doce criterios pendientes; los tres cierres locales requieren responsables,
 y los otros nueve requieren entorno/proveedores y evidencia real.
+
+
+## Fase 10: lecturas retirables en órdenes
+
+Gerencia, Operador y Repartidor comparten cancelación de transporte, plazo total
+y recuperación explícita. La exportación conserva su consulta confirmada y
+valida vigencia antes del clic; los callbacks anteriores no liberan trabajo nuevo.
+Los recorridos existentes prueban el control en móvil, el plazo y la retirada.
+
+Ver FASE_10_LECTURAS_ORDENES.md y AVANCE_FASE_10.md. Continúan **23/35 (66%)**:
+tres aceptaciones locales y nueve criterios de entorno/proveedores pendientes.
+El cierre del PR registra CI, publicación previa, fuente y merge comprobados.

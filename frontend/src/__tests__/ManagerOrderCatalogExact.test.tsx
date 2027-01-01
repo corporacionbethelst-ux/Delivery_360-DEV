@@ -102,7 +102,7 @@ it("requests only one server page and exports a complete fresh query independent
   render(<Page />);
   await screen.findByText("201 órdenes en la consulta · 20 en esta página");
   expect(cards()).toHaveLength(20);
-  expect(api.get).toHaveBeenCalledWith("/orders/page?limit=20&offset=0");
+  expect(api.get).toHaveBeenCalledWith("/orders/page?limit=20&offset=0", { signal: expect.any(AbortSignal) });
   expect(
     jest
       .mocked(api.get)
@@ -114,7 +114,7 @@ it("requests only one server page and exports a complete fresh query independent
   await waitFor(() => expect(downloadCSV).toHaveBeenCalledTimes(1));
   const data = jest.mocked(downloadCSV).mock.calls[0][0];
   expect(data).toHaveLength(201);
-  expect(api.get).toHaveBeenCalledWith("/orders/export-snapshot");
+  expect(api.get).toHaveBeenCalledWith("/orders/export-snapshot", { signal: expect.any(AbortSignal) });
   expect(data[200]).toMatchObject({
     ID: "CATALOG-201",
     Total_precio: "0.31",
@@ -135,7 +135,7 @@ it("can reach beyond 1000 orders and export that page without downloading a trun
   fireEvent.click(screen.getByRole("button", { name: "Última" }));
   await screen.findByRole("article", { name: "Orden CATALOG-1027" });
   expect(cards()).toHaveLength(7);
-  expect(api.get).toHaveBeenCalledWith("/orders/page?limit=20&offset=1020");
+  expect(api.get).toHaveBeenCalledWith("/orders/page?limit=20&offset=1020", { signal: expect.any(AbortSignal) });
   fireEvent.click(screen.getByRole("button", { name: "Exportar página" }));
   expect(downloadCSV).toHaveBeenCalledTimes(1);
   expect(jest.mocked(downloadCSV).mock.calls[0][0]).toHaveLength(7);
@@ -178,8 +178,7 @@ it("keeps draft filters explicit, blocks old exports and searches the server acr
   await screen.findByRole("article", { name: "Orden CATALOG-201" });
   expect(cards()).toHaveLength(1);
   expect(api.get).toHaveBeenCalledWith(
-    "/orders/page?limit=20&offset=0&search=CATALOG-201",
-  );
+    "/orders/page?limit=20&offset=0&search=CATALOG-201", { signal: expect.any(AbortSignal) });
   expect(screen.getByRole("button", { name: "Anterior" })).toBeDisabled();
 });
 it("changes page size through a server read and applies the collection stage filter from offset zero", async () => {
@@ -203,8 +202,7 @@ it("changes page size through a server read and applies the collection stage fil
   await screen.findByText("1 orden en la consulta · 1 en esta página");
   expect(cards()).toHaveLength(1);
   expect(api.get).toHaveBeenCalledWith(
-    "/orders/page?limit=50&offset=0&status=EN_RECOLECCION",
-  );
+    "/orders/page?limit=50&offset=0&status=EN_RECOLECCION", { signal: expect.any(AbortSignal) });
 }, 15000);
 it("preserves historical rows without exporting compatibility money and preserves exact zero", async () => {
   mockRows([

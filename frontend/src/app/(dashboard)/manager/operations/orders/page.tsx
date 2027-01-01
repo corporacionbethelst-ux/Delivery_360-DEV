@@ -46,6 +46,7 @@ import { useOrderAssignmentGuard } from "@/hooks/useOrderAssignmentGuard";
 import { AssignmentReminderNotice } from "@/components/orders/AssignmentReminderNotice";
 import { OrderCancellationWorkflow } from "@/components/orders/OrderCancellationWorkflow";
 import { ManagerPageBoundary } from "@/components/layout/ManagerPageBoundary";
+import { OrderReadControl } from "@/components/orders/OrderReadControl";
 import { DeliveryReadDialog } from "@/components/operations/DeliveryReadDialog";
 import { OrderFailureDialog } from "@/components/orders/OrderFailureDialog";
 import { OrderSkeleton } from "@/components/loaders/OrderSkeleton";
@@ -198,6 +199,7 @@ function SessionOrdersPage() {
     { retire: retireProposals, read: reconcileProposals, locked: mutationBusy },
   );
   const { orders, loading, error } = read;
+  useEffect(() => { if (read.notice) toast.info(read.notice, { position: "bottom-right" }); }, [read.notice]);
   const snapshot = read.snapshot,
     total = snapshot?.total ?? 0,
     offset = snapshot?.offset ?? 0,
@@ -591,6 +593,7 @@ function SessionOrdersPage() {
           onRefresh={fetchInitialData}
           onDenied={retireDeniedData}
         />
+        <OrderReadControl busy={read.loading || read.exporting} exporting={read.exporting} cancel={read.cancel} />
         {/* Header */}
         <div className="flex min-w-0 flex-col xl:flex-row justify-between items-start xl:items-center gap-5 mb-6 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-violet-50 p-4 sm:p-6 shadow-sm">
           <div className="min-w-0">
