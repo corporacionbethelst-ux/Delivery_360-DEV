@@ -460,7 +460,7 @@ it.each(["missing", "rejected", "success"])("copies a retained refund safely wit
   else writeText.mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: mode === "missing" ? undefined : { writeText } });
   panel();
-  const button = await screen.findByRole("button", { name: "Copiar enlace de devolución", exact: true });
+  const button = await screen.findByRole("button", { name: "Copiar enlace de devolución" });
   const reads = jest.mocked(service.context).mock.calls.length, receipts = jest.mocked(service.receipt).mock.calls.length;
   fireEvent.click(button);
   if (mode === "success") await waitFor(() => expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("copiado")));

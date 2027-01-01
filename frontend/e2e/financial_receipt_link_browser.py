@@ -10,6 +10,7 @@ def exercise_receipt_link(page, order_id, receipt_id, kind, out):
     title = "Conservar enlace del cobro" if kind == "collection" else "Conservar enlace de devolución"
     origin = page.url.split("/manager/", 1)[0]
     expected = origin + "/manager/operations/orders/" + order_id + "?" + key + "=" + receipt_id
+    page.bring_to_front()
     context = page.context
     context.grant_permissions(["clipboard-read", "clipboard-write"], origin=origin)
     page.evaluate("""() => {
