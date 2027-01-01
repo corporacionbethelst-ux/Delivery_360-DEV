@@ -205,9 +205,17 @@ def main():
                 "e=>{const r=e.getBoundingClientRect();return r.x>=0&&r.right<=innerWidth+1&&r.y>=0&&r.bottom<=innerHeight+1}"
             )
             d.get_by_role("button", name="Volver al formulario", exact=True).click()
+        from collection_method_matrix import dialog_geometry
+        for width, height in ((844, 390), (568, 320)):
+            page.set_viewport_size(dict(width=width, height=height))
+            d = proposal()
+            dialog_geometry(page, d, d.get_by_role("button", name="Volver al formulario", exact=True))
+            page.screenshot(path=str(a.artifacts_dir / f"creation-confirmation-landscape-{width}x{height}.png"), animations="disabled")
+            d.get_by_role("button", name="Volver al formulario", exact=True).click()
+        page.set_viewport_size(dict(width=390, height=844))
         assert not writes and not marker()
         passed(
-            "exact-price confirmation fits 320/390px; cancellation sends nothing and preserves the colorful form"
+            "exact-price confirmation fits portrait and landscape; cancellation sends nothing and preserves the colorful form"
         )
         proposal().get_by_role(
             "button", name="Confirmar y crear orden", exact=True
@@ -377,6 +385,7 @@ def main():
                     "rejected_mutations": rejected,
                     "page_errors": errors,
                     "mobile_widths": [320, 390],
+                    "landscape_viewports": [[844, 390], [568, 320]],
                 },
                 indent=2,
             )

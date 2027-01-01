@@ -10,11 +10,17 @@ from playwright.sync_api import expect
 
 def dialog_geometry(page, dialog, control):
     """Check a real viewport and scroll the action inside a bounded dialog."""
+    expect(dialog).to_be_visible()
+    dialog.evaluate("""async e => {
+        await Promise.all(e.getAnimations().map(a => a.finished.catch(() => {})));
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }""")
     box = dialog.bounding_box()
-    assert box and box["y"] >= 0 and box["x"] >= 0
     viewport = page.viewport_size
-    assert box["y"] + box["height"] <= viewport["height"] + 1
-    assert box["x"] + box["width"] <= viewport["width"] + 1
+    diagnostic = "Dialog bounds after layout: " + str(dict(viewport=viewport, bounds=box))
+    assert box and box["y"] >= 0 and box["x"] >= 0, diagnostic
+    assert box["y"] + box["height"] <= viewport["height"] + 1, diagnostic
+    assert box["x"] + box["width"] <= viewport["width"] + 1, diagnostic
     assert abs(box["x"] + box["width"] / 2 - viewport["width"] / 2) < 2
     control.scroll_into_view_if_needed()
     assert control.evaluate("""e => {
