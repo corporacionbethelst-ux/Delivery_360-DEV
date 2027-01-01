@@ -118,3 +118,133 @@ def exercise(page, base, path, endpoint, out, tag, export=False):
     assert len(checks) == (6 if export else 5) and len(screens) == 3
     print(f"PASS{len(checks)} order read control checks ({tag}),3captures,zero business writes", flush=True)
     return checks
+
+
+def exercise_wait(page, base, path, endpoint, out, tag, export=False):
+    """Cross-origin XHR must read exposed hints; expiry never triggers another GET."""
+    out = Path(out)
+    checks, screens, calls, exports, downloads = [], [], [], [], []
+    pattern = "**/api/v1" + endpoint + "?*"
+    export_pattern = "**/api/v1/orders/export-snapshot*"
+    state = dict(mode="pass", export_mode="pass")
+    page.on("download", lambda item: downloads.append(item))
+
+    def intercept(route, complete=False):
+        request = route.request
+        headers = {
+            "access-control-allow-origin": base,
+            "access-control-allow-headers": "authorization,content-type",
+            "access-control-allow-methods": "GET,OPTIONS",
+            "access-control-expose-headers": "Retry-After,Date",
+        }
+        if request.method == "OPTIONS":
+            route.fulfill(status=204, headers=headers)
+            return
+        assert request.method == "GET"
+        target = exports if complete else calls
+        mode = state["export_mode" if complete else "mode"]
+        target.append(mode)
+        if mode == "pass":
+            route.fallback()
+            return
+        headers["Retry-After"] = "5" if mode == "delta" else (
+            "Fri, 01 Jan 2027 00:00:05 GMT" if mode == "date" else "PRIVATE_HINT")
+        headers["Date"] = "Fri, 01 Jan 2027 00:00:00 GMT"
+        route.fulfill(status=429 if mode == "delta" else 503,
+                      json={"detail": "PRIVATE_WAIT_PAYLOAD"}, headers=headers)
+
+    def page_intercept(route):
+        intercept(route)
+
+    def export_intercept(route):
+        intercept(route, complete=True)
+
+    def ready():
+        expect(page.get_by_role("button", name="Actualizar", exact=True)).to_be_enabled()
+        expect(page.get_by_role("article").first).to_be_visible()
+
+    page.goto(base + path, wait_until="domcontentloaded")
+    ready()
+    page.route(pattern, page_intercept)
+    if export:
+        page.route(export_pattern, export_intercept)
+    pause = page.get_by_role("region", name="Pausa de consulta de órdenes", exact=True)
+    modal = page.get_by_role("dialog", name="Revisa la consulta de órdenes", exact=True)
+
+    for mode, width in (("delta", 320), ("date", 390)):
+        page.set_viewport_size(dict(width=width, height=844))
+        state["mode"] = mode
+        count = len(calls)
+        before = page.get_by_role("article").evaluate_all("els=>els.map(e=>e.getAttribute('aria-label'))")
+        page.get_by_role("button", name="Actualizar", exact=True).click()
+        expect(modal).to_be_visible()
+        expect(modal).not_to_contain_text("PRIVATE")
+        modal.get_by_role("button", name="Cerrar", exact=True).click()
+        expect(pause).to_be_visible()
+        expect(pause).to_contain_text("no se repetirá automáticamente")
+        expect(page.get_by_role("button", name="Reintentar", exact=True)).to_be_disabled()
+        expect(page.get_by_role("button", name="Actualizar", exact=True)).to_be_disabled()
+        expect(page.get_by_role("button", name="Cancelar consulta", exact=True)).to_have_count(0)
+        assert page.get_by_role("article").evaluate_all("els=>els.map(e=>e.getAttribute('aria-label'))") == before
+        assert len(calls) == count + 1
+        pause.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+        name = f"order-wait-{tag}-{mode}-{width}.png"
+        page.screenshot(path=str(out / name), animations="disabled")
+        screens.append(name)
+        state["mode"] = "pass"
+        expect(pause).to_have_count(0, timeout=8000)
+        page.wait_for_timeout(200)
+        assert len(calls) == count + 1
+        expect(page.get_by_role("button", name="Reintentar", exact=True)).to_be_enabled()
+        page.get_by_role("button", name="Reintentar", exact=True).click()
+        ready()
+        assert len(calls) == count + 2 and calls[-1] == "pass"
+        checks.append(f"{tag}:{mode}:exposed hint pauses reads, keeps rows and requires explicit retry after expiry")
+
+    state["mode"] = "invalid"
+    count = len(calls)
+    page.get_by_role("button", name="Actualizar", exact=True).click()
+    expect(modal).to_be_visible()
+    expect(modal).not_to_contain_text("PRIVATE")
+    modal.get_by_role("button", name="Cerrar", exact=True).click()
+    expect(pause).to_have_count(0)
+    expect(page.get_by_role("button", name="Reintentar", exact=True)).to_be_enabled()
+    state["mode"] = "pass"
+    page.get_by_role("button", name="Reintentar", exact=True).click()
+    ready()
+    assert len(calls) == count + 2
+    checks.append(f"{tag}:invalid503 hint stays private and never invents a wait or an automatic retry")
+
+    if export:
+        page.get_by_label("Buscar órdenes", exact=True).fill("CATALOG-1027")
+        page.get_by_role("button", name="Consultar filtros", exact=True).click()
+        ready()
+        expect(page.get_by_role("article")).to_have_count(1)
+        state["export_mode"] = "delta"
+        page.get_by_role("button", name="Exportar consulta", exact=True).click()
+        expect(modal).to_be_visible()
+        modal.get_by_role("button", name="Cerrar", exact=True).click()
+        expect(pause).to_be_visible()
+        expect(page.get_by_role("button", name="Exportar consulta", exact=True)).to_be_disabled()
+        expect(page.get_by_role("article")).to_have_count(1)
+        assert len(exports) == 1 and not downloads
+        name = f"order-wait-{tag}-export-390.png"
+        page.screenshot(path=str(out / name), animations="disabled")
+        screens.append(name)
+        state["export_mode"] = "pass"
+        expect(pause).to_have_count(0, timeout=8000)
+        page.wait_for_timeout(200)
+        assert len(exports) == 1 and not downloads
+        with page.expect_download() as item:
+            page.get_by_role("button", name="Exportar consulta", exact=True).click()
+        item.value.save_as(out / "order-wait-explicit-export.csv")
+        assert len(exports) == 2 and len(downloads) == 1
+        checks.append(f"{tag}:export429 preserves its query, never downloads on expiry and completes only on explicit retry")
+
+    page.unroute(pattern, page_intercept)
+    if export:
+        page.unroute(export_pattern, export_intercept)
+    assert len(checks) == (4 if export else 3) and len(screens) == (3 if export else 2)
+    print(f"PASS{len(checks)} order wait checks ({tag}),{len(screens)}captures,zero automatic retries", flush=True)
+    return checks

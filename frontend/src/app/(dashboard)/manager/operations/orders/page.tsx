@@ -213,6 +213,7 @@ function SessionOrdersPage() {
   }, []);
 
   const fetchInitialData = async () => {
+    if (!read.canRead()) return;
     const ordersRequest = read.load();
     if (!getStoredTokens().accessToken) {
       setRidersLoading(false);
@@ -593,7 +594,7 @@ function SessionOrdersPage() {
           onRefresh={fetchInitialData}
           onDenied={retireDeniedData}
         />
-        <OrderReadControl busy={read.loading || read.exporting} exporting={read.exporting} cancel={read.cancel} />
+        <OrderReadControl busy={read.loading || read.exporting} exporting={read.exporting} cancel={read.cancel} waitSeconds={read.waitSeconds} />
         {/* Header */}
         <div className="flex min-w-0 flex-col xl:flex-row justify-between items-start xl:items-center gap-5 mb-6 rounded-2xl border border-blue-100 bg-gradient-to-br from-blue-50 via-white to-violet-50 p-4 sm:p-6 shadow-sm">
           <div className="min-w-0">
@@ -617,7 +618,7 @@ function SessionOrdersPage() {
             <Button
               variant="outline"
               onClick={handleRefresh}
-              disabled={loading || read.exporting || read.dirty || mutationBusy}
+              disabled={loading || read.waiting || read.exporting || read.dirty || mutationBusy}
               className="min-h-11 h-auto min-w-0 gap-2 whitespace-normal px-2 py-2"
             >
               <RefreshCw
@@ -670,6 +671,7 @@ function SessionOrdersPage() {
               variant="ghost"
               size="sm"
               onClick={fetchInitialData}
+              disabled={read.waiting || loading || read.exporting}
               className="ml-auto"
             >
               Reintentar
@@ -685,7 +687,7 @@ function SessionOrdersPage() {
               )}
               {vehiclesError && <p>{vehiclesError}</p>}
               <p>La consulta de órdenes continúa disponible.</p>
-              <Button variant="outline" size="sm" onClick={fetchInitialData}>
+              <Button variant="outline" size="sm" onClick={fetchInitialData} disabled={read.waiting || loading || read.exporting}>
                 Reintentar catálogos
               </Button>
             </AlertDescription>
@@ -720,7 +722,7 @@ function SessionOrdersPage() {
                 <input
                   type="text"
                   maxLength={200}
-                  disabled={read.exporting || mutationBusy}
+                  disabled={read.waiting || read.exporting || mutationBusy}
                   placeholder="Buscar por ID, cliente, dirección o rider..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -737,7 +739,7 @@ function SessionOrdersPage() {
                   value={filterStatus}
                   onChange={(e) => setFilterStatus(e.target.value)}
                   aria-label="Estado de la orden"
-                  disabled={read.exporting || mutationBusy}
+                  disabled={read.waiting || read.exporting || mutationBusy}
                   className="h-11 w-full min-w-0 px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 outline-none"
                 >
                   <option value="ALL">Todos los estados</option>
@@ -754,7 +756,7 @@ function SessionOrdersPage() {
                   value={filterRider}
                   onChange={(e) => setFilterRider(e.target.value)}
                   aria-label="Repartidor asignado"
-                  disabled={read.exporting || mutationBusy}
+                  disabled={read.waiting || read.exporting || mutationBusy}
                   className="h-11 w-full min-w-0 px-3 py-2 border border-gray-300 rounded-lg bg-white focus:ring-2 focus:ring-blue-500 outline-none"
                 >
                   <option value="ALL">Todos los riders</option>
@@ -775,7 +777,7 @@ function SessionOrdersPage() {
               <div className="flex w-full flex-wrap gap-2 xl:w-auto">
                 <Button
                   type="submit"
-                  disabled={loading || read.exporting || mutationBusy}
+                  disabled={loading || read.waiting || read.exporting || mutationBusy}
                   className="h-11 bg-blue-600 hover:bg-blue-700"
                 >
                   Consultar filtros
@@ -784,7 +786,7 @@ function SessionOrdersPage() {
                   type="button"
                   variant="outline"
                   className="h-11"
-                  disabled={loading || read.exporting || mutationBusy}
+                  disabled={loading || read.waiting || read.exporting || mutationBusy}
                   onClick={() => {
                     setSearchTerm("");
                     setFilterStatus("ALL");

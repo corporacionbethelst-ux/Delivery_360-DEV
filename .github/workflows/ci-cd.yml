@@ -71,7 +71,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements-dev.txt
       
-      - name: Verify private operational telemetry before the full regression
+      - name: Verify operational telemetry and rate-limit CORS before the full regression
         id: operational-http-preflight
         env:
           DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
@@ -81,7 +81,7 @@ jobs:
         run: |
           cd backend
           black --check --diff app/core/operational_http_contract.py app/monitoring/operational_http.py app/monitoring/metrics.py app/main.py
-          pytest tests/test_operational_http_metrics.py -q
+          pytest tests/test_operational_http_metrics.py tests/test_order_retry_cors.py -q
       - name: Verify provider reply contracts and SMTP acknowledgement before the full suite
         id: provider-response-preflight
         env:

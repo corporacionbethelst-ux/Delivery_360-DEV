@@ -12,6 +12,7 @@ import { deliveryAccessDenied } from "@/lib/delivery-detail";
 import { capturePrivateTask } from "@/lib/private-task";
 import { getCredentialGeneration } from "@/lib/auth-session";
 import { useFleetCatalogRead, type CatalogReadLease } from "@/hooks/useFleetCatalogRead";
+import { useOrderReadWait } from "@/hooks/useOrderReadWait";
 import { downloadCSV } from "@/lib/csv-export";
 
 interface Snapshot extends OrderCatalogPage { query: PreparedOrderQuery }
@@ -28,10 +29,14 @@ export function useManagerOrderPage(
   const [lastExport, setLastExport] = useState<{
     scope: "page" | "complete"; rows: number; total: number;
   } | null>(null);
+  const wait = useOrderReadWait();
+  const waitRef = useRef(wait);
+  waitRef.current = wait;
   const reads = useFleetCatalogRead();
   const readsRef = useRef(reads);
   readsRef.current = reads;
   const generation = useRef(getCredentialGeneration()).current;
+  const confirmedRead = useRef(false);
   const sequence = useRef(0), alive = useRef(true), exportLock = useRef(false),
     exportTicket = useRef(0), mode = useRef<"page" | "export" | null>(null),
     wanted = useRef(prepareOrderQuery()), snapshotRef = useRef(snapshot),
@@ -45,8 +50,9 @@ export function useManagerOrderPage(
   let dirty = false;
   try { dirty = !!snapshot && orderFilterKey(prepareOrderQuery(draft)) !== orderFilterKey(snapshot.query); }
   catch { dirty = true; }
-  const blocked = loading || exporting || !!error || dirty || !snapshot || !!events.locked;
+  const blocked = loading || exporting || wait.waiting || !!error || dirty || !snapshot || !!events.locked;
   function deny(e: unknown) {
+    confirmedRead.current = false;
     setSnapshot(null); snapshotRef.current = null; eventsRef.current.retire();
     setError(catalogReadFailure(e));
   }
@@ -63,6 +69,7 @@ export function useManagerOrderPage(
     sequence.current++; exportTicket.current++; mode.current = null; exportLock.current = false;
     setLoading(false); setExporting(false); setLastExport(null); setMessage(null);
     if (previous === "page") {
+      confirmedRead.current = false;
       setError("Consulta retirada. Vuelve a consultar para confirmar los datos.");
       eventsRef.current.retire();
     }
@@ -71,7 +78,7 @@ export function useManagerOrderPage(
       : "Consulta retirada. No se repetirán solicitudes automáticamente.");
   }
   async function load(input: OrderPageQuery = wanted.current) {
-    if (!active()) return null;
+    if (!active() || !waitRef.current.canRead()) return null;
     let query: PreparedOrderQuery;
     try { query = prepareOrderQuery(input); }
     catch {
@@ -79,6 +86,7 @@ export function useManagerOrderPage(
       return null;
     }
     const n = ++sequence.current;
+    confirmedRead.current = false;
     exportTicket.current++; exportLock.current = false; setExporting(false);
     if (!snapshotRef.current || JSON.stringify(query) !== JSON.stringify(snapshotRef.current.query))
       eventsRef.current.retire();
@@ -101,10 +109,12 @@ export function useManagerOrderPage(
       if (!current()) return null;
       const data = { ...page, query };
       setSnapshot(data); snapshotRef.current = data; eventsRef.current.read(page.items);
+      confirmedRead.current = true;
       return page.items;
     } catch (e) {
       if (!active() || sequence.current !== n || (task && !task.isCurrent())
           || (lease && !lease.isCurrent())) return null;
+      waitRef.current.hold(e);
       const msg = catalogReadFailure(e);
       if (deliveryAccessDenied(e) || !task) deny(task ? e : { status: 401 });
       else setError(msg);
@@ -117,17 +127,17 @@ export function useManagerOrderPage(
     }
   }
   async function apply() {
-    if (!active() || loading || exporting || eventsRef.current.locked) return null;
+    if (!active() || !waitRef.current.canRead() || loading || exporting || eventsRef.current.locked) return null;
     return load({ ...draftRef.current, offset: 0 });
   }
   function go(offset: number) {
-    return !blocked && snapshot ? load({ ...snapshot.query, offset }) : Promise.resolve(null);
+    return confirmedRead.current && !blocked && snapshot ? load({ ...snapshot.query, offset }) : Promise.resolve(null);
   }
   function resize(limit: number) {
-    return !blocked && snapshot ? load({ ...snapshot.query, limit, offset: 0 }) : Promise.resolve(null);
+    return confirmedRead.current && !blocked && snapshot ? load({ ...snapshot.query, limit, offset: 0 }) : Promise.resolve(null);
   }
   async function exportRows(scope: "page" | "complete") {
-    if (!active() || blocked || exportLock.current || !snapshotRef.current) return;
+    if (!active() || !confirmedRead.current || !waitRef.current.canRead() || blocked || exportLock.current || !snapshotRef.current) return;
     const data = snapshotRef.current, n = sequence.current, ticket = ++exportTicket.current;
     let task: ReturnType<typeof capturePrivateTask> | undefined;
     let lease: CatalogReadLease | null = null;
@@ -158,6 +168,7 @@ export function useManagerOrderPage(
       if (!active() || sequence.current !== n || exportTicket.current !== ticket
           || (task && !task.isCurrent()) || (lease && !lease.isCurrent())) return;
       if (!task) { deny({ status: 401 }); return; }
+      waitRef.current.hold(e);
       if (deliveryAccessDenied(e)) { sequence.current++; deny(e); }
       setMessage(e instanceof OrderExportTooLarge ? e.message
         : deliveryAccessDenied(e) ? catalogReadFailure(e)
@@ -171,6 +182,8 @@ export function useManagerOrderPage(
   }
   return {
     snapshot, orders: snapshot?.items ?? [], loading, error, message, notice,
+    waiting: wait.waiting, waitSeconds: wait.seconds,
+    canRead: () => active() && waitRef.current.canRead(),
     closeMessage: () => setMessage(null), dirty, blocked, exporting, lastExport,
     invalidateDenied, load, apply, go, resize, exportRows, cancel,
   };

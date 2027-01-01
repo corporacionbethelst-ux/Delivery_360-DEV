@@ -182,3 +182,24 @@ it("unmount aborts the pending transport immediately", async () => {
   view.unmount(); expect(signal.aborted).toBe(true);
   await act(async () => held.resolve(page()));
 });
+
+it("a corrective read throttle never repeats automatically and captured actions respect the same pause", async () => {
+  jest.useFakeTimers();
+  try {
+    const view = renderHook(() => useOperatorOrderPage({}));
+    await act(async () => {});
+    const old = view.result.current;
+    read.mockResolvedValueOnce(page(40, 0, []) as never)
+      .mockRejectedValueOnce({ response: { status: 429, headers: { "Retry-After": "2" } } });
+    await act(async () => { await old.load({ offset: 40 }); });
+    expect(view.result.current.waitSeconds).toBe(2);
+    expect(view.result.current.snapshot?.items[0].id).toBe("one");
+    await act(async () => { await old.load(); await old.refresh(); await old.apply(); await old.retry(); });
+    expect(read).toHaveBeenCalledTimes(3);
+    act(() => jest.advanceTimersByTime(2000));
+    expect(read).toHaveBeenCalledTimes(3); expect(view.result.current.blocked).toBe(true);
+    await act(async () => { await view.result.current.retry(); });
+    expect(read).toHaveBeenCalledTimes(4); expect(read.mock.calls[3][0]?.offset).toBe(0);
+    expect(view.result.current.error).toBeNull();
+  } finally { jest.useRealTimers(); }
+});
