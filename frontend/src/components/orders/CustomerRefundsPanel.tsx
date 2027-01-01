@@ -636,6 +636,7 @@ function Panel({
                 <label className="block text-sm font-medium text-slate-700">
                   Motivo de devolución
                   <textarea
+                    aria-label="Motivo de devolución"
                     className={inputClass + " h-20 py-2"}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}

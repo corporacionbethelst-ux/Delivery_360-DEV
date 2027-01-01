@@ -233,6 +233,8 @@ def main():
         page.set_viewport_size(dict(width=844, height=390))
         dialog_geometry(page, validation, validation.get_by_role("button", name="Cerrar aviso de devoluciones", exact=True))
         validation.get_by_role("button", name="Cerrar aviso de devoluciones", exact=True).click()
+        expect(validation).to_have_count(0)
+        expect(panel).to_be_visible()
         assert call("GET", path)["book_revision"] == 0
         passed("refund validation is centered in landscape and dismissal leaves the book unchanged")
         fill("0.01")
