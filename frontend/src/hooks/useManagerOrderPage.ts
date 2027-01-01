@@ -134,7 +134,7 @@ export function useManagerOrderPage(
     return confirmedRead.current && !blocked && snapshot ? load({ ...snapshot.query, offset }) : Promise.resolve(null);
   }
   function resize(limit: number) {
-    return !blocked && snapshot ? load({ ...snapshot.query, limit, offset: 0 }) : Promise.resolve(null);
+    return confirmedRead.current && !blocked && snapshot ? load({ ...snapshot.query, limit, offset: 0 }) : Promise.resolve(null);
   }
   async function exportRows(scope: "page" | "complete") {
     if (!active() || !confirmedRead.current || !waitRef.current.canRead() || blocked || exportLock.current || !snapshotRef.current) return;

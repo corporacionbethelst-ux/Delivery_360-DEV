@@ -24,8 +24,8 @@ it("a past or equal valid deadline adds no delay", () => {
   expect(orderReadWaitSeconds(error(429, "Fri, 01 Jan 2027 00:00:00 GMT"), now)).toBe(0);
 });
 it.each([undefined, "", "PRIVATE", "-1", "1.5", "Infinity", "1e3", "2147483648",
-  "9".repeat(100), ["2"], 2, "Thu, 01 Jan 2027 00:00:01 GMT", "2027-01-01T00:00:01Z"])(
-  "invalid hints never display raw data and use only the 429 minimum: %p", hint => {
+  "9".repeat(100), ["2"], 2, "Thu, 01 Jan 2027 00:00:01 GMT", "2027-01-01T00:00:01Z"].map(hint => ({ hint })))(
+  "invalid hints never display raw data and use only the 429 minimum: %p", ({ hint }) => {
     expect(orderReadWaitSeconds(error(429, hint), now)).toBe(1);
     expect(orderReadWaitSeconds(error(503, hint), now)).toBe(0);
   });
