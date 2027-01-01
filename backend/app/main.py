@@ -133,6 +133,8 @@ def create_app() -> FastAPI:
     )
     from fastapi.middleware.trustedhost import TrustedHostMiddleware
 
+    # CORS and security headers must also wrap early rate-limit responses.
+    app.add_middleware(RateLimitMiddleware)
     setup_cors_middleware(app)
 
     @app.middleware("http")
@@ -153,7 +155,6 @@ def create_app() -> FastAPI:
             ],
         )
 
-    app.add_middleware(RateLimitMiddleware)
     app.add_middleware(AuditLogMiddleware)
 
     # Configurar middleware de caché para optimización

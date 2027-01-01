@@ -109,7 +109,7 @@ function SessionOrdersPage() {
           <Button
             variant="outline"
             className="w-full shrink-0 gap-2 bg-white sm:w-auto"
-            disabled={read.loading}
+            disabled={read.loading || read.waiting}
             onClick={() => { access.refresh(); void read.refresh(); }}
           >
             <RefreshCw
@@ -120,12 +120,12 @@ function SessionOrdersPage() {
           </Button>
         </header>
         {!read.accessDenied && <RiderTransitionDirectoryNotice snapshot={access.snapshot} refresh={access.refresh} review={access.open}/>}
-        <OrderReadControl busy={read.loading} cancel={read.cancel} />
+        <OrderReadControl busy={read.loading} cancel={read.cancel} waitSeconds={read.waitSeconds} />
         <form
           aria-label="Filtros de órdenes"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!read.loading) void read.apply();
+            if (!read.loading && !read.waiting) void read.apply();
           }}
           className="space-y-4 rounded-2xl border border-blue-100 border-l-4 border-l-blue-500 bg-white p-5 shadow-sm"
         >
@@ -143,7 +143,7 @@ function SessionOrdersPage() {
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="ID, referencia, cliente o dirección"
                   className="min-w-0 bg-white pl-9"
-                  disabled={read.loading}
+                  disabled={read.loading || read.waiting}
                 />
               </div>
             </label>
@@ -154,7 +154,7 @@ function SessionOrdersPage() {
                 className="h-10 w-full rounded-md border border-slate-200 bg-white px-3"
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                disabled={read.loading}
+                disabled={read.loading || read.waiting}
               >
                 <option value="ALL">Todos los estados</option>
                 {ORDER_STATUSES.map((value) => (
@@ -171,7 +171,7 @@ function SessionOrdersPage() {
                 className="h-10 w-full rounded-md border border-slate-200 bg-white px-3"
                 value={limit}
                 onChange={(e) => setLimit(Number(e.target.value))}
-                disabled={read.loading}
+                disabled={read.loading || read.waiting}
               >
                 {PAGE_SIZES.map((value) => (
                   <option key={value} value={value}>
@@ -185,7 +185,7 @@ function SessionOrdersPage() {
             <Button
               type="submit"
               className="bg-blue-600 hover:bg-blue-700"
-              disabled={read.loading}
+              disabled={read.loading || read.waiting}
             >
               Consultar filtros
             </Button>
@@ -245,7 +245,7 @@ function SessionOrdersPage() {
                 </p>
                 <Button
                   variant="outline"
-                  disabled={read.loading}
+                  disabled={read.loading || read.waiting}
                   onClick={() => void read.retry()}
                 >
                   Reintentar

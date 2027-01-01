@@ -2,7 +2,7 @@
 import argparse, json
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
-from order_read_control_browser import exercise as exercise_read_control
+from order_read_control_browser import exercise as exercise_read_control, exercise_wait as exercise_read_wait
 from playwright.sync_api import sync_playwright, expect
 
 
@@ -165,6 +165,7 @@ def main():
         expect(page.get_by_role('heading',name='Esperando confirmación',exact=True)).to_be_visible()
         passed('detail navigation opens the canonical order identity')
         checks.extend(exercise_read_control(page, base, "/rider/my-orders", "/orders/my/page", args.artifacts_dir, "rider"))
+        checks.extend(exercise_read_wait(page, base, "/rider/my-orders", "/orders/my/page", args.artifacts_dir, "rider"))
         n=len(reads);state['role']='CLIENTE';page.goto(base+'/rider/my-orders',wait_until='domcontentloaded')
         page.wait_for_function("!location.pathname.startsWith('/rider/my-orders')")
         assert len(reads)==n

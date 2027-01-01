@@ -155,3 +155,15 @@ Los recorridos existentes prueban el control en móvil, el plazo y la retirada.
 Ver FASE_10_LECTURAS_ORDENES.md y AVANCE_FASE_10.md. Continúan **23/35 (66%)**:
 tres aceptaciones locales y nueve criterios de entorno/proveedores pendientes.
 El cierre del PR registra CI, publicación previa, fuente y merge comprobados.
+
+
+## Fase 11: pausas solicitadas por la API
+
+Las respuestas tempranas del limitador reciben CORS y cabeceras de seguridad,
+sin cambiar cuotas u orígenes. Órdenes y exportaciones de las tres áreas observan
+Retry-After/Date válidos, con contador monotónico y recuperación explícita.
+Caducar la pausa no inicia consultas ni descargas. Se conservan lecturas cancelables.
+
+Ver FASE_11_PAUSAS_CONSULTA.md y AVANCE_FASE_11.md. Continúan **23/35 (66%)**,
+tres aceptaciones locales y nueve verificaciones de entorno/proveedores pendientes.
+El cierre del PR registra CI, publicación previa, fuente y merge efectivos.

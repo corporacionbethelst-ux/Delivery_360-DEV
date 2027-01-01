@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFleetCatalogRead, type CatalogReadLease } from "@/hooks/useFleetCatalogRead";
+import { useOrderReadWait } from "@/hooks/useOrderReadWait";
 import { getCredentialGeneration } from "@/lib/auth-session";
 import { capturePrivateTask } from "@/lib/private-task";
 import { deliveryAccessDenied } from "@/lib/delivery-detail";
@@ -31,6 +32,9 @@ export function useOperatorOrderPage(
   const [notice, setNotice] = useState<string | null>(null);
   const alive = useRef(false),
     sequence = useRef(0);
+  const wait = useOrderReadWait();
+  const waitRef = useRef(wait);
+  waitRef.current = wait;
   const reads = useFleetCatalogRead();
   const readsRef = useRef(reads);
   readsRef.current = reads;
@@ -40,7 +44,7 @@ export function useOperatorOrderPage(
   const load = useCallback(async (input: OrderPageQuery = wanted.current) => {
     const active = () =>
       alive.current && generation.current === getCredentialGeneration();
-    if (!active()) return;
+    if (!active() || !waitRef.current.canRead()) return;
     let query: PreparedOrderQuery;
     try {
       query = prepareOrderQuery(input);
@@ -106,6 +110,7 @@ export function useOperatorOrderPage(
       setAccessDenied(false);
     } catch (failure) {
       if (!current()) return;
+      waitRef.current.hold(failure);
       const denied = !task || deliveryAccessDenied(failure);
       if (denied) {
         setAccessDenied(true);
@@ -149,7 +154,8 @@ export function useOperatorOrderPage(
     message,
     notice,
     dirty,
-    blocked: loading || !!error || dirty || !snapshot,
+    waiting: wait.waiting, waitSeconds: wait.seconds,
+    blocked: loading || wait.waiting || !!error || dirty || !snapshot,
     cancel: () => {
       if (!alive.current || generation.current !== getCredentialGeneration() || !readsRef.current.cancel()) return;
       sequence.current++; setLoading(false); setMessage(null);

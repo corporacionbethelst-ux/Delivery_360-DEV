@@ -63,6 +63,8 @@ def setup_cors_middleware(
 
     # Headers expuestos al cliente (JavaScript puede acceder a ellos)
     exposed = expose_headers or [
+        "Retry-After",  # Pausa solicitada por la API, incluida la respuesta 429
+        "Date",  # Referencia del servidor para Retry-After en fecha HTTP
         "X-Request-ID",  # ID único para debugging
         "ETag",
         "X-RateLimit-Limit",  # Límite de rate limiting
@@ -105,6 +107,8 @@ def get_default_cors_config() -> dict:
             "X-Request-ID",
         ],
         "expose_headers": [
+            "Retry-After",
+            "Date",
             "X-Request-ID",
             "ETag",
             "X-RateLimit-Limit",

@@ -122,3 +122,44 @@ it("access denial still removes private rows after signal-aware export", async (
   await act(async () => { await v.result.current.exportRows("complete"); });
   expect(v.result.current.snapshot).toBeNull(); expect(v.result.current.exporting).toBe(false);
 });
+
+it("a 429 retains the confirmed page, prevents every captured read action and requires explicit recovery", async () => {
+  jest.useFakeTimers(); const v = mount();
+  await act(async () => { await v.result.current.load(); });
+  const old = v.result.current;
+  read.mockRejectedValueOnce({ response: { status: 429, headers: { "Retry-After": "3" } } });
+  await act(async () => { await old.load({ search: "limited" }); });
+  expect(v.result.current.waitSeconds).toBe(3); expect(v.result.current.snapshot?.items[0].id).toBe("confirmed");
+  await act(async () => { await old.load(); await old.apply(); await old.go(20); await old.resize(50); await old.exportRows("complete"); });
+  expect(read).toHaveBeenCalledTimes(2); expect(exp).not.toHaveBeenCalled();
+  act(() => jest.advanceTimersByTime(3000));
+  expect(v.result.current.waiting).toBe(false); expect(read).toHaveBeenCalledTimes(2);
+  expect(v.result.current.blocked).toBe(true);
+  await act(async () => { await v.result.current.load(); });
+  expect(read.mock.calls[2][0]?.search).toBe("limited"); expect(v.result.current.error).toBeNull();
+});
+it("a throttled export preserves its query and captured callbacks cannot bypass the pause", async () => {
+  jest.useFakeTimers(); const v = mount();
+  await act(async () => { await v.result.current.load(); });
+  const exportAgain = v.result.current.exportRows;
+  exp.mockRejectedValueOnce({ response: { status: 503, headers: { "Retry-After": "2" } } });
+  await act(async () => { await exportAgain("complete"); });
+  expect(v.result.current.waitSeconds).toBe(2); expect(v.result.current.snapshot?.total).toBe(1);
+  expect(v.result.current.error).toBeNull(); expect(downloadCSV).not.toHaveBeenCalled();
+  await act(async () => { await exportAgain("complete"); await v.result.current.load(); });
+  expect(exp).toHaveBeenCalledTimes(1); expect(read).toHaveBeenCalledTimes(1);
+  act(() => jest.advanceTimersByTime(2000));
+  expect(exp).toHaveBeenCalledTimes(1); expect(downloadCSV).not.toHaveBeenCalled();
+  await act(async () => { await v.result.current.exportRows("complete"); });
+  expect(exp).toHaveBeenCalledTimes(2); expect(downloadCSV).toHaveBeenCalledTimes(1);
+});
+it("a retired request's late throttle cannot postpone a newer successful query", async () => {
+  const a = defer(); read.mockReturnValueOnce(a.promise);
+  const v = mount(); let old!: Promise<unknown>;
+  act(() => { old = v.result.current.load(); });
+  act(() => v.result.current.cancel());
+  await act(async () => { await v.result.current.load(); });
+  await act(async () => { a.reject({ response: { status: 429, headers: { "Retry-After": "60" } } }); await old; });
+  expect(v.result.current.waiting).toBe(false); expect(v.result.current.snapshot?.items[0].id).toBe("confirmed");
+  expect(v.result.current.error).toBeNull();
+});
