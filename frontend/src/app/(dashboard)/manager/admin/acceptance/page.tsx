@@ -14,6 +14,8 @@ import { baseline, catalog, initialResults, makeReport, validateContext, type Ca
 
 import { readAcceptanceFile, type AcceptanceReport, type ResumeIdentity } from '@/lib/acceptance-file';
 
+import { AcceptanceDraftProtection } from '@/components/acceptance/AcceptanceDraftProtection';
+
 import { FunctionalAcceptanceGuide } from '@/components/acceptance/FunctionalAcceptanceGuide';
 import { PhaseOneAcceptanceGuide } from '@/components/acceptance/PhaseOneAcceptanceGuide';
 import { isPhaseOneCase } from '@/lib/phase-one-acceptance';
@@ -35,6 +37,10 @@ function AcceptanceCenter() {
   const [context, setContext] = useState<RoundContext | null>(null), [results, setResults] = useState(initialResults);
   const [error, setError] = useState(''), [confirmReset, setConfirmReset] = useState(false);
   const [importing, setImporting] = useState(false), [preview, setPreview] = useState<AcceptanceReport | null>(null);
+  const [downloadedRound, setDownloadedRound] = useState<string | null>(null);
+  const [savedRound, setSavedRound] = useState<string | null>(null);
+  const roundSnapshot = context ? JSON.stringify({ context, results }) : null;
+  const needsSave = roundSnapshot !== null && roundSnapshot !== savedRound;
   const sequence = useRef(0), alive = useRef(true);
   const identityKey = JSON.stringify([revision.trim(), device.trim(), browser.trim(), user?.id, user?.role]);
   const identityNow = useRef(identityKey); identityNow.current = identityKey;
@@ -107,7 +113,7 @@ function AcceptanceCenter() {
     try {
       assertOwner();
       if (!preview || JSON.stringify([preview.context.revision, preview.context.device, preview.context.browser, preview.context.operator_id, preview.context.operator_role]) !== identityNow.current) throw Error('Identidad cambiada');
-      setCaseScope('all'); setFilter('all'); setContext({ ...preview.context }); setResults(preview.results.map(r => ({ ...r }))); setPreview(null);
+      setCaseScope('all'); setFilter('all'); setContext({ ...preview.context }); setResults(preview.results.map(r => ({ ...r }))); setSavedRound(JSON.stringify({ context: preview.context, results: preview.results })); setDownloadedRound(null); setPreview(null);
       toast.info('Ronda retomada. Conserva el archivo original y descarga los cambios antes de salir.');
     } catch { setPreview(null); setError('La sesión o los datos de la ronda cambiaron. Revisa de nuevo el archivo.'); }
   };
@@ -116,7 +122,7 @@ function AcceptanceCenter() {
       assertOwner();
       const next: RoundContext = { revision: revision.trim(), device: device.trim(), browser: browser.trim(),
         operator_id: user!.id, operator_role: user!.role as RoundContext['operator_role'], started_at: new Date().toISOString() };
-      validateContext(next); setCaseScope('all'); setFilter('all'); setContext(next); toast.info('Ronda local iniciada. Descarga los resultados antes de cerrar sesión.');
+      validateContext(next); setSavedRound(null); setDownloadedRound(null); setCaseScope('all'); setFilter('all'); setContext(next); toast.info('Ronda local iniciada. Descarga los resultados antes de cerrar sesión.');
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo iniciar la ronda.'); }
   };
   const download = (kind: 'report' | 'handoff' | 'closure' = 'report') => {
@@ -131,10 +137,18 @@ function AcceptanceCenter() {
       const anchor = document.createElement('a'); anchor.href = url;
       anchor.download = `delivery360-${handoff ? 'recorrido' : closure ? 'cierre' : 'aceptacion'}-${context.revision.slice(0, 12)}.${handoff || closure ? 'md' : 'json'}`;
       document.body.appendChild(anchor);
-      try { task.assertCurrent(); anchor.click(); } finally { anchor.remove(); }
+      try { task.assertCurrent(); anchor.click(); task.assertCurrent(); if (kind === 'report') setDownloadedRound(roundSnapshot); } finally { anchor.remove(); }
       toast.info(closure ? CLOSURE_DOWNLOAD_NOTICE : handoff ? 'Recorrido preparado para descargar. Incluye los 15 casos sin observaciones ni cuentas; la aceptación sigue pendiente.' : 'Informe preparado para descargar. Comprueba que guardaste el archivo; sigue pendiente de revisión.');
     } catch { setError('No se pudo descargar el informe. Revisa la sesión y las observaciones de los casos fallidos o bloqueados; después vuelve a intentarlo.'); }
     finally { if (url) { const captured = url; window.setTimeout(() => URL.revokeObjectURL(captured), 1000); } }
+  };
+  const confirmSaved = () => {
+    try {
+      assertOwner();
+      if (!roundSnapshot || downloadedRound !== roundSnapshot) throw new Error('Informe desactualizado');
+      setSavedRound(roundSnapshot);
+      toast.info('Guardado confirmado para esta versión de la ronda. Cada cambio posterior requiere descargar un nuevo informe.');
+    } catch { setError('No se pudo confirmar el guardado. Revisa la sesión y descarga el informe JSON actualizado.'); }
   };
   const update = (id: string, patch: { status?: CaseStatus; note?: string }) => {
     if (!context) return;
@@ -143,6 +157,7 @@ function AcceptanceCenter() {
   };
   const completed = results.filter(r => r.status === 'passed').length;
   return <div className={styles.page}>
+    <AcceptanceDraftProtection dirty={needsSave} assertOwner={assertOwner} onError={() => setError('La sesión cambió. Revisa el acceso antes de continuar.')} />
     <OperationsHeader icon={ClipboardList} eyebrow="Preparación para producción" title="Aceptación local"
       description="Recorridos de operación, interfaz y finanzas para registrar lo que comprueban los responsables en sus equipos habituales." />
     <Link className={styles.link} href="/manager/admin/review">Revisar informes de varios responsables</Link>
@@ -167,6 +182,12 @@ function AcceptanceCenter() {
           <button type="button" className={styles.button} onClick={() => setConfirmReset(true)}>Preparar otra ronda</button>
         </>}
       </div>
+      {context && <div aria-label="Conservación del borrador" className={`rounded-xl border p-4 text-sm ${needsSave ? 'border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}>
+        <p role="status" className="font-semibold">{needsSave ? 'Cambios pendientes de guardar' : 'Copia conservada de esta versión de la ronda'}</p>
+        <p className="mt-2">Descarga el informe JSON y comprueba que el archivo quedó guardado antes de confirmarlo aquí. El recorrido y el plan de cierre no contienen las observaciones completas.</p>
+        {needsSave && <button type="button" className={`${styles.button} mt-3`} disabled={downloadedRound !== roundSnapshot} onClick={confirmSaved}>He guardado el informe JSON actualizado</button>}
+        <p className="mt-2 text-xs">Al recargar o cerrar, el navegador puede pedir confirmación. Volver con el historial o cerrar el navegador móvil por la fuerza puede perder el borrador: conserva siempre el archivo. Cambiar de cuenta o cerrar sesión retira los datos privados.</p>
+      </div>}
       {!context && <div className="rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm">
         <label className="block font-semibold text-violet-950">Informe de aceptación a revisar<input type="file" accept=".json,application/json" disabled={importing || !!preview} className="mt-2 block w-full min-w-0 text-sm" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void importFile(file); }} /></label>
         <p className="mt-2 text-slate-700">Para retomar, indica primero la misma revisión, dispositivo y navegador del informe. Deben coincidir también tu cuenta y rol. Se revisa el archivo antes de aplicar resultados; no se envía al servidor.</p>
@@ -214,6 +235,6 @@ function AcceptanceCenter() {
       {preview && <div className="min-w-0 space-y-2 text-sm"><p className="break-all font-mono">{preview.context.revision}</p><p>Inicio UTC: {preview.context.started_at}</p><p>Conformes: {preview.counts.passed} · Fallos: {preview.counts.failed} · Bloqueados: {preview.counts.blocked} · Sin ejecutar: {preview.counts.not_run}</p></div>}
       <DialogFooter><button className={styles.button} onClick={() => setPreview(null)}>Conservar formulario</button><button className={styles.primaryButton} onClick={resume}>Retomar ronda revisada</button></DialogFooter></DialogContent></Dialog>
     <Dialog open={!!error} onOpenChange={open => { if (!open) setError(''); }}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>Revisa la ronda</DialogTitle><DialogDescription>{error}</DialogDescription></DialogHeader><DialogFooter><button className={styles.primaryButton} onClick={() => setError('')}>Entendido</button></DialogFooter></DialogContent></Dialog>
-    <Dialog open={confirmReset} onOpenChange={setConfirmReset}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>¿Preparar otra ronda?</DialogTitle><DialogDescription>Los resultados de esta pestaña se retirarán. Descarga primero el informe si necesitas conservarlos.</DialogDescription></DialogHeader><DialogFooter><button className={styles.button} onClick={() => setConfirmReset(false)}>Conservar ronda</button><button className={styles.primaryButton} onClick={() => { setCaseScope('all'); setFilter('all'); setContext(null); setResults(initialResults()); setRevision(''); setDevice(''); setBrowser(''); setConfirmReset(false); }}>Retirar borrador y continuar</button></DialogFooter></DialogContent></Dialog>
+    <Dialog open={confirmReset} onOpenChange={setConfirmReset}><DialogContent className="max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl"><DialogHeader><DialogTitle>¿Preparar otra ronda?</DialogTitle><DialogDescription>Los resultados de esta pestaña se retirarán. Descarga primero el informe si necesitas conservarlos.</DialogDescription></DialogHeader><DialogFooter><button className={styles.button} onClick={() => setConfirmReset(false)}>Conservar ronda</button><button className={styles.primaryButton} onClick={() => { setCaseScope('all'); setFilter('all'); setContext(null); setResults(initialResults()); setSavedRound(null); setDownloadedRound(null); setRevision(''); setDevice(''); setBrowser(''); setConfirmReset(false); }}>Retirar borrador y continuar</button></DialogFooter></DialogContent></Dialog>
   </div>;
 }

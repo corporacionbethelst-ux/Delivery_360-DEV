@@ -91,3 +91,23 @@ Base: fase 11, PR #505, main
 Su publicación CI/CD `53101131794` terminó correctamente, incluidos los trabajos
 de construcción, publicación y comprobación de inventario. Este bloque parte de
 esa revisión y conserva sus commits; no modifica la copia local desconectada.
+
+## Conservar los resultados durante la revisión
+La ronda muestra si hay cambios pendientes de guardar. Descarga el informe JSON,
+comprueba que el archivo existe y confirma «He guardado el informe JSON
+actualizado». La aplicación no puede comprobar que el navegador haya guardado
+el archivo. Descargar el recorrido o el plan de cierre no conserva todas las
+observaciones; tampoco confirma una aceptación.
+
+Cambiar cualquier resultado u observación vuelve a requerir una copia
+actualizada. Al retomar un JSON revisado, su contenido ya dispone del archivo
+original; los cambios posteriores necesitan otra descarga. Cancelar la salida
+desde un enlace de la aplicación conserva el borrador. Recargar o cerrar puede
+mostrar la confirmación propia del navegador. El historial, cierres forzados y
+suspensión del navegador móvil no garantizan un aviso: guarda el archivo antes
+de salir. El borrador y sus confirmaciones permanecen solo en memoria; cerrar
+sesión o cambiar de cuenta retira los datos privados.
+
+Para la revisión humana prevista: PC con Windows y Chrome, anotando su versión;
+Android con Chrome puede añadirse como otra ronda con su propia identificación.
+Las pruebas automatizadas con tamaños móviles no sustituyen esos dispositivos.
