@@ -242,8 +242,16 @@ def main():
         )
         page.goto(base + "/manager/operations/orders", wait_until="domcontentloaded")
         expect(page.get_by_role("button", name="Cerrar todas las sesiones", exact=True)).to_be_visible(timeout=20000)
+        previous_document = page.evaluate("performance.timeOrigin")
         page.get_by_role("button", name="Cerrar todas las sesiones", exact=True).click()
-        page.wait_for_url(base + "/login", timeout=30000)
+        # forceLogout also triggers the session guard's client redirect before
+        # the handler completes its final full navigation. Wait for that new
+        # document rather than evaluating storage in the retiring context.
+        page.wait_for_function(
+            "previous => location.pathname === '/login' && performance.timeOrigin > previous && document.readyState !== 'loading'",
+            arg=previous_document, timeout=30000,
+        )
+        expect(page.locator("input[type=email]").first).to_be_visible()
         assert page.evaluate('localStorage.getItem("access_token")') is None
         assert page.evaluate('localStorage.getItem("refresh_token")') is None
         assert page.locator("article").count() == 0
