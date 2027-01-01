@@ -827,6 +827,7 @@ function Panel({
                 <label className="block text-sm font-medium text-slate-700">
                   Motivo o comprobación de devolución
                   <textarea
+                    aria-label="Motivo o comprobación de devolución"
                     className={inputClass + " h-20 py-2"}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}

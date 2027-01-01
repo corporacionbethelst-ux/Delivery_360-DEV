@@ -157,6 +157,7 @@ it("prevents self review and allows another supervisor with evidence and note", 
     "Confirma la evidencia",
   );
   fireEvent.click(within(screen.getByRole("dialog", { name: "Revisa el cobro" })).getByRole("button", { name: "Cerrar aviso de cobros" }));
+  fireEvent.change(screen.getByLabelText("Comprobación o motivo"), { target: { value: "Ingreso comprobado y motivo corregido tras el aviso" } });
   fireEvent.click(screen.getByLabelText(/He comprobado el efectivo/));
   fireEvent.click(screen.getByRole("button", { name: "Revisar decisión" }));
   const modal = await screen.findByRole("dialog");
@@ -170,7 +171,7 @@ it("prevents self review and allows another supervisor with evidence and note", 
     expect.objectContaining({
       decision: "VERIFICADO",
       verified_evidence: true,
-      note: "Ingreso comprobado con el recibo",
+      note: "Ingreso comprobado y motivo corregido tras el aviso",
     }),
   );
 });

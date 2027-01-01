@@ -703,6 +703,7 @@ function Panel({
                 <label className="block text-sm">
                   Comprobación o motivo
                   <textarea
+                    aria-label="Comprobación o motivo"
                     className={inputClass + " h-20 py-2"}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}

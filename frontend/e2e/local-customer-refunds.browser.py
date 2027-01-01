@@ -390,7 +390,10 @@ def main():
         panel.get_by_role(
             "button", name="Revisar acción de devolución", exact=True
         ).click()
-        expect(panel.get_by_role("alert")).to_contain_text("Confirma")
+        execution_error = page.get_by_role("dialog", name="Revisa la devolución", exact=True)
+        expect(execution_error.get_by_role("alert")).to_contain_text("Confirma")
+        execution_error.get_by_role("button", name="Cerrar aviso de devoluciones", exact=True).click()
+        expect(execution_error).to_have_count(0)
         for label, value in [
             ("Importe realmente devuelto", "0.02"),
             ("Alias de caja o cuenta de salida", "SALIDAS95-" + run),

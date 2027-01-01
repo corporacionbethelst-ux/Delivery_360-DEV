@@ -223,6 +223,7 @@ it("requires an actual matching execution and explicit confirmation", async () =
   );
   expect(service.event).not.toHaveBeenCalled();
   fireEvent.click(within(screen.getByRole("dialog", { name: "Revisa la devolución" })).getByRole("button", { name: "Cerrar aviso de devoluciones" }));
+  fireEvent.change(screen.getByLabelText("Motivo o comprobación de devolución"), { target: { value: "Ejecución corregida después de revisar la validación" } });
   fireEvent.click(screen.getByLabelText(/Confirmo que ya realicé/));
   for (const [label, value] of [
     ["Importe realmente devuelto", "0.10"],
@@ -245,6 +246,7 @@ it("requires an actual matching execution and explicit confirmation", async () =
     refund.id,
     expect.objectContaining({
       kind: "DECLARAR_EJECUCION",
+      note: "Ejecución corregida después de revisar la validación",
       paid_amount: "0.10",
       paid_currency: "USD",
       confirmed_execution: true,
