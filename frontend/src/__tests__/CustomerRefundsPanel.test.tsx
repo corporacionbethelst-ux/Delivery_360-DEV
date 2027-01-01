@@ -427,7 +427,7 @@ it("acknowledges a failed refund read without requesting or repeating a payout",
 it("keeps the reason editable by its accessible name after dismissing an invalid amount", async () => {
   panel();
   const amount = await screen.findByLabelText("Importe a devolver en USD");
-  const reason = screen.getByRole("textbox", { name: "Motivo de devolución", exact: true });
+  const reason = screen.getByRole("textbox", { name: "Motivo de devolución" });
   fireEvent.change(amount, { target: { value: "999.00" } });
   fireEvent.change(reason, { target: { value: "Solicitud inicial para revisión responsable" } });
   fireEvent.click(screen.getByLabelText(/Confirmo que solicito este importe/));
@@ -435,7 +435,7 @@ it("keeps the reason editable by its accessible name after dismissing an invalid
   const error = await screen.findByRole("dialog", { name: "Revisa la devolución" });
   expect(service.request).not.toHaveBeenCalled();
   fireEvent.click(within(error).getByRole("button", { name: "Cerrar aviso de devoluciones" }));
-  expect(screen.getByRole("textbox", { name: "Motivo de devolución", exact: true })).toHaveValue("Solicitud inicial para revisión responsable");
+  expect(screen.getByRole("textbox", { name: "Motivo de devolución" })).toHaveValue("Solicitud inicial para revisión responsable");
   fireEvent.change(amount, { target: { value: "0.10" } });
   fireEvent.change(reason, { target: { value: "Motivo corregido conservado después del aviso" } });
   fireEvent.click(screen.getByRole("button", { name: "Revisar solicitud de devolución" }));
