@@ -613,6 +613,7 @@ it("exports original conflicting references explicitly without inventing a confi
         }),
       ],
       "reporte_ordenes",
+      expect.any(Function),
     ),
   );
 });
