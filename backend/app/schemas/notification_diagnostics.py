@@ -4,6 +4,10 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 CheckCode = Literal[
+    "channel_enabled",
+    "phone_number_id",
+    "access_token",
+    "graph_version",
     "mail_enabled",
     "host",
     "port",
@@ -29,8 +33,8 @@ class ProviderConfigurationCheck(BaseModel):
 
 class ProviderDiagnostic(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    channel: Literal["EMAIL", "SMS", "PUSH"]
-    provider: Literal["SMTP", "TWILIO", "FCM"]
+    channel: Literal["EMAIL", "SMS", "PUSH", "WHATSAPP"]
+    provider: Literal["SMTP", "TWILIO", "FCM", "META"]
     state: ProviderState
     checks: list[ProviderConfigurationCheck]
 
@@ -42,4 +46,4 @@ class NotificationProviderDiagnostics(BaseModel):
     external_delivery_verified: Literal[False] = False
     checked_at: str
     notifications_enabled: bool
-    providers: list[ProviderDiagnostic] = Field(min_length=3, max_length=3)
+    providers: list[ProviderDiagnostic] = Field(min_length=3, max_length=4)

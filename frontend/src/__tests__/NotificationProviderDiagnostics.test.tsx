@@ -74,3 +74,30 @@ it('never hands a response to the caller from a former credential generation',as
  const request=deferred<any>();get.mockReturnValue(request.promise);const read=readProviderDiagnostics();const assertion=expect(read).rejects.toThrow();
  storeTokens({access_token:'diagnostics-new',refresh_token:'refresh-new'});request.resolve(report());await assertion;
 });
+
+
+function extendedReport() {
+ const data:any=report();
+ data.providers.push({channel:'WHATSAPP',provider:'META',state:'paused',checks:[
+  {code:'channel_enabled',state:'disabled'},
+  ...['phone_number_id','graph_version','access_token','sdk','timeout'].map(code=>({code,state:'ok'})),
+ ]});
+ return data;
+}
+it('requests opt-in WhatsApp diagnostics and displays a paused Meta card without sending',async()=>{
+ get.mockResolvedValue(extendedReport());
+ render(<NotificationProviderDiagnosticsPanel/>);consult();
+ const card=await screen.findByRole('article',{name:'Configuración WhatsApp · Meta'});
+ expect(card).toHaveTextContent('META');
+ expect(card).toHaveTextContent('Canal pausado');
+ expect(get).toHaveBeenCalledWith('/notifications/providers/diagnostics?include_whatsapp=true');
+ expect(api.post).not.toHaveBeenCalled();
+});
+it.each(['missing','contradiction','private'])('rejects inconsistent Meta diagnostic: %s',async fault=>{
+ const data=extendedReport();
+ if(fault==='missing')data.providers=data.providers.filter((row:any)=>row.channel!=='EMAIL');
+ if(fault==='contradiction')data.providers[3].state='locally_configured';
+ if(fault==='private')data.providers[3].access_token='PRIVATE_META_TOKEN';
+ get.mockResolvedValue(data);
+ await expect(readProviderDiagnostics()).rejects.toThrow();
+});

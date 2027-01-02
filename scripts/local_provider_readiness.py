@@ -38,11 +38,12 @@ def checked(stage, call):
 
 class ProviderClient(bench.Client):
     def allowed_paths(self):
-        return {"/health/ready", "/api/v1/auth/login", "/api/v1/auth/me", PATH}
+        return {"/health/ready", "/api/v1/auth/login", "/api/v1/auth/me", PATH, PATH + "?include_whatsapp=true"}
 
 
 def run(tool, revision, selection):
     selected = selected_channels(selection)
+    endpoint = PATH + "?include_whatsapp=true" if "WHATSAPP" in selected else PATH
     if type(revision) is not str or not re.fullmatch(r"[a-f0-9]{40}", revision):
         raise ValueError(ERROR)
     image = checked("target", lambda: bench.verify_target(tool))
@@ -59,13 +60,13 @@ def run(tool, revision, selection):
         clients[role] = client
     before = checked("snapshot", lambda: bench.snapshot(tool, "operational-pages"))
     anonymous = ProviderClient(tool.source["api_port"])
-    status, _, _ = checked("anonymous_access", lambda: anonymous.request(PATH))
+    status, _, _ = checked("anonymous_access", lambda: anonymous.request(endpoint))
     if status != 401:
         raise InspectionFailure("anonymous_access")
     access = {"anonymous": status}
     primary = None
     for role in ROLES:
-        status, body, error = checked("role_access", lambda: clients[role].request(PATH))
+        status, body, error = checked("role_access", lambda: clients[role].request(endpoint))
         expected = 200 if role in ("SUPERADMIN", "GERENTE") else 403
         if status != expected:
             raise InspectionFailure("role_access")

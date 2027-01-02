@@ -299,3 +299,26 @@ async def test_http_authentication_and_refresh_are_always_executed(
         p["state"] == "paused" for p in second.json()["providers"]
     )
     assert second.json()["notifications_enabled"] is False
+
+
+def test_extended_whatsapp_diagnostics_are_opt_in_and_do_not_echo_configuration(configured, monkeypatch):
+    from app.services import meta_whatsapp
+    values = {
+        "WHATSAPP_ENABLED": True, "WHATSAPP_ACCESS_TOKEN": "PRIVATE_META_TOKEN",
+        "WHATSAPP_PHONE_NUMBER_ID": "123456789012345", "WHATSAPP_GRAPH_VERSION": "v23.0",
+    }
+    for name, value in values.items():
+        monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(meta_whatsapp.httpx, "HTTPTransport", lambda **kwargs: pytest.fail("No external I/O"))
+    assert len(diagnostics.diagnostics().providers) == 3
+    report = diagnostics.diagnostics(include_whatsapp=True)
+    assert len(report.providers) == 4
+    whatsapp = next(row for row in report.providers if row.channel == "WHATSAPP")
+    assert whatsapp.provider == "META" and whatsapp.state == "locally_configured"
+    assert all(check.state == "ok" for check in whatsapp.checks)
+    for value in values.values():
+        if isinstance(value, str):
+            assert value not in report.model_dump_json()
+    monkeypatch.setattr(settings, "WHATSAPP_ENABLED", False)
+    paused = next(row for row in diagnostics.diagnostics(True).providers if row.channel == "WHATSAPP")
+    assert paused.state == "paused"

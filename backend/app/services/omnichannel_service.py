@@ -255,8 +255,14 @@ class OmnichannelNotificationService:
         )
         prefs = {p.channel: p.enabled for p in pref_rows.scalars().all()}
 
+        if channels is None and prefs.get(NotificationChannel.WHATSAPP) is True:
+            requested = [*requested, NotificationChannel.WHATSAPP]
         resolved: List[NotificationChannel] = []
         for ch in requested:
+            if ch == NotificationChannel.WHATSAPP:
+                if settings.WHATSAPP_ENABLED and prefs.get(ch) is True:
+                    resolved.append(ch)
+                continue
             enabled = prefs.get(ch, True)
             if enabled or ch == NotificationChannel.IN_APP:
                 resolved.append(ch)
@@ -392,7 +398,18 @@ class OmnichannelNotificationService:
                 channel=ch,
                 status=OmnichannelStatus.PENDIENTE,
                 retry_count=0,
-                payload_json=json.dumps(context, default=str),
+                payload_json=json.dumps(
+                    (
+                        {
+                            k: v
+                            for k, v in context.items()
+                            if k != "_meta_whatsapp_dispatch"
+                        }
+                        if ch == NotificationChannel.WHATSAPP
+                        else context
+                    ),
+                    default=str,
+                ),
                 dedupe_key=key,
                 title=notif_title[:255],
                 body=body,
@@ -480,6 +497,11 @@ class OmnichannelNotificationService:
         template: NotificationTemplate,
         body: str,
     ) -> None:
+        if log.channel == NotificationChannel.WHATSAPP:
+            from app.services.whatsapp_dispatch import dispatch_record
+
+            await dispatch_record(self, log, user, template, body)
+            return
         try:
             if log.channel == NotificationChannel.PUSH:
                 tokens = (
@@ -611,6 +633,15 @@ class OmnichannelNotificationService:
             await self._mark_token_failures(failed)
         else:
             await self.db.flush()
+
+    async def dispatch_whatsapp(self, phone, body, code, language):
+        from app.services.meta_whatsapp import send_whatsapp, WhatsAppResult
+
+        try:
+            return await send_whatsapp(phone, body, code, language)
+        except Exception:
+            logger.warning("Notification WhatsApp dispatch failed")
+            return WhatsAppResult("uncertain")
 
     async def dispatch_sms(self, phone: Optional[str], message: str) -> bool:
         try:
@@ -805,7 +836,10 @@ class OmnichannelNotificationService:
                         NotificationTemplate.code == log.template_code
                     )
                 )
-                if channel != log.channel:
+                if (
+                    channel != log.channel
+                    and log.channel != NotificationChannel.WHATSAPP
+                ):
                     self._stop_queued_log(
                         log, "El canal de la plantilla cambió; no se envió"
                     )
@@ -818,7 +852,9 @@ class OmnichannelNotificationService:
                         NotificationPreference.channel == log.channel,
                     )
                 )
-                if enabled is False:
+                if enabled is False or (
+                    log.channel == NotificationChannel.WHATSAPP and enabled is not True
+                ):
                     self._stop_queued_log(log, "Canal deshabilitado por preferencia")
                     return
         if (
@@ -834,6 +870,24 @@ class OmnichannelNotificationService:
             return
         if terminal:
             await dispatch_once(self, log, user)
+            return
+        if log.channel == NotificationChannel.WHATSAPP:
+            from app.services.whatsapp_dispatch import dispatch_record
+
+            template = await self.db.scalar(
+                select(NotificationTemplate)
+                .where(
+                    NotificationTemplate.code == log.template_code,
+                    NotificationTemplate.is_active.is_(True),
+                )
+                .execution_options(populate_existing=True)
+            )
+            if template is None:
+                self._stop_queued_log(
+                    log, "Plantilla WhatsApp no disponible; no se envió"
+                )
+                return
+            await dispatch_record(self, log, user, template, log.body or "")
             return
         ok = False
         if log.channel == NotificationChannel.PUSH:

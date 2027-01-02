@@ -197,6 +197,12 @@ class Settings(BaseSettings):
     TWILIO_ACCOUNT_SID: Optional[str] = None
     TWILIO_AUTH_TOKEN: Optional[str] = None
     TWILIO_FROM_NUMBER: Optional[str] = None
+    # Meta WhatsApp Cloud: disabled until configuration and recipient opt-in.
+    WHATSAPP_ENABLED: bool = False
+    WHATSAPP_ACCESS_TOKEN: Optional[str] = None
+    WHATSAPP_PHONE_NUMBER_ID: Optional[str] = None
+    WHATSAPP_GRAPH_VERSION: Optional[str] = None
+
     # Email transaccional Fase 9 — reutiliza SMTP_*; FROM propio con fallback
     NOTIFICATION_EMAIL_FROM: Optional[str] = None
 

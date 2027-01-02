@@ -337,6 +337,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(
             set(jobs["release-readiness"]["needs"]),
             {
+                "whatsapp-contract",
                 "backend-test",
                 "frontend-test",
                 "frontend-security",

@@ -6,7 +6,7 @@ SMTP real se ensaya únicamente contra un sumidero TLS de loopback en memoria.
 
 ## Elegir el alcance
 
-Negocio decide EMAIL/SMTP, SMS/Twilio y/o PUSH/FCM. Identificar proveedor de correo,
+Negocio solicitó IN_APP, EMAIL/SMTP, SMS/Twilio y WhatsApp/Meta desde el inicio. PUSH/FCM permanece compatible fuera de ese alcance. Identificar proveedor de correo,
 propósito, dominio remitente y destinatarios de prueba autorizados fuera del
 repositorio. Una selección propuesta no constituye aprobación ni configuración.
 Solo se homologan los canales elegidos, sin abrir otros por tener un SDK instalado.
@@ -28,17 +28,46 @@ El alcance de arranque acordado es IN_APP, EMAIL, SMS y WhatsApp. Correo, SMS y
 WhatsApp aún necesitan proveedor/configuración autorizada y homologación real;
 esta decisión de canales no activa envíos ni acredita recepción.
 
-IN_APP, EMAIL y SMS existen en el modelo actual. WhatsApp es un requisito nuevo:
-no figura en NotificationChannel, transportes, preferencias ni diagnósticos
-actuales. Debe incorporarse su integración después de concretar el proveedor,
-incluyendo persistencia compatible, plantillas/consentimiento, preferencias,
-resultados ambiguos, límites y pruebas. No tratar SMS, PUSH ni instalar Twilio
-como evidencia de soporte WhatsApp. PUSH/FCM no forma parte del alcance solicitado.
+WhatsApp usa la API oficial de Meta; SMS conserva Twilio. Se añade el valor
+WHATSAPP al enum de PostgreSQL mediante una migración aditiva, sin reescribir
+historial ni activar preferencias existentes. La migración confirma el nuevo
+valor antes de usarlo. Su downgrade se bloquea para conservar datos y evitar
+una reconstrucción destructiva del enum. Un retorno de aplicación conserva la
+base ampliada y requiere compatibilidad con WHATSAPP; no ejecutar una versión
+que desconozca ese valor mientras haya filas que lo utilicen.
 
-Los comandos actuales de diagnóstico solo aceptan EMAIL, SMS y PUSH. No añadir
-WhatsApp a esos JSON ni marcar su configuración como aprobada mientras no exista
-el contrato correspondiente. El pendiente de proveedores comprende esta
-integración además de las credenciales y pruebas de los canales seleccionados.
+WHATSAPP_ENABLED queda false. Configurar fuera del repositorio el token, el ID
+numérico del número remitente y una versión Graph vigente elegida explícitamente.
+No se adivina una versión ni se acepta una URL alternativa.
+Para la instalación local con Compose se ofrece una extensión sin valores de
+credenciales, manteniendo el archivo base:
+
+```bash
+docker compose -f docker-compose.yml -f infrastructure/providers/compose.whatsapp.example.yml config --quiet
+docker compose -f docker-compose.yml -f infrastructure/providers/compose.whatsapp.example.yml up -d backend
+```
+
+La configuración usa las cuatro variables WHATSAPP_* de .env.example o del
+entorno privado; no publicar el archivo privado ni la salida de config sin
+--quiet. En Kubernetes, el backend ya consume su secreto runtime mediante
+envFrom: configurar allí esas variables solo tras la autorización y homologación. El transporte usa
+TLS, timeout y concurrencia acotados, sin proxy ambiental, redirecciones ni
+reintentos HTTP. Ninguna credencial aparece en diagnósticos o recibos.
+
+La plantilla activa de Delivery360 debe tener code igual al nombre aprobado en
+Meta y language igual a su idioma aprobado. Esta integración admite exactamente
+un parámetro de cuerpo: el texto renderizado de body_template, de 1 a 1024
+caracteres, sin truncamiento. La plantilla aprobada en Meta debe corresponder a
+ese formato. No soporta parámetros de cabecera, botones, adjuntos ni mensajes de
+texto libre; esas variantes necesitarían un contrato específico y homologación.
+
+Un teléfono E.164 no acredita permiso. Cada usuario debe guardar explícitamente
+enabled=true para WHATSAPP y el evento concreto en sus propias preferencias.
+Ausencia de fila y enabled=false bloquean el canal incluso cuando se solicita
+expresamente al servicio. Se vuelve a comprobar al despachar; no se heredan
+preferencias de EMAIL/SMS/PUSH ni de otro usuario/evento. Los eventos gestionados
+de asignación, cierre y pago conservan su recibo interno y canal principal; pueden
+añadir WhatsApp únicamente con el conector habilitado y ese permiso vigente.
 
 ## Revisar sin enviar
 
@@ -47,6 +76,11 @@ con JWT válido y respuesta no-store. Inspecciona configuración local y presenc
 de SDK sin inicializar proveedores ni hacer peticiones externas. No comprueba
 credenciales, cobertura, cuota, DNS, recepción ni titularidad de la cuenta.
 
+Sin query, el endpoint conserva los tres proveedores heredados. Con
+?include_whatsapp=true devuelve además META/WHATSAPP. El frontend solicita esa
+vista ampliada y el revisor acepta ambos contratos, pero no puede seleccionar
+WhatsApp si el diagnóstico carece de él. Un canal pausado sigue sin habilitarse.
+
 provider_scope_review.py revisa una copia privada de ese DTO con hash independiente:
 
 ```bash
@@ -54,7 +88,7 @@ python scripts/provider_scope_review.py <diagnostico.json> --expected-diagnostic
 ```
 
 --channel puede repetirse para los canales propuestos, sin duplicados. Sin selección,
-locally_configured_selected es null. El formato es cerrado: tres proveedores,
+locally_configured_selected es null. El formato es cerrado: tres proveedores heredados o cuatro con WhatsApp,
 códigos y estados fijos, fecha UTC, flags coherentes y ninguna credencial.
 Solo se exportan nombres fijos, estados, hash y pendientes. La salida es exclusiva
 600; un resultado local favorable nunca aprueba alcance ni homologación.
@@ -90,10 +124,27 @@ se propaga y cierre fallido no la sustituye. Caída de proceso/SQL o cancelació
 después de aceptación todavía puede dejar un resultado ambiguo. No se añaden
 outbox, idempotencia externa ni garantía exactamente una vez.
 
+## Acuse Meta y resultados inciertos
+
+Un acuse Meta solo se acepta con messaging_product=whatsapp, exactamente un
+mensaje y un identificador wamid válido, sin error contradictorio. ENVIADO indica
+aceptación de Meta; delivered_at sigue vacío. No se implementa aquí webhook de
+entrega ni verificación de firma: no se afirma recepción por el teléfono.
+
+Antes del intento se confirma una reserva SQL durable. Si hay timeout,
+cancelación, caída o pérdida del commit del acuse, el registro permanece retenido
+como aceptación incierta, sin reintento automático. Un segundo trabajador no lo
+vuelve a enviar. Los eventos gestionados conservan su revisión gerencial
+existente; los registros genéricos retenidos requieren revisión técnica sin
+reenvío desde esta pantalla. No se garantiza exactamente una entrega externa.
+El historial WhatsApp no admite borrar ni marcar como leído; el inbox privado
+presenta solo estado y referencia segura, nunca payload, token o teléfono.
+
 ## Ejercicio autorizado en destino
 
 Después de definir canales y disponer del entorno, configurar credenciales con
-el responsable fuera del repositorio. Verificar SDK/timeout, permisos, remitente,
+el responsable fuera del repositorio. Para Meta, aprobar antes la plantilla, el
+remitente y el permiso del destinatario; para SMS mantener la cuenta Twilio. Verificar SDK/timeout, permisos, remitente,
 TLS/certificados y dispositivos reales cuando corresponda. Probar un mensaje a
 un destinatario autorizado, rechazo, cuota o caída y respuesta incierta; conservar
 referencia de proveedor y contrastar recepción/reconciliación. No reenviar un

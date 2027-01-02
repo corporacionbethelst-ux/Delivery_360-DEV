@@ -1,8 +1,8 @@
 import { api } from '@/lib/api';
 import { capturePrivateTask } from '@/lib/private-task';
 
-export const PREFERENCE_CHANNELS = ['IN_APP', 'EMAIL', 'SMS', 'PUSH'] as const;
-export const EXTERNAL_CHANNELS = ['EMAIL', 'SMS', 'PUSH'] as const;
+export const PREFERENCE_CHANNELS = ['IN_APP', 'EMAIL', 'SMS', 'PUSH', 'WHATSAPP'] as const;
+export const EXTERNAL_CHANNELS = ['EMAIL', 'SMS', 'PUSH', 'WHATSAPP'] as const;
 export type PreferenceChannel = (typeof PREFERENCE_CHANNELS)[number];
 export type Preference = { event_code: string; channel: PreferenceChannel; enabled: boolean };
 export type PreferenceTemplate = { code: string; channel: PreferenceChannel; is_active: boolean };
@@ -24,6 +24,7 @@ export const CHANNEL_LABELS: Record<PreferenceChannel, string> = {
   EMAIL: 'Correo',
   SMS: 'SMS',
   PUSH: 'Notificación push',
+  WHATSAPP: 'WhatsApp',
 };
 export const preferenceKey = (row: Pick<Preference, 'event_code' | 'channel'>): string =>
   JSON.stringify([row.event_code, row.channel]);
@@ -39,7 +40,7 @@ function record(value: unknown): Record<string, unknown> {
 export function editablePreferenceChannels(role: string): readonly PreferenceChannel[] {
   if (!['SUPERADMIN', 'GERENTE', 'OPERADOR', 'AUDITOR', 'REPARTIDOR', 'CLIENTE'].includes(role))
     throw new Error('Rol no verificado');
-  return role === 'REPARTIDOR' ? ['PUSH'] : role === 'CLIENTE' ? ['EMAIL'] : EXTERNAL_CHANNELS;
+  return role === 'REPARTIDOR' ? ['PUSH', 'WHATSAPP'] : role === 'CLIENTE' ? ['EMAIL', 'WHATSAPP'] : EXTERNAL_CHANNELS;
 }
 export function preferenceValue(
   snapshot: PreferenceSnapshot,
@@ -48,7 +49,7 @@ export function preferenceValue(
 ): boolean {
   return (
     snapshot.preferences.find((row) => row.event_code === event && row.channel === target)
-      ?.enabled ?? true
+      ?.enabled ?? target !== 'WHATSAPP'
   );
 }
 export function preferenceEvents(snapshot: PreferenceSnapshot): string[] {

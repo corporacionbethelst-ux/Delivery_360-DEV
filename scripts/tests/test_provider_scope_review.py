@@ -32,6 +32,18 @@ class ProviderScopeReviewTests(unittest.TestCase):
             self.assertIs(result[key], False)
         self.assertEqual(set(result["external_checks"]["EMAIL"].values()), {"pending"})
 
+    def test_whatsapp_meta_selection_cannot_approve_external_delivery(self):
+        data = fixture()
+        result = tool.review(data, ["EMAIL", "SMS", "WHATSAPP"])
+        self.assertEqual(result["channels"]["WHATSAPP"]["provider"], "META")
+        self.assertFalse(result["providers_homologated"])
+        self.assertFalse(result["changes_readiness"])
+        legacy = copy.deepcopy(data)
+        legacy["providers"] = [row for row in legacy["providers"] if row["channel"] != "WHATSAPP"]
+        self.assertIsNotNone(tool.review(legacy, ["SMS"]))
+        with self.assertRaises(ValueError):
+            tool.review(legacy, ["WHATSAPP"])
+
     def test_empty_selection_is_unknown_instead_of_vacuously_approved(self):
         result = tool.review(fixture(), [])
         self.assertIsNone(result["locally_configured_selected"])

@@ -86,8 +86,26 @@ CURRENCY_PATHS = {
 }
 
 
-def before_currency_schema(application):
+def before_whatsapp_schema(application):
     schema = deepcopy(application.openapi())
+    delta = json.loads(
+        (Path(__file__).parent / "fixtures/whatsapp_diagnostics_delta.json").read_text()
+    )
+    for path, change in delta["paths"].items():
+        assert schema["paths"][path] == change["after"]
+        schema["paths"][path] = deepcopy(change["before"])
+    for change in delta["schema_fields"]:
+        parent = schema
+        for name in change["path"][:-1]:
+            parent = parent[name]
+        key = change["path"][-1]
+        assert parent[key] == change["after"]
+        parent[key] = deepcopy(change["before"])
+    return schema
+
+
+def before_currency_schema(application):
+    schema = before_whatsapp_schema(application)
     lookup_delta = json.loads(FINANCIAL_LOOKUP_DELTA.read_text())
     lookup_paths = {
         path
@@ -1402,3 +1420,24 @@ def test_completed_history_contract_rejects_schema_drift(field, value):
     application.openapi_schema = schema
     with pytest.raises(AssertionError):
         before_currency_schema(application)
+
+
+
+@pytest.mark.parametrize(
+    "fault", ["implicit_channel", "required_query", "credential_field", "validation"]
+)
+def test_whatsapp_addition_preserves_all_other_public_contracts(fault):
+    application = create_app()
+    schema = deepcopy(application.openapi())
+    operation = schema["paths"]["/api/v1/notifications/providers/diagnostics"]["get"]
+    if fault == "implicit_channel":
+        schema["components"]["schemas"]["NotificationChannel"]["enum"].append("OTHER")
+    if fault == "required_query":
+        operation["parameters"][0]["required"] = True
+    if fault == "credential_field":
+        operation["private_token"] = "PRIVATE"
+    if fault == "validation":
+        operation["responses"].pop("422")
+    application.openapi_schema = schema
+    with pytest.raises(AssertionError):
+        before_whatsapp_schema(application)

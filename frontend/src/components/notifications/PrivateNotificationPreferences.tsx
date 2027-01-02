@@ -182,6 +182,7 @@ export function PrivateNotificationPreferences({
         <p className="mt-4 text-sm text-slate-600">
           Elige qué avisos externos permites para tu cuenta. Permitir un canal no garantiza su
           envío: también dependen de la configuración y las reglas del evento.
+          WhatsApp utiliza Meta y requiere tu permiso por evento; los avisos internos se conservan.
         </p>
         <p className="mt-3 flex items-start gap-2 rounded-xl bg-white/80 p-3 text-xs text-indigo-900">
           <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
@@ -264,7 +265,7 @@ export function PrivateNotificationPreferences({
                         : 'Plantilla pausada'}
                   </Badge>
                 </div>
-                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {EXTERNAL_CHANNELS.map((channel) => {
                     const saved = data.preferences.find(
                       (row) => row.event_code === event && row.channel === channel,
@@ -282,7 +283,7 @@ export function PrivateNotificationPreferences({
                           aria-label={`${EVENT_LABELS.get(event) ?? event}: ${CHANNEL_LABELS[channel]}`}
                           className="mt-1 h-4 w-4 shrink-0 accent-violet-600"
                           disabled={busy || locked || !allowed.includes(channel)}
-                          checked={change?.enabled ?? saved?.enabled ?? true}
+                          checked={change?.enabled ?? preferenceValue(data, event, channel)}
                           onChange={(e) => toggle(event, channel, e.target.checked)}
                         />
                         <span className="min-w-0 text-sm font-medium text-slate-700">
@@ -296,7 +297,7 @@ export function PrivateNotificationPreferences({
                                   ? saved.enabled
                                     ? 'Permiso guardado'
                                     : 'Bloqueo guardado'
-                                  : 'Permitido por defecto'}
+                                  : channel === 'WHATSAPP' ? 'Bloqueado hasta dar permiso explícito' : 'Permitido por defecto'}
                           </span>
                         </span>
                       </label>

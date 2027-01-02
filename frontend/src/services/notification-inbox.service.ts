@@ -3,7 +3,7 @@ import { capturePrivateTask } from '@/lib/private-task';
 import { notificationInboxChanged } from '@/lib/notification-inbox-events';
 import { isTerminalExternal } from '@/services/terminal-notifications.service';
 
-export const INBOX_CHANNELS = ['IN_APP', 'PUSH', 'EMAIL', 'SMS'] as const;
+export const INBOX_CHANNELS = ['IN_APP', 'PUSH', 'EMAIL', 'SMS', 'WHATSAPP'] as const;
 export const INBOX_STATUSES = ['PENDIENTE', 'ENVIADO', 'ENTREGADO', 'FALLIDO', 'LEIDO'] as const;
 export type InboxRow = {
   id: string;
@@ -14,6 +14,8 @@ export type InboxRow = {
   body: string | null;
   created_at: string | null;
   read_at: string | null;
+  acceptance_state?: 'accepted' | 'uncertain' | 'rejected' | 'unconfirmed';
+  provider_reference?: string | null;
 };
 export type InboxPage = {
   items: InboxRow[];
@@ -59,7 +61,16 @@ function readRow(value: unknown): InboxRow {
   for (const name of ['template_code', 'title', 'body'])
     if (row[name] !== null && typeof row[name] !== 'string')
       throw new Error('Texto de bandeja no válido');
+  if (row.channel === 'WHATSAPP') {
+    if (!['accepted', 'uncertain', 'rejected', 'unconfirmed'].includes(String(row.acceptance_state))
+        || (row.provider_reference !== null && (typeof row.provider_reference !== 'string' || !/^wamid\.[!-~]{2,194}$/.test(row.provider_reference)))
+        || (row.acceptance_state === 'accepted' && (row.status !== 'ENVIADO' || !row.provider_reference))) throw new Error('Acuse WhatsApp no válido');
+  }
   return {
+    ...(row.channel === 'WHATSAPP' ? {
+      acceptance_state: row.acceptance_state as InboxRow['acceptance_state'],
+      provider_reference: row.provider_reference as string | null,
+    } : {}),
     id: row.id,
     template_code: row.template_code as string | null,
     channel: row.channel as InboxRow['channel'],
