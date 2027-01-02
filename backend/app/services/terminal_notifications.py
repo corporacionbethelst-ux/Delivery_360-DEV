@@ -36,7 +36,7 @@ EVENTS = {
     "entrega_fallida": (OrderStatus.FALLIDO, DeliveryStatus.FALLIDA),
     "orden_cancelada": (OrderStatus.CANCELADO, DeliveryStatus.CANCELADA),
 }
-EXTERNAL = (Channel.PUSH, Channel.SMS, Channel.EMAIL)
+EXTERNAL = (Channel.PUSH, Channel.SMS, Channel.EMAIL, Channel.WHATSAPP)
 RESOURCE = "terminal_notification_review"
 ASSIGNMENT = "nuevo_pedido_asignado"
 PAYOUT_EVENTS = {
@@ -118,7 +118,7 @@ async def enqueue_external(
         )
         .execution_options(populate_existing=True)
     )
-    if template is None or template.channel not in EXTERNAL:
+    if template is None or (template.channel not in EXTERNAL and not settings.WHATSAPP_ENABLED):
         return
     from app.services.omnichannel_service import (
         OmnichannelNotificationService,
@@ -127,7 +127,7 @@ async def enqueue_external(
 
     channels = await OmnichannelNotificationService(
         db, redis_client=False
-    ).resolve_channels(user, template, code, channels=[template.channel])
+    ).resolve_channels(user, template, code, channels=[template.channel] + ([Channel.WHATSAPP] if settings.WHATSAPP_ENABLED else []))
     payload = {
         **context,
         "rider_id": str(rider_id),
@@ -277,6 +277,24 @@ async def dispatch_once(service: Any, log: NotificationLog, user: User) -> None:
             ready = smtp_email_is_configured(settings.notification_email_from_computed)
         except EmailNotValidError:
             ready = False
+    elif log.channel == Channel.WHATSAPP:
+        from app.services.meta_whatsapp import configuration_ready, PHONE
+        from app.services.whatsapp_dispatch import explicit_consent
+        if not await explicit_consent(db, user.id, log.template_code):
+            log.status = Status.FALLIDO
+            log.next_retry_at = None
+            log.error_message = "Permiso WhatsApp no confirmado; no se envió"
+            return
+        whatsapp_language = await db.scalar(
+            select(NotificationTemplate.language).where(
+                NotificationTemplate.code == log.template_code,
+                NotificationTemplate.is_active.is_(True),
+            )
+        )
+        ready = bool(
+            configuration_ready() and PHONE.fullmatch(phone or "")
+            and isinstance(whatsapp_language, str)
+        )
     elif log.channel == Channel.SMS:
         ready = bool(
             re.fullmatch(r"\+[1-9][0-9]{6,14}", user.phone or "")
@@ -316,7 +334,7 @@ async def dispatch_once(service: Any, log: NotificationLog, user: User) -> None:
     if log.channel == Channel.EMAIL:
         destination = email or ""
         hint = (destination[:1] + "***@" + destination.partition("@")[2])[:200]
-    elif log.channel == Channel.SMS:
+    elif log.channel in (Channel.SMS, Channel.WHATSAPP):
         destination = phone or ""
         hint = "***" + destination[-4:]
     else:
@@ -332,11 +350,19 @@ async def dispatch_once(service: Any, log: NotificationLog, user: User) -> None:
     log.error_message = "Intento registrado; aceptación del proveedor sin confirmar. No se reenviará automáticamente"
     log_id = log.id
     title, body, channel = log.title or "", log.body or "", log.channel
+    whatsapp_code = log.template_code
+    provider_message_id = None
     # This commit is the safety boundary. A crash at any later point retains
     # an uncertain record, including if the process dies before actual I/O.
     await db.commit()
     if channel == Channel.EMAIL:
         ok = await service.dispatch_email(email, title, body)
+    elif channel == Channel.WHATSAPP:
+        result = await service.dispatch_whatsapp(
+            phone, body, whatsapp_code, whatsapp_language
+        )
+        ok = result.accepted
+        provider_message_id = result.message_id if ok else None
     elif channel == Channel.SMS:
         ok = await service.dispatch_sms(phone, body)
     else:
@@ -365,6 +391,8 @@ async def dispatch_once(service: Any, log: NotificationLog, user: User) -> None:
         current.payload_json = json.dumps(latest, sort_keys=True)
         current.status = Status.ENVIADO
         current.sent_at = utc_now_naive()
+        if channel == Channel.WHATSAPP:
+            current.provider_message_id = provider_message_id
         current.error_message = None
         # The queue owner confirms the acknowledgement. Failure of that commit
         # leaves the durable uncertain claim, never an automatic resend.

@@ -269,7 +269,9 @@ async def mark_read(
 
     from app.services.terminal_notifications import MANAGED_EVENTS, EXTERNAL
 
-    if log.template_code in MANAGED_EVENTS and log.channel in EXTERNAL:
+    if log.channel == NotificationChannel.WHATSAPP or (
+        log.template_code in MANAGED_EVENTS and log.channel in EXTERNAL
+    ):
         raise HTTPException(
             409, "El envío externo se revisa por su resultado; no se marca como leído"
         )
@@ -300,7 +302,9 @@ async def delete_notification(
         )
     from app.services.terminal_notifications import MANAGED_EVENTS, EXTERNAL
 
-    if log.template_code in MANAGED_EVENTS and log.channel in EXTERNAL:
+    if log.channel == NotificationChannel.WHATSAPP or (
+        log.template_code in MANAGED_EVENTS and log.channel in EXTERNAL
+    ):
         raise HTTPException(
             409, "El envío externo conserva su historial y requiere revisión"
         )
@@ -356,8 +360,12 @@ async def update_preferences(
         UserRole.REPARTIDOR.value: {
             NotificationChannel.PUSH,
             NotificationChannel.IN_APP,
+            NotificationChannel.WHATSAPP,
         },
-        UserRole.CLIENTE.value: {NotificationChannel.IN_APP, NotificationChannel.EMAIL},
+        UserRole.CLIENTE.value: {
+            NotificationChannel.IN_APP, NotificationChannel.EMAIL,
+            NotificationChannel.WHATSAPP,
+        },
     }.get(
         role_value, set(NotificationChannel)
     )  # resto de roles: todos
@@ -448,13 +456,14 @@ async def test_send(
 @router.get("/providers/diagnostics", response_model=NotificationProviderDiagnostics)
 def notification_provider_diagnostics(
     response: Response,
+    include_whatsapp: bool = Query(False),
     current_user: User = Depends(require_role(UserRole.SUPERADMIN, UserRole.GERENTE)),
 ) -> NotificationProviderDiagnostics:
     from app.services.notification_diagnostics import diagnostics
 
     response.headers["Cache-Control"] = "no-store"
     response.headers["Vary"] = "Authorization, Cookie"
-    return diagnostics()
+    return diagnostics(include_whatsapp=include_whatsapp)
 
 
 class TerminalDispatchReview(BaseModel):

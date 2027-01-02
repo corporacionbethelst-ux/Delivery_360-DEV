@@ -13,6 +13,7 @@ LAYOUTS = {
     "EMAIL": ("SMTP", ("mail_enabled", "host", "port", "authentication", "sender", "tls", "timeout")),
     "SMS": ("TWILIO", ("account_sid", "auth_token", "sender", "sdk", "timeout")),
     "PUSH": ("FCM", ("credentials_reference", "credentials_file", "sdk", "timeout")),
+    "WHATSAPP": ("META", ("channel_enabled", "phone_number_id", "graph_version", "access_token", "sdk", "timeout")),
 }
 STATES = {"ok", "missing", "invalid", "disabled"}
 EXTERNAL_CHECKS = (
@@ -32,7 +33,7 @@ def record(data, keys):
 
 
 def selected_channels(value):
-    require(type(value) is list and len(value) <= 3)
+    require(type(value) is list and len(value) <= 4)
     require(all(type(v) is str and v in LAYOUTS for v in value))
     require(len(value) == len(set(value)))
     return [channel for channel in LAYOUTS if channel in value]
@@ -47,7 +48,7 @@ def diagnostics(data):
     require(type(data["checked_at"]) is str)
     stamp = datetime.fromisoformat(data["checked_at"].replace("Z", "+00:00"))
     require(stamp.tzinfo is not None and stamp.utcoffset() == timezone.utc.utcoffset(stamp))
-    require(type(data["providers"]) is list and len(data["providers"]) == 3)
+    require(type(data["providers"]) is list and len(data["providers"]) in (3, 4))
     channels = {}
     for item in data["providers"]:
         row = record(item, ("channel", "provider", "state", "checks"))
@@ -64,19 +65,25 @@ def diagnostics(data):
             checks[check["code"]] = check["state"]
         if channel == "EMAIL":
             require(checks["mail_enabled"] in ("ok", "disabled"))
-        paused = not data["notifications_enabled"] or (channel == "EMAIL" and checks["mail_enabled"] == "disabled")
+        if channel == "WHATSAPP":
+            require(checks["channel_enabled"] in ("ok", "disabled"))
+        paused = not data["notifications_enabled"] or (
+            channel == "EMAIL" and checks["mail_enabled"] == "disabled"
+        ) or (channel == "WHATSAPP" and checks["channel_enabled"] == "disabled")
         expected = "paused" if paused else "locally_configured" if all(v == "ok" for v in checks.values()) else "incomplete"
         require(row["state"] == expected)
         channels[channel] = dict(
             provider=provider, local_state=expected,
             blocking_checks=[code for code in codes if checks[code] != "ok"],
         )
+    require({"EMAIL", "SMS", "PUSH"} <= set(channels))
     return channels
 
 
 def review(data, selection):
     selected = selected_channels(selection)
     channels = diagnostics(data)
+    require(set(selected) <= set(channels))
     return dict(
         schema=1, scope="proposed_notification_provider_review",
         selected_channels=selected, selection_approved=False,

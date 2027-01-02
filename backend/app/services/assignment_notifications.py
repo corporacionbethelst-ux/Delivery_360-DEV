@@ -68,7 +68,7 @@ async def enqueue_assignment_notice(
         if template is not None:
             channels = await OmnichannelNotificationService(
                 db, redis_client=False
-            ).resolve_channels(user, template, CODE, channels=[template.channel])
+            ).resolve_channels(user, template, CODE, channels=[template.channel] + ([Channel.WHATSAPP] if settings.WHATSAPP_ENABLED else []))
             # Assignment is not a monetary receipt. Old templates must not turn
             # absent/unlabelled order totals into a rider's earnings.
             unsafe = bool(

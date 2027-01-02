@@ -41,6 +41,7 @@ def configuration_ready() -> bool:
         and IDENTITY.fullmatch(settings.WHATSAPP_PHONE_NUMBER_ID or "")
         and VERSION.fullmatch(settings.WHATSAPP_GRAPH_VERSION or "")
         and isinstance(token, str)
+        and token.isascii()
         and 12 <= len(token) <= 4096
         and not any(c.isspace() or not c.isprintable() for c in token)
     )
@@ -84,6 +85,7 @@ def _reply(response: httpx.Response) -> WhatsAppResult:
         state = message.get("message_status")
         if (
             not isinstance(identity, str)
+            or not identity.isascii()
             or not identity.startswith("wamid.")
             or not 7 < len(identity) <= 200
             or any(c.isspace() or not c.isprintable() for c in identity)

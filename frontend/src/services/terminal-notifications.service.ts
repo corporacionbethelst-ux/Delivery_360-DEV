@@ -2,7 +2,7 @@ import { api } from '@/lib/api';
 import { capturePrivateTask } from '@/lib/private-task';
 export type TerminalDispatch = {
   id: string; event: 'entrega_completada' | 'entrega_fallida' | 'orden_cancelada' | 'nuevo_pedido_asignado' | 'payout_solicitado' | 'payout_aprobado' | 'payout_rechazado';
-  channel: 'PUSH' | 'SMS' | 'EMAIL'; recipient_id: string; order_id: string | null;
+  channel: 'PUSH' | 'SMS' | 'EMAIL' | 'WHATSAPP'; recipient_id: string; order_id: string | null;
   payout_id?: string | null; state: 'queued' | 'uncertain' | 'invalid' | 'resolved'; attempt_id: string | null;
   delivery_id?: string | null; revision?: string | null; diagnostic?: 'policy_or_state' | 'unverifiable_record' | null;
   resolution?: TechnicalResolutionReceipt | null;
@@ -21,7 +21,8 @@ export function newReviewId(): string {
   return `${raw.slice(0,8)}-${raw.slice(8,12)}-${raw.slice(12,16)}-${raw.slice(16,20)}-${raw.slice(20)}`;
 }
 export function isTerminalExternal(value: { channel: string; template_code?: string | null }): boolean {
-  return ['EMAIL', 'SMS', 'PUSH'].includes(value.channel) && ['entrega_completada', 'entrega_fallida', 'orden_cancelada', 'nuevo_pedido_asignado', 'payout_solicitado', 'payout_aprobado', 'payout_rechazado'].includes(value.template_code || '');
+  if (value.channel === 'WHATSAPP') return true;
+  return ['EMAIL', 'SMS', 'PUSH', 'WHATSAPP'].includes(value.channel) && ['entrega_completada', 'entrega_fallida', 'orden_cancelada', 'nuevo_pedido_asignado', 'payout_solicitado', 'payout_aprobado', 'payout_rechazado'].includes(value.template_code || '');
 }
 function readResolution(value: unknown, notificationId: string): TechnicalResolutionReceipt {
   const receipt = record(value); id(receipt.resolution_id); id(receipt.audit_id); id(receipt.resolved_by);
@@ -45,7 +46,7 @@ export const terminalNotifications = {
       const row = record(value);
       id(row.id); id(row.recipient_id); if (row.order_id !== null) id(row.order_id);
       if (row.payout_id !== undefined && row.payout_id !== null) id(row.payout_id);
-      if (!['entrega_completada', 'entrega_fallida', 'orden_cancelada', 'nuevo_pedido_asignado', 'payout_solicitado', 'payout_aprobado', 'payout_rechazado'].includes(String(row.event)) || !['EMAIL', 'SMS', 'PUSH'].includes(String(row.channel)) || !['queued', 'uncertain', 'invalid', 'resolved'].includes(String(row.state))) throw new Error('Estado de revisión no válido');
+      if (!['entrega_completada', 'entrega_fallida', 'orden_cancelada', 'nuevo_pedido_asignado', 'payout_solicitado', 'payout_aprobado', 'payout_rechazado'].includes(String(row.event)) || !['EMAIL', 'SMS', 'PUSH', 'WHATSAPP'].includes(String(row.channel)) || !['queued', 'uncertain', 'invalid', 'resolved'].includes(String(row.state))) throw new Error('Estado de revisión no válido');
       if ((view === 'resolved') !== (row.state === 'resolved')) throw new Error('La respuesta no corresponde a esta vista');
       if (row.delivery_id !== undefined && row.delivery_id !== null) id(row.delivery_id);
       if (row.revision !== undefined && row.revision !== null && (typeof row.revision !== 'string' || !/^[a-f0-9]{64}$/.test(row.revision))) throw new Error('Revisión técnica no válida');

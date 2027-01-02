@@ -827,7 +827,7 @@ class OmnichannelNotificationService:
                         NotificationTemplate.code == log.template_code
                     )
                 )
-                if channel != log.channel:
+                if channel != log.channel and log.channel != NotificationChannel.WHATSAPP:
                     self._stop_queued_log(
                         log, "El canal de la plantilla cambió; no se envió"
                     )
@@ -858,6 +858,20 @@ class OmnichannelNotificationService:
             return
         if terminal:
             await dispatch_once(self, log, user)
+            return
+        if log.channel == NotificationChannel.WHATSAPP:
+            from app.services.whatsapp_dispatch import dispatch_record
+
+            template = await self.db.scalar(
+                select(NotificationTemplate)
+                .where(NotificationTemplate.code == log.template_code,
+                       NotificationTemplate.is_active.is_(True))
+                .execution_options(populate_existing=True)
+            )
+            if template is None:
+                self._stop_queued_log(log, "Plantilla WhatsApp no disponible; no se envió")
+                return
+            await dispatch_record(self, log, user, template, log.body or "")
             return
         ok = False
         if log.channel == NotificationChannel.PUSH:

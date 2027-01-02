@@ -76,7 +76,7 @@ def credential_file_state(path: str | None) -> CheckState:
         return "invalid"
 
 
-def diagnostics() -> NotificationProviderDiagnostics:
+def diagnostics(include_whatsapp: bool = False) -> NotificationProviderDiagnostics:
     enabled = settings.NOTIFICATIONS_ENABLED
     email_checks = [
         check("mail_enabled", "ok" if settings.EMAILS_ENABLED else "disabled"),
@@ -172,6 +172,27 @@ def diagnostics() -> NotificationProviderDiagnostics:
             checks=push_checks,
         ),
     ]
+    if include_whatsapp:
+        from app.services.meta_whatsapp import IDENTITY, VERSION
+        token = settings.WHATSAPP_ACCESS_TOKEN
+        whatsapp_checks = [
+            check("channel_enabled", "ok" if settings.WHATSAPP_ENABLED else "disabled"),
+            check("phone_number_id", "missing" if not settings.WHATSAPP_PHONE_NUMBER_ID
+                  else "ok" if IDENTITY.fullmatch(settings.WHATSAPP_PHONE_NUMBER_ID) else "invalid"),
+            check("graph_version", "missing" if not settings.WHATSAPP_GRAPH_VERSION
+                  else "ok" if VERSION.fullmatch(settings.WHATSAPP_GRAPH_VERSION) else "invalid"),
+            check("access_token", "missing" if not token else "ok" if (
+                token.isascii() and 12 <= len(token) <= 4096
+                and not any(c.isspace() or not c.isprintable() for c in token)
+            ) else "invalid"),
+            check("sdk", sdk_state("httpx")),
+            check("timeout", timeout_state(settings.NOTIFICATION_PROVIDER_TIMEOUT_SECONDS, 1)),
+        ]
+        providers.append(ProviderDiagnostic(
+            channel="WHATSAPP", provider="META",
+            state=state(whatsapp_checks, not enabled or not settings.WHATSAPP_ENABLED),
+            checks=whatsapp_checks,
+        ))
     return NotificationProviderDiagnostics(
         checked_at=utc_isoformat(utc_now_naive()) or "",
         notifications_enabled=enabled,

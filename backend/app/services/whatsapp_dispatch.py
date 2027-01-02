@@ -38,6 +38,8 @@ async def dispatch_record(service, original, expected_user, template, body):
     if log is None or log.channel != Channel.WHATSAPP:
         raise RuntimeError("WhatsApp record unavailable")
     try:
+        if not isinstance(log.payload_json, str) or len(log.payload_json) > 15000:
+            raise ValueError("WhatsApp payload outside limit")
         payload = json.loads(log.payload_json or "{}")
     except (ValueError, TypeError):
         payload = None
@@ -71,6 +73,7 @@ async def dispatch_record(service, original, expected_user, template, body):
     attempt = str(uuid4())
     payload[MARKER] = {"state": "uncertain", "attempt_id": attempt}
     log.payload_json = json.dumps(payload, ensure_ascii=False)
+    log.status = Status.PENDIENTE
     log.next_retry_at = None
     log.retry_count += 1
     log.error_message = "Aceptación WhatsApp sin confirmar; no se reenviará automáticamente"
@@ -105,3 +108,26 @@ async def dispatch_record(service, original, expected_user, template, body):
     current.next_retry_at = None
     current.delivered_at = None
     await db.commit()
+
+
+def receipt_metadata(payload_text, status, provider_reference):
+    try:
+        payload = json.loads(payload_text or "{}")
+        marker = payload.get(MARKER, payload.get("dispatch", {}))
+        state = marker.get("state")
+    except (ValueError, TypeError, AttributeError):
+        state = None
+    reference = provider_reference if (
+        isinstance(provider_reference, str)
+        and provider_reference.startswith("wamid.")
+        and 7 < len(provider_reference) <= 200
+        and provider_reference.isascii()
+        and not any(c.isspace() or not c.isprintable() for c in provider_reference)
+    ) else None
+    accepted = state == "accepted" and status == Status.ENVIADO and reference is not None
+    return {
+        "acceptance_state": "accepted" if accepted else state if state in (
+            "uncertain", "rejected"
+        ) else "unconfirmed",
+        "provider_reference": reference if accepted else None,
+    }

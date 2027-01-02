@@ -1,7 +1,8 @@
 """Private inbox projection and complete counters from one statement snapshot."""
 
 from uuid import UUID
-from sqlalchemy import and_, func, select, true
+from app.services.whatsapp_dispatch import receipt_metadata
+from sqlalchemy import and_, case, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.serialization import utc_isoformat
 from app.models.notification import (
@@ -45,6 +46,12 @@ async def read_inbox_page(
             NotificationLog.body,
             NotificationLog.created_at,
             NotificationLog.read_at,
+            NotificationLog.provider_message_id,
+            case(
+                (NotificationLog.channel == NotificationChannel.WHATSAPP,
+                 func.substr(NotificationLog.payload_json, 1, 16384)),
+                else_=None,
+            ).label("whatsapp_payload"),
         )
         .where(own, selected)
         .order_by(
@@ -80,6 +87,11 @@ async def read_inbox_page(
                 "body": row["body"],
                 "created_at": utc_isoformat(row["created_at"]),
                 "read_at": utc_isoformat(row["read_at"]),
+                **(
+                    receipt_metadata(
+                        row["whatsapp_payload"], row["status"], row["provider_message_id"]
+                    ) if row["channel"] == NotificationChannel.WHATSAPP else {}
+                ),
             }
             for row in result
             if row["notification_id"] is not None

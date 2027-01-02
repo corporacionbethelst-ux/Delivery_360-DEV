@@ -28,6 +28,8 @@ def main():
     account_email='operador.local-test@example.com' if args.operator_settings else 'admin.local-test@example.com'
     own=str(UUID(tool.source_sql(f"SELECT id FROM users WHERE email='{account_email}' AND role='{account_role}'")))
     other=str(UUID(tool.source_sql("SELECT id FROM users WHERE email='gerente.local-test@example.com' AND role='GERENTE'")))
+    receipt_id=str(uuid4())
+    receipt_seeded=False
     own_id,other_id=str(uuid4()),str(uuid4());event=('prefs133_' if args.operator_settings else 'prefs131_')+uuid4().hex[:12]
     protected=FINANCIAL_TABLES|{'notification_logs','notification_preferences'}
     before={k:v for k,v in tool.source_tables().items() if k in protected}
@@ -42,6 +44,10 @@ def main():
                         f"('{own_id}'::uuid,'{own}'::uuid,'{event}','EMAIL',false,NOW() AT TIME ZONE 'UTC',NOW() AT TIME ZONE 'UTC'),"
                         f"('{other_id}'::uuid,'{other}'::uuid,'{event}','EMAIL',true,NOW() AT TIME ZONE 'UTC',NOW() AT TIME ZONE 'UTC')")
         seeded=True
+        receipt_payload=json.dumps({"_meta_whatsapp_dispatch":{"state":"uncertain"}})
+        tool.source_sql("INSERT INTO notification_logs(id,user_id,template_code,channel,status,title,body,payload_json,retry_count,created_at) VALUES "
+                        f"('{receipt_id}'::uuid,'{own}'::uuid,'{event}','WHATSAPP','PENDIENTE','{event} WhatsApp','Synthetic uncertain receipt only','{receipt_payload}',1,NOW() AT TIME ZONE 'UTC')")
+        receipt_seeded=True
         foreign_before=tool.source_sql(f"SELECT row_to_json(p)::text FROM notification_preferences p WHERE id='{other_id}'::uuid")
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=args.chromium,headless=True,args=['--no-sandbox','--disable-dev-shm-usage'])
@@ -75,6 +81,10 @@ def main():
             card=page.get_by_role('article',name=event,exact=True)
             field=card.get_by_role('checkbox',name=event+': Correo',exact=True)
             expect(field).not_to_be_checked()
+            whatsapp=card.get_by_role('checkbox',name=event+': WhatsApp',exact=True)
+            expect(whatsapp).not_to_be_checked()
+            passed('WhatsApp requires an explicit owner preference for this event; no implicit opt-in')
+
             passed('real preferences load the owner value, not the other account value for the same event/channel')
             field.check();page.get_by_role('button',name='Guardar cambios',exact=True).click()
             modal=page.get_by_role('dialog',name='No se pudo confirmar el guardado',exact=True)
@@ -88,14 +98,28 @@ def main():
             expect(page.get_by_text('Estado actual verificado',exact=True)).to_be_visible()
             expect(page.get_by_role('button',name='Guardar cambios',exact=True)).to_be_disabled()
             assert len(puts)==1
+            expect(whatsapp).not_to_be_checked()
             passed('explicit GET recovery verifies the committed value and does not repeat PUT')
             page.set_viewport_size({'width':390,'height':844});page.wait_for_function("document.querySelector('aside').getBoundingClientRect().right<=1")
+            expect(whatsapp).not_to_be_checked()
             field.evaluate("e=>e.scrollIntoView({block:'center',behavior:'instant'})")
             assert field.evaluate("e=>{const r=e.getBoundingClientRect();const t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.x>=0&&r.right<=innerWidth+1&&(t===e||e.contains(t));}")
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
             page.screenshot(path=str(args.artifacts_dir/'real-preferences-mobile.png'),full_page=True,animations='disabled')
+            page.goto(base+'/notifications',wait_until='domcontentloaded')
+            receipt=page.get_by_role('article',name=event+' WhatsApp',exact=True)
+            expect(receipt.get_by_text('Aceptación incierta; sin reenvío automático',exact=True)).to_be_visible()
+            expect(receipt.get_by_text('Seguimiento externo',exact=True)).to_be_visible()
+            expect(receipt.get_by_role('button')).to_have_count(0)
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+            page.screenshot(path=str(args.artifacts_dir/'real-whatsapp-uncertain-mobile.png'),full_page=True,animations='disabled')
+            page.set_viewport_size({'width':1440,'height':1100})
+            expect(receipt).to_be_visible()
+            page.screenshot(path=str(args.artifacts_dir/'real-whatsapp-uncertain-desktop.png'),full_page=True,animations='disabled')
+            passed('real private WhatsApp uncertainty is visible without a delivery claim, read/delete controls or resend')
             context.close();browser.close()
     finally:
+        if receipt_seeded:tool.source_sql(f"DELETE FROM notification_logs WHERE id='{receipt_id}'::uuid AND user_id='{own}'::uuid AND template_code='{event}' AND channel='WHATSAPP'")
         if seeded:tool.source_sql(f"DELETE FROM notification_preferences WHERE id IN ('{own_id}'::uuid,'{other_id}'::uuid) AND event_code='{event}'")
         after={k:v for k,v in tool.source_tables().items() if k in protected}
         assert before==after,'Original preferences, notification history or protected data changed'

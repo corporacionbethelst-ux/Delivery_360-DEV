@@ -386,3 +386,31 @@ it('honors the server code-point length for Unicode event codes', async () => {
   );
   expect(put).toHaveBeenCalledTimes(1);
 });
+
+
+it.each(['GERENTE', 'REPARTIDOR', 'CLIENTE'])('keeps WhatsApp blocked until explicit permission for %s', async role => {
+  mockUser = { id: 'owner', role };
+  await mount();
+  const whatsapp = screen.getByRole('checkbox', { name: 'Retiro aprobado contablemente: WhatsApp' });
+  expect(whatsapp).not.toBeChecked();
+  expect(whatsapp).toBeEnabled();
+  expect(put).not.toHaveBeenCalled();
+  fireEvent.click(whatsapp);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/notifications/preferences', {
+    preferences: [{ event_code: 'payout_aprobado', channel: 'WHATSAPP', enabled: true }],
+  }));
+  await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Retiro aprobado contablemente: WhatsApp' })).toBeChecked());
+});
+it('shows a saved WhatsApp opt-out and changes only that event/channel', async () => {
+  mockPreferences.push({ event_code: 'orden_cancelada', channel: 'WHATSAPP', enabled: false });
+  await mount();
+  const whatsapp = screen.getByRole('checkbox', { name: 'Orden cancelada: WhatsApp' });
+  expect(whatsapp).not.toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'Retiro aprobado contablemente: WhatsApp' })).not.toBeChecked();
+  fireEvent.click(whatsapp);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  await waitFor(() => expect(put).toHaveBeenCalledWith('/notifications/preferences', {
+    preferences: [{ event_code: 'orden_cancelada', channel: 'WHATSAPP', enabled: true }],
+  }));
+});

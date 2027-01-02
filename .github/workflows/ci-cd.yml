@@ -24,6 +24,36 @@ permissions:
   contents: read
 
 jobs:
+  whatsapp-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - name: Install pinned development dependencies
+        run: pip install -r backend/requirements-dev.txt
+      - name: Check WhatsApp source formatting
+        id: whatsapp-format
+        continue-on-error: true
+        run: |
+          cd backend
+          black --check --diff app/core/config.py app/models/notification.py app/services/meta_whatsapp.py app/services/whatsapp_dispatch.py app/services/omnichannel_service.py app/services/terminal_notifications.py app/services/assignment_notifications.py app/services/payout_notifications.py app/api/v1/notifications.py app/services/notification_inbox_reader.py app/services/notification_diagnostics.py app/schemas/notification_diagnostics.py
+      - name: Verify transport, durable claims and explicit permission without external messages
+        env:
+          DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
+          SECRET_KEY: test-secret-key-for-ci-only-not-for-production
+          DEBUG: "true"
+        run: |
+          cd backend
+          pytest tests/test_meta_whatsapp.py tests/test_whatsapp_dispatch.py -q
+      - name: Enforce source formatting
+        env:
+          FORMAT_OUTCOME: ${{ steps.whatsapp-format.outcome }}
+        run: test "$FORMAT_OUTCOME" = success
+
   # Backend Tests
   backend-test:
     runs-on: ubuntu-latest
@@ -1166,7 +1196,7 @@ jobs:
         timeout-minutes: 3
         env:
           SOURCE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python scripts/local_provider_readiness.py --revision "$SOURCE_REVISION" --wait-request-window --output browser-real/providers/readiness.json
+        run: python scripts/local_provider_readiness.py --channel EMAIL --channel SMS --channel WHATSAPP --revision "$SOURCE_REVISION" --wait-request-window --output browser-real/providers/readiness.json
       - name: Verify fifty distinct authenticated rider sessions and owned orders
         id: rider_capacity
         timeout-minutes: 5
@@ -1768,7 +1798,7 @@ jobs:
 
   release-readiness:
     if: always()
-    needs: [backend-test, frontend-test, frontend-security, backend-security, backend-container, backend-arm64-runtime, release-contract, frontend-container, local-functional-test, security-scan, business-capacity, business-worker-capacity]
+    needs: [whatsapp-contract, backend-test, frontend-test, frontend-security, backend-security, backend-container, backend-arm64-runtime, release-contract, frontend-container, local-functional-test, security-scan, business-capacity, business-worker-capacity]
     runs-on: ubuntu-latest
     steps:
       - name: Require every release check to pass

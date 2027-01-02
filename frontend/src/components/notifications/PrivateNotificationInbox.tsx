@@ -276,6 +276,11 @@ export function PrivateNotificationInbox({ scopeGeneration }: { scopeGeneration:
                   <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-600">
                     {row.body}
                   </p>
+                  {row.channel === 'WHATSAPP' && <div className="mt-3 space-y-2 rounded-xl border border-emerald-200 bg-gradient-to-r from-emerald-50 to-cyan-50 p-3 text-xs text-emerald-950">
+                    <p className="font-semibold">{row.acceptance_state === 'accepted' ? 'Meta confirmó aceptación; recepción sin verificar' : row.acceptance_state === 'uncertain' ? 'Aceptación incierta; sin reenvío automático' : row.acceptance_state === 'rejected' ? 'Aceptación rechazada; requiere revisión' : 'Sin aceptación confirmada'}</p>
+                    {row.provider_reference && <p className="break-all font-mono">Referencia de Meta: {row.provider_reference}</p>}
+                    <p>Conserva este registro para revisar el resultado con el responsable. No acredita entrega al destinatario.</p>
+                  </div>}
                   {row.created_at ? (
                     <p className="mt-2 text-xs text-slate-500">
                       {new Intl.DateTimeFormat('es-VE', {

@@ -126,7 +126,7 @@ async def enqueue_payout_notice(
         if template is not None:
             channels = await OmnichannelNotificationService(
                 db, redis_client=False
-            ).resolve_channels(user, template, code, channels=[template.channel])
+            ).resolve_channels(user, template, code, channels=[template.channel] + ([Channel.WHATSAPP] if settings.WHATSAPP_ENABLED else []))
             unsafe = bool(
                 re.search(
                     r"\{\{\s*amount_cents\s*\}\}",
