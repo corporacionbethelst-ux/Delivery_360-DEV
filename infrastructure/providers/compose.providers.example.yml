@@ -1,0 +1,7 @@
+# Build-time dependencies only. This file contains no provider credentials.
+# docker compose -f docker-compose.yml -f infrastructure/providers/compose.providers.example.yml build backend
+services:
+  backend:
+    build:
+      args:
+        NOTIFICATION_PROVIDERS: "true"

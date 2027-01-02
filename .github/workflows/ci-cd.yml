@@ -62,7 +62,9 @@ jobs:
         id: whatsapp-dependencies
         run: pip install -r backend/requirements-dev.txt
       - name: Validate the optional local Meta configuration without printing values
-        run: docker compose -f docker-compose.yml -f infrastructure/providers/compose.whatsapp.example.yml config --quiet
+        run: |
+          docker compose -f docker-compose.yml -f infrastructure/providers/compose.whatsapp.example.yml config --quiet
+          docker compose -f docker-compose.yml -f infrastructure/providers/compose.providers.example.yml -f infrastructure/providers/compose.whatsapp.example.yml config --quiet
       - name: Check WhatsApp source formatting
         id: whatsapp-format
         continue-on-error: true
@@ -556,12 +558,14 @@ jobs:
         run: |
           expected=base
           if [ "$PROVIDERS" = true ]; then expected=providers; fi
+          mkdir -p image-inventory
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
             -e PYTHONPATH=/app -e ENVIRONMENT=testing \
             -e DATABASE_URL=postgresql://offline:offline@127.0.0.1:1/offline \
             -e SECRET_KEY=ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
             --mount type=bind,src="$PWD/scripts/check_notification_runtime.py",dst=/checks/check_notification_runtime.py,readonly \
-            -w /tmp delivery360-backend:ci python /checks/check_notification_runtime.py --expected "$expected"
+            -w /tmp delivery360-backend:ci python /checks/check_notification_runtime.py --expected "$expected" > image-inventory/provider-contract.json
+          python scripts/verify_provider_contract.py --expected "$expected" --platform linux-x86_64 --report image-inventory/provider-contract.json
           docker run --rm --network none --read-only delivery360-backend:ci pip check
       - name: Verify the actual image inventory against its lock
         env:
@@ -811,7 +815,8 @@ jobs:
             -e DATABASE_URL=postgresql://offline:offline@127.0.0.1:1/offline \
             -e SECRET_KEY=ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
             --mount type=bind,src="$PWD/scripts/check_notification_runtime.py",dst=/checks/check_notification_runtime.py,readonly \
-            -w /tmp delivery360-backend:arm64 python /checks/check_notification_runtime.py --expected "$profile"
+            -w /tmp delivery360-backend:arm64 python /checks/check_notification_runtime.py --expected "$profile" > image-inventory/provider-contract.json
+          python scripts/verify_provider_contract.py --expected "$profile" --platform linux-aarch64 --report image-inventory/provider-contract.json
           docker run --rm --platform linux/arm64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
             -e ENVIRONMENT=testing -e DATABASE_URL=postgresql://offline:offline@127.0.0.1:1/offline \
             -e SECRET_KEY=ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
@@ -1890,6 +1895,8 @@ jobs:
           context: ./backend
           file: ./backend/Dockerfile
           push: true
+          build-args: |
+            NOTIFICATION_PROVIDERS=true
           tags: ${{ steps.image.outputs.image }}
           platforms: linux/amd64,linux/arm64
           pull: true
@@ -1968,10 +1975,24 @@ jobs:
           mkdir -p published-inventories
           for arch in amd64 arm64; do
             docker run --rm --platform "linux/$arch" --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-              "$backend" python runtime_lock.py --installed --profile base > "published-inventories/backend-$arch.json"
+              "$backend" python runtime_lock.py --installed --profile providers > "published-inventories/backend-$arch.json"
             platform=linux-x86_64
             if [ "$arch" = arm64 ]; then platform=linux-aarch64; fi
-            python scripts/verify_image_inventory.py --profile base --inventory "published-inventories/backend-$arch.json" --platform "$platform"
+            python scripts/verify_image_inventory.py --profile providers --inventory "published-inventories/backend-$arch.json" --platform "$platform"
+          done
+      - name: Verify published provider SDK contracts without network or credentials
+        run: |
+          backend=$(python -c "import json; print(json.load(open('release-images.json'))['images']['backend'])")
+          for arch in amd64 arm64; do
+            platform=linux-x86_64
+            if [ "$arch" = arm64 ]; then platform=linux-aarch64; fi
+            docker run --rm --platform "linux/$arch" --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+              -e PYTHONPATH=/app -e ENVIRONMENT=testing \
+              -e DATABASE_URL=postgresql://offline:offline@127.0.0.1:1/offline \
+              -e SECRET_KEY=ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
+              --mount type=bind,src="$PWD/scripts/check_notification_runtime.py",dst=/checks/check_notification_runtime.py,readonly \
+              -w /tmp "$backend" python /checks/check_notification_runtime.py --expected providers > "published-inventories/backend-$arch-provider-contract.json"
+            python scripts/verify_provider_contract.py --expected providers --platform "$platform" --report "published-inventories/backend-$arch-provider-contract.json"
           done
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
