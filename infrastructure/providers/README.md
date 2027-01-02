@@ -58,6 +58,25 @@ credenciales. Para incorporar además las variables Meta, añadir
 El arranque con credenciales y destinatarios reales corresponde al ejercicio
 autorizado descrito al final de este documento.
 
+Para ejecutar el contrato localmente desde una terminal Bash/WSL con Docker
+Linux, construir una imagen de prueba y revisar su informe:
+
+```bash
+docker build --build-arg NOTIFICATION_PROVIDERS=true -t delivery360-backend:provider-check backend
+docker run --rm --platform linux/amd64 --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -e PYTHONPATH=/app -e ENVIRONMENT=testing \
+  -e DATABASE_URL=postgresql://offline:offline@127.0.0.1:1/offline \
+  -e SECRET_KEY=ci-only-synthetic-signing-key-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
+  --mount type=bind,src="$PWD/scripts/check_notification_runtime.py",dst=/checks/check_notification_runtime.py,readonly \
+  -w /tmp delivery360-backend:provider-check python /checks/check_notification_runtime.py --expected providers > provider-contract.json
+python scripts/verify_provider_contract.py --expected providers --platform linux-x86_64 --report provider-contract.json
+```
+
+Los valores offline del comando pertenecen solo al proceso de prueba; el
+revisor comprueba 17 casos y no solicita credenciales reales. Para ARM64,
+construir y ejecutar con --platform linux/arm64 y revisar linux-aarch64.
+
+
 ## Alcance inicial solicitado por negocio
 
 El alcance de arranque acordado es IN_APP, EMAIL, SMS y WhatsApp. Correo, SMS y
