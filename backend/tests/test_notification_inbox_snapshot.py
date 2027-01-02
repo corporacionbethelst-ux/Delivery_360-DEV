@@ -76,14 +76,21 @@ async def test_coherent_owner_counts_projection_and_stable_pages(
         assert len(statements) == 1
         query = statements[0]
         for name in [
-            "payload_json",
-            "provider_message_id",
             "error_message",
             "users",
             "deliveries",
             "payouts",
         ]:
             assert name not in query
+        if all_channels:
+            # External receipt metadata is conditional on WHATSAPP and the
+            # legacy JSON body is bounded; unrelated channels project NULL.
+            assert query.count("case when") == 2
+            assert "then substr(notification_logs.payload_json" in query
+            assert "then notification_logs.provider_message_id else null" in query
+        else:
+            assert "payload_json" not in query
+            assert "provider_message_id" not in query
         assert (
             result["total"] == total
             and result["unread_count"] == 11
@@ -150,3 +157,40 @@ async def test_http_existing_wire_authorization_and_extreme_offset(inbox):
         ).status_code
         == 422
     )
+
+
+
+@pytest.mark.parametrize("oversized", [False, True])
+async def test_whatsapp_receipts_project_only_bounded_owner_metadata(inbox, oversized):
+    import json
+    _, sessions, ids, _ = inbox
+    private = {
+        "_meta_whatsapp_dispatch": {"state": "accepted", "attempt_id": "PRIVATE_ATTEMPT"},
+        "private_context": "PRIVATE_CONTEXT" * (5000 if oversized else 1),
+    }
+    async with sessions() as db:
+        await db.execute(
+            update(NotificationLog).where(NotificationLog.id == UUID(int=1022)).values(
+                channel=Channel.WHATSAPP, status=Status.ENVIADO,
+                payload_json=json.dumps(private), provider_message_id="wamid.owner-only"
+            )
+        )
+        await db.execute(
+            update(NotificationLog).where(NotificationLog.id == UUID(int=9000)).values(
+                channel=Channel.WHATSAPP, status=Status.ENVIADO,
+                payload_json=json.dumps(private), provider_message_id="wamid.FOREIGN"
+            )
+        )
+        await db.commit()
+        result = await get_inbox(1, 10, True, SimpleNamespace(id=ids["owner"]), db)
+        own = result["items"][0]
+        assert own["id"] == str(UUID(int=1022))
+        assert own["channel"] == "WHATSAPP"
+        assert own["acceptance_state"] == ("unconfirmed" if oversized else "accepted")
+        assert own["provider_reference"] == (None if oversized else "wamid.owner-only")
+        wire = json.dumps(result)
+        assert "PRIVATE_" not in wire and "FOREIGN" not in wire
+        assert "_meta_whatsapp_dispatch" not in wire
+        assert len(wire) < 10000
+        internal = await get_inbox(1, 10, False, SimpleNamespace(id=ids["owner"]), db)
+        assert all(row["channel"] == "IN_APP" for row in internal["items"])
