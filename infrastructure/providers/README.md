@@ -22,6 +22,42 @@ transferencia y pago móvil, verificación independiente y devoluciones con tasa
 original. Nombrar un banco no contrata una API. No hay homologación bancaria
 automática, factura electrónica, ERP o POS acreditados por este bloque.
 
+## Imagen con SDK de Twilio y prueba de transportes
+
+La publicación del backend selecciona explícitamente NOTIFICATION_PROVIDERS=true:
+el perfil providers contiene 105 paquetes fijados con hashes, incluido Twilio
+9.12.0. Conserva las versiones compartidas con el perfil base de 73 paquetes.
+Meta utiliza HTTPX 0.27.0, que ya forma parte de la base. El perfil también
+incluye el SDK FCM heredado; instalarlo no selecciona PUSH como canal de arranque.
+
+Antes de integrar se comprueban ambos perfiles y arquitecturas. Después de
+publicar, CI vuelve a leer la imagen por su digest inmutable, compara el
+inventario completo con el lock providers y ejecuta el contrato sin red en
+AMD64 y ARM64, como usuario sin privilegios y con filesystem de solo lectura.
+Los resultados se conservan en published-runtime-inventories junto a los
+inventarios, con el SHA y el manifiesto de imágenes de esa ejecución.
+
+La prueba usa los SDK instalados, configuración sintética y transportes
+sustituidos. Comprueba estados Twilio, ausencia de SID, teléfono inválido,
+429, timeout, limpieza después del acuse y pausa; también el transporte de
+plantillas Meta, acuse inválido, rechazo, resultado incierto y pausas. El
+revisor exige todos los casos y network_calls=0. El resultado conserva
+external_delivery_verified=false: aún requiere homologación de cuentas,
+remitentes, plantillas y recepción real.
+
+Para preparar la imagen en tu instalación local:
+
+```bash
+docker compose -f docker-compose.yml -f infrastructure/providers/compose.providers.example.yml config --quiet
+docker compose -f docker-compose.yml -f infrastructure/providers/compose.providers.example.yml build backend
+```
+
+La extensión solo selecciona dependencias de construcción; no contiene
+credenciales. Para incorporar además las variables Meta, añadir
+-f infrastructure/providers/compose.whatsapp.example.yml a ambos comandos.
+El arranque con credenciales y destinatarios reales corresponde al ejercicio
+autorizado descrito al final de este documento.
+
 ## Alcance inicial solicitado por negocio
 
 El alcance de arranque acordado es IN_APP, EMAIL, SMS y WhatsApp. Correo, SMS y

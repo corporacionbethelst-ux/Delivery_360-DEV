@@ -450,9 +450,32 @@ class ReleaseTests(unittest.TestCase):
         )
         self.assertNotIn("continue-on-error", probe)
         self.assertIn(
-            '"$backend" python runtime_lock.py --installed --profile base', probe["run"]
+            '"$backend" python runtime_lock.py --installed --profile providers', probe["run"]
         )
         self.assertIn("--network none --read-only", probe["run"])
+
+    def test_published_backend_selects_the_locked_provider_profile(self):
+        workflow = yaml.load(
+            (release.ROOT / ".github/workflows/ci-cd.yml").read_text(),
+            Loader=yaml.BaseLoader,
+        )
+        steps = workflow["jobs"]["build-backend"]["steps"]
+        build = next(s for s in steps if s.get("id") == "build")
+        self.assertIn("NOTIFICATION_PROVIDERS=true", build["with"]["build-args"])
+        self.assertEqual(build["with"]["platforms"], "linux/amd64,linux/arm64")
+        check = next(s for s in workflow["jobs"]["release-images"]["steps"]
+                     if s.get("name") == "Verify published provider SDK contracts without network or credentials")
+        self.assertNotIn("if", check)
+        self.assertNotIn("continue-on-error", check)
+        for value in (
+            "--network none --read-only", "--cap-drop ALL",
+            "--security-opt no-new-privileges", "--expected providers",
+            "for arch in amd64 arm64", '"$backend"',
+            "scripts/verify_provider_contract.py",
+        ):
+            self.assertIn(value, check["run"])
+        self.assertIn('json.load(open(\'release-images.json\'))', check["run"])
+        self.assertIn("-w /tmp", check["run"])
 
     def test_main_rules_require_the_aggregate_release_check(self):
         data = json.loads((release.ROOT / ".github/rulesets/main.json").read_text())

@@ -60,6 +60,12 @@ Para actualizar:
    comparar inventarios. Correr pruebas de herramientas, preflight ASGI,
    PostgreSQL, contenedores y laboratorio real antes de integrar.
 
+La publicación del backend selecciona explícitamente NOTIFICATION_PROVIDERS=true
+para disponer de Twilio desde el inicio. El Dockerfile mantiene ambos perfiles
+como opciones de construcción; la extensión local
+infrastructure/providers/compose.providers.example.yml selecciona providers.
+Los locks y versiones revisados son los mismos usados por ambas arquitecturas.
+
 CI compara los inventarios de las imágenes reales con este mismo manifiesto.
 ARM64 añade ejecución de la petición ASGI, importación de API/extensiones y
 contratos offline de SDKs bajo emulación. No equivale a la batería completa de
@@ -68,6 +74,9 @@ negocio y PostgreSQL ejecutada nativamente en ARM64 ni a medir su capacidad.
 Después de publicar, el workflow lee la imagen backend por digest en ambas
 arquitecturas y vuelve a verificar sus paquetes, sin iniciar su API ni montar
 datos. Esto vincula el runtime publicado con el inventario auditado.
+También ejecuta y revisa el contrato offline de Twilio/Meta sobre ese digest,
+sin red, en ambas arquitecturas. La salida registra los casos comprobados y
+external_delivery_verified=false; no acredita configuración o recepción real.
 
 El alcance son versiones y distribuciones Python de aplicación. La imagen base,
 paquetes APT y herramientas de construcción no quedan bloqueados completamente;
