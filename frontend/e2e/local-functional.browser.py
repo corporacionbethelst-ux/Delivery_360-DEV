@@ -260,9 +260,18 @@ def main():
         assert page.url.startswith(base + "/login")
         page.locator("input[type=email]").first.fill(users["GERENTE"]["email"])
         page.locator("input[type=password]").first.fill(users["GERENTE"]["password"])
+        previous_login_document = page.evaluate("performance.timeOrigin")
         page.get_by_role("button", name=re.compile("Iniciar sesi", re.I)).click()
-        page.wait_for_url(re.compile("/manager(?:/|$)"), timeout=30000)
-        renewed = page.evaluate('localStorage.getItem("access_token")')
+        # Login's authenticated effect can route within the old document before
+        # handleSubmit performs its required hard navigation. Observe that final
+        # document, not just a pathname that an intermediate SPA route can match.
+        page.wait_for_function(
+            "previous => performance.timeOrigin > previous && /^\\/manager(?:\\/|$)/.test(location.pathname) && document.readyState !== 'loading'",
+            arg=previous_login_document, timeout=30000,
+        )
+        origin = base.rstrip("/")
+        stored = next(row["localStorage"] for row in context.storage_state()["origins"] if row["origin"] == origin)
+        renewed = next((row["value"] for row in stored if row["name"] == "access_token"), None)
         assert isinstance(renewed, str) and renewed and renewed != headers["Authorization"].removeprefix("Bearer ")
         me = page.request.get(api + "/auth/me", headers={"Authorization": "Bearer " + renewed})
         assert me.status == 200 and me.json()["role"] == "GERENTE"

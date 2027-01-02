@@ -247,6 +247,7 @@ class NotificationChannel(str, enum.Enum):
     SMS = "SMS"
     EMAIL = "EMAIL"
     IN_APP = "IN_APP"
+    WHATSAPP = "WHATSAPP"
 
 
 class OmnichannelStatus(str, enum.Enum):
