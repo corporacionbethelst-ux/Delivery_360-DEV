@@ -60,7 +60,8 @@ def _reply(response: httpx.Response) -> WhatsAppResult:
     # No exception message, recipient, credential or provider body is retained.
     if response.status_code not in (200, 201):
         return WhatsAppResult(
-            "rejected" if response.status_code in (400, 401, 403, 404, 422, 429)
+            "rejected"
+            if response.status_code in (400, 401, 403, 404, 422, 429)
             else "uncertain"
         )
     body = bytearray()
@@ -89,7 +90,10 @@ def _reply(response: httpx.Response) -> WhatsAppResult:
             or not identity.startswith("wamid.")
             or not 7 < len(identity) <= 200
             or any(c.isspace() or not c.isprintable() for c in identity)
-            or (state is not None and state not in ("accepted", "held_for_quality_assessment"))
+            or (
+                state is not None
+                and state not in ("accepted", "held_for_quality_assessment")
+            )
         ):
             return WhatsAppResult("uncertain")
         return WhatsAppResult("accepted", identity)
@@ -126,7 +130,9 @@ def _send_sync(phone: str, body: str, code: str, language: str) -> WhatsAppResul
                 },
             },
             extensions={
-                "timeout": {name: timeout for name in ("connect", "read", "write", "pool")}
+                "timeout": {
+                    name: timeout for name in ("connect", "read", "write", "pool")
+                }
             },
         )
         response = transport.handle_request(request)

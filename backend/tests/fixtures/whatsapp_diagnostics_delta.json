@@ -1,0 +1,201 @@
+{
+  "schema_fields": [
+    {
+      "path": [
+        "components",
+        "schemas",
+        "NotificationChannel",
+        "enum"
+      ],
+      "before": [
+        "PUSH",
+        "SMS",
+        "EMAIL",
+        "IN_APP"
+      ],
+      "after": [
+        "PUSH",
+        "SMS",
+        "EMAIL",
+        "IN_APP",
+        "WHATSAPP"
+      ]
+    },
+    {
+      "path": [
+        "components",
+        "schemas",
+        "ProviderConfigurationCheck",
+        "properties",
+        "code",
+        "enum"
+      ],
+      "before": [
+        "mail_enabled",
+        "host",
+        "port",
+        "authentication",
+        "sender",
+        "tls",
+        "timeout",
+        "account_sid",
+        "auth_token",
+        "sdk",
+        "credentials_reference",
+        "credentials_file"
+      ],
+      "after": [
+        "channel_enabled",
+        "phone_number_id",
+        "access_token",
+        "graph_version",
+        "mail_enabled",
+        "host",
+        "port",
+        "authentication",
+        "sender",
+        "tls",
+        "timeout",
+        "account_sid",
+        "auth_token",
+        "sdk",
+        "credentials_reference",
+        "credentials_file"
+      ]
+    },
+    {
+      "path": [
+        "components",
+        "schemas",
+        "ProviderDiagnostic",
+        "properties",
+        "channel",
+        "enum"
+      ],
+      "before": [
+        "EMAIL",
+        "SMS",
+        "PUSH"
+      ],
+      "after": [
+        "EMAIL",
+        "SMS",
+        "PUSH",
+        "WHATSAPP"
+      ]
+    },
+    {
+      "path": [
+        "components",
+        "schemas",
+        "ProviderDiagnostic",
+        "properties",
+        "provider",
+        "enum"
+      ],
+      "before": [
+        "SMTP",
+        "TWILIO",
+        "FCM"
+      ],
+      "after": [
+        "SMTP",
+        "TWILIO",
+        "FCM",
+        "META"
+      ]
+    },
+    {
+      "path": [
+        "components",
+        "schemas",
+        "NotificationProviderDiagnostics",
+        "properties",
+        "providers",
+        "maxItems"
+      ],
+      "before": 3,
+      "after": 4
+    }
+  ],
+  "paths": {
+    "/api/v1/notifications/providers/diagnostics": {
+      "before": {
+        "get": {
+          "tags": [
+            "Notificaciones (Fase 9)",
+            "Notificaciones (Fase 9)"
+          ],
+          "summary": "Notification Provider Diagnostics",
+          "operationId": "notification_provider_diagnostics_api_v1_notifications_providers_diagnostics_get",
+          "responses": {
+            "200": {
+              "description": "Successful Response",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NotificationProviderDiagnostics"
+                  }
+                }
+              }
+            }
+          },
+          "security": [
+            {
+              "OAuth2PasswordBearer": []
+            }
+          ]
+        }
+      },
+      "after": {
+        "get": {
+          "tags": [
+            "Notificaciones (Fase 9)",
+            "Notificaciones (Fase 9)"
+          ],
+          "summary": "Notification Provider Diagnostics",
+          "operationId": "notification_provider_diagnostics_api_v1_notifications_providers_diagnostics_get",
+          "responses": {
+            "200": {
+              "description": "Successful Response",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NotificationProviderDiagnostics"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "Validation Error",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              }
+            }
+          },
+          "security": [
+            {
+              "OAuth2PasswordBearer": []
+            }
+          ],
+          "parameters": [
+            {
+              "name": "include_whatsapp",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "boolean",
+                "default": false,
+                "title": "Include Whatsapp"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -118,7 +118,9 @@ async def enqueue_external(
         )
         .execution_options(populate_existing=True)
     )
-    if template is None or (template.channel not in EXTERNAL and not settings.WHATSAPP_ENABLED):
+    if template is None or (
+        template.channel not in EXTERNAL and not settings.WHATSAPP_ENABLED
+    ):
         return
     from app.services.omnichannel_service import (
         OmnichannelNotificationService,
@@ -127,7 +129,13 @@ async def enqueue_external(
 
     channels = await OmnichannelNotificationService(
         db, redis_client=False
-    ).resolve_channels(user, template, code, channels=[template.channel] + ([Channel.WHATSAPP] if settings.WHATSAPP_ENABLED else []))
+    ).resolve_channels(
+        user,
+        template,
+        code,
+        channels=[template.channel]
+        + ([Channel.WHATSAPP] if settings.WHATSAPP_ENABLED else []),
+    )
     payload = {
         **context,
         "rider_id": str(rider_id),
@@ -280,6 +288,7 @@ async def dispatch_once(service: Any, log: NotificationLog, user: User) -> None:
     elif log.channel == Channel.WHATSAPP:
         from app.services.meta_whatsapp import configuration_ready, PHONE
         from app.services.whatsapp_dispatch import explicit_consent
+
         if not await explicit_consent(db, user.id, log.template_code):
             log.status = Status.FALLIDO
             log.next_retry_at = None
@@ -292,7 +301,8 @@ async def dispatch_once(service: Any, log: NotificationLog, user: User) -> None:
             )
         )
         ready = bool(
-            configuration_ready() and PHONE.fullmatch(phone or "")
+            configuration_ready()
+            and PHONE.fullmatch(phone or "")
             and isinstance(whatsapp_language, str)
         )
     elif log.channel == Channel.SMS:

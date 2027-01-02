@@ -48,7 +48,7 @@ jobs:
           DEBUG: "true"
         run: |
           cd backend
-          pytest tests/test_meta_whatsapp.py tests/test_whatsapp_dispatch.py -q
+          pytest tests/test_meta_whatsapp.py tests/test_whatsapp_dispatch.py tests/test_api_bootstrap.py::test_exact_route_order_auth_dependencies_and_openapi_are_preserved tests/test_api_bootstrap.py::test_whatsapp_addition_preserves_all_other_public_contracts -q
       - name: Enforce source formatting
         env:
           FORMAT_OUTCOME: ${{ steps.whatsapp-format.outcome }}

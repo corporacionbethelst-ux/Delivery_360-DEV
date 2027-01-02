@@ -199,3 +199,33 @@ async def test_reserved_attempt_marker_cannot_be_injected_by_sender_context(prep
     assert len(logs) == 1
     assert json.loads(logs[0].payload_json)[MARKER]["attempt_id"]
     service.dispatch_whatsapp.assert_awaited_once()
+
+
+
+@pytest.mark.asyncio
+async def test_fresh_template_pause_prevents_initial_whatsapp_dispatch(prepared):
+    db, user, template, row, service = prepared
+    await consent(db, user, template.code)
+    template.is_active = False
+    await db.commit()
+    await service._dispatch_one(row, user, template, "Notice")
+    service.dispatch_whatsapp.assert_not_awaited()
+    assert row.status == Status.FALLIDO and row.next_retry_at is None
+
+
+@pytest.mark.asyncio
+async def test_preexisting_sent_record_without_claim_is_not_sent_again(prepared):
+    db, user, template, row, service = prepared
+    await consent(db, user, template.code)
+    row.status = Status.ENVIADO
+    row.provider_message_id = "wamid.historical"
+    await db.commit()
+    await service._dispatch_one(row, user, template, "Notice")
+    service.dispatch_whatsapp.assert_not_awaited()
+    assert row.status == Status.ENVIADO and row.provider_message_id == "wamid.historical"
+
+
+def test_deeply_nested_private_payload_does_not_break_the_inbox():
+    assert receipt_metadata("["*2000 + "0" + "]"*2000, Status.ENVIADO, None) == {
+        "acceptance_state": "unconfirmed", "provider_reference": None,
+    }

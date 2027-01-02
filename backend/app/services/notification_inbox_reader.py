@@ -48,8 +48,10 @@ async def read_inbox_page(
             NotificationLog.read_at,
             NotificationLog.provider_message_id,
             case(
-                (NotificationLog.channel == NotificationChannel.WHATSAPP,
-                 func.substr(NotificationLog.payload_json, 1, 16384)),
+                (
+                    NotificationLog.channel == NotificationChannel.WHATSAPP,
+                    func.substr(NotificationLog.payload_json, 1, 16384),
+                ),
                 else_=None,
             ).label("whatsapp_payload"),
         )
@@ -89,8 +91,12 @@ async def read_inbox_page(
                 "read_at": utc_isoformat(row["read_at"]),
                 **(
                     receipt_metadata(
-                        row["whatsapp_payload"], row["status"], row["provider_message_id"]
-                    ) if row["channel"] == NotificationChannel.WHATSAPP else {}
+                        row["whatsapp_payload"],
+                        row["status"],
+                        row["provider_message_id"],
+                    )
+                    if row["channel"] == NotificationChannel.WHATSAPP
+                    else {}
                 ),
             }
             for row in result

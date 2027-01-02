@@ -63,7 +63,7 @@ function readRow(value: unknown): InboxRow {
       throw new Error('Texto de bandeja no válido');
   if (row.channel === 'WHATSAPP') {
     if (!['accepted', 'uncertain', 'rejected', 'unconfirmed'].includes(String(row.acceptance_state))
-        || (row.provider_reference !== null && (typeof row.provider_reference !== 'string' || !/^wamid\\.[!-~]{2,194}$/.test(row.provider_reference)))
+        || (row.provider_reference !== null && (typeof row.provider_reference !== 'string' || !/^wamid\.[!-~]{2,194}$/.test(row.provider_reference)))
         || (row.acceptance_state === 'accepted' && (row.status !== 'ENVIADO' || !row.provider_reference))) throw new Error('Acuse WhatsApp no válido');
   }
   return {

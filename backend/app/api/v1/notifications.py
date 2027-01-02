@@ -363,7 +363,8 @@ async def update_preferences(
             NotificationChannel.WHATSAPP,
         },
         UserRole.CLIENTE.value: {
-            NotificationChannel.IN_APP, NotificationChannel.EMAIL,
+            NotificationChannel.IN_APP,
+            NotificationChannel.EMAIL,
             NotificationChannel.WHATSAPP,
         },
     }.get(
