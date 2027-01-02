@@ -87,7 +87,7 @@ async def test_coherent_owner_counts_projection_and_stable_pages(
             # legacy JSON body is bounded; unrelated channels project NULL.
             assert query.count("case when") == 2
             assert "then substr(notification_logs.payload_json" in query
-            assert "then notification_logs.provider_message_id else null" in query
+            assert "then notification_logs.provider_message_id end" in query
         else:
             assert "payload_json" not in query
             assert "provider_message_id" not in query

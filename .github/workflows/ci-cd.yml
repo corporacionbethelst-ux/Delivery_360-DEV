@@ -59,6 +59,7 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - name: Install pinned development dependencies
+        id: whatsapp-dependencies
         run: pip install -r backend/requirements-dev.txt
       - name: Validate the optional local Meta configuration without printing values
         run: docker compose -f docker-compose.yml -f infrastructure/providers/compose.whatsapp.example.yml config --quiet
@@ -81,6 +82,7 @@ jobs:
           cd backend
           pytest tests/test_meta_whatsapp.py tests/test_whatsapp_dispatch.py tests/test_notification_inbox_snapshot.py tests/test_api_bootstrap.py::test_exact_route_order_auth_dependencies_and_openapi_are_preserved tests/test_api_bootstrap.py::test_whatsapp_addition_preserves_all_other_public_contracts -q
       - name: Verify WhatsApp migration, HTTP permission and concurrent PostgreSQL claims
+        if: ${{ !cancelled() && steps.whatsapp-dependencies.outcome == 'success' }}
         env:
           DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
           TEST_DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
