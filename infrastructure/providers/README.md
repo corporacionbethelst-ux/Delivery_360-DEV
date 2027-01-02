@@ -38,7 +38,19 @@ que desconozca ese valor mientras haya filas que lo utilicen.
 
 WHATSAPP_ENABLED queda false. Configurar fuera del repositorio el token, el ID
 numérico del número remitente y una versión Graph vigente elegida explícitamente.
-No se adivina una versión ni se acepta una URL alternativa. El transporte usa
+No se adivina una versión ni se acepta una URL alternativa.
+Para la instalación local con Compose se ofrece una extensión sin valores de
+credenciales, manteniendo el archivo base:
+
+```bash
+docker compose -f docker-compose.yml -f infrastructure/providers/compose.whatsapp.example.yml config --quiet
+docker compose -f docker-compose.yml -f infrastructure/providers/compose.whatsapp.example.yml up -d backend
+```
+
+La configuración usa las cuatro variables WHATSAPP_* de .env.example o del
+entorno privado; no publicar el archivo privado ni la salida de config sin
+--quiet. En Kubernetes, el backend ya consume su secreto runtime mediante
+envFrom: configurar allí esas variables solo tras la autorización y homologación. El transporte usa
 TLS, timeout y concurrencia acotados, sin proxy ambiental, redirecciones ni
 reintentos HTTP. Ninguna credencial aparece en diagnósticos o recibos.
 

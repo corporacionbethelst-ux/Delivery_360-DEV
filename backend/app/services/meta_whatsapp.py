@@ -116,7 +116,9 @@ def _send_sync(phone: str, body: str, code: str, language: str) -> WhatsAppResul
             + "/"
             + (settings.WHATSAPP_PHONE_NUMBER_ID or "")
             + "/messages",
-            headers={"Authorization": "Bearer " + (settings.WHATSAPP_ACCESS_TOKEN or "")},
+            headers={
+                "Authorization": "Bearer " + (settings.WHATSAPP_ACCESS_TOKEN or "")
+            },
             json={
                 "messaging_product": "whatsapp",
                 "to": phone[1:],

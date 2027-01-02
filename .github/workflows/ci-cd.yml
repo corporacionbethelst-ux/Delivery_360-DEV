@@ -35,6 +35,8 @@ jobs:
           cache: pip
       - name: Install pinned development dependencies
         run: pip install -r backend/requirements-dev.txt
+      - name: Validate the optional local Meta configuration without printing values
+        run: docker compose -f docker-compose.yml -f infrastructure/providers/compose.whatsapp.example.yml config --quiet
       - name: Check WhatsApp source formatting
         id: whatsapp-format
         continue-on-error: true
