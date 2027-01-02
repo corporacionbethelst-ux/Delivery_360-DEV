@@ -15,21 +15,28 @@ from app.models.notification import NotificationLog, NotificationPreference, Not
 @pytest.mark.parametrize("role", [UserRole.REPARTIDOR, UserRole.CLIENTE, UserRole.OPERADOR])
 async def test_self_whatsapp_opt_in_and_revocation_are_persisted(payment_db, role):
     client, sessions, ids = payment_db
+    actor = "owner" if role == UserRole.REPARTIDOR else "staff"
     async with sessions() as db:
-        await db.execute(update(User).where(User.id==ids["staff"]).values(role=role))
+        await db.execute(update(User).where(User.id==ids[actor]).values(role=role))
         await db.commit()
     change={"preferences":[{"event_code":"whatsapp_notice","channel":"WHATSAPP","enabled":True}]}
     assert client.put("/api/v1/notifications/preferences",json=change).status_code==401
-    response=client.put("/api/v1/notifications/preferences",headers=headers(ids),json=change)
-    assert response.status_code==200 and response.json()["updated"]==1
+    response=client.put("/api/v1/notifications/preferences",headers=headers(ids, actor),json=change)
+    assert response.status_code==200 and response.json()["updated"]==1, response.text
     async with sessions() as db:
         value=await db.scalar(select(NotificationPreference.enabled).where(
-            NotificationPreference.user_id==ids["staff"],
+            NotificationPreference.user_id==ids[actor],
             NotificationPreference.event_code=="whatsapp_notice",
             NotificationPreference.channel==Channel.WHATSAPP))
         assert value is True
     change["preferences"][0]["enabled"]=False
-    assert client.put("/api/v1/notifications/preferences",headers=headers(ids),json=change).status_code==200
+    assert client.put("/api/v1/notifications/preferences",headers=headers(ids, actor),json=change).status_code==200
+    async with sessions() as db:
+        assert await db.scalar(select(NotificationPreference.enabled).where(
+            NotificationPreference.user_id==ids[actor],
+            NotificationPreference.event_code=="whatsapp_notice",
+            NotificationPreference.channel==Channel.WHATSAPP)) is False
+
 
 
 @pytest.mark.asyncio
@@ -67,3 +74,19 @@ async def test_management_can_request_four_local_diagnostics_without_provider_io
     assert response.json()["external_delivery_verified"] is False
     assert next(p for p in response.json()["providers"] if p["channel"]=="WHATSAPP")["provider"] == "META"
     provider.assert_not_awaited()
+
+
+
+@pytest.mark.asyncio
+async def test_whatsapp_preference_does_not_bypass_missing_rider_profile(payment_db):
+    client, sessions, ids = payment_db
+    async with sessions() as db:
+        await db.execute(update(User).where(User.id==ids["staff"]).values(role=UserRole.REPARTIDOR))
+        await db.commit()
+    response=client.put("/api/v1/notifications/preferences", headers=headers(ids),
+                        json={"preferences":[{"event_code":"whatsapp_notice","channel":"WHATSAPP","enabled":True}]})
+    assert response.status_code==403
+    async with sessions() as db:
+        assert await db.scalar(select(NotificationPreference.id).where(
+            NotificationPreference.user_id==ids["staff"],
+            NotificationPreference.channel==Channel.WHATSAPP)) is None
