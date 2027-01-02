@@ -112,11 +112,11 @@ def _send_sync(phone: str, body: str, code: str, language: str) -> WhatsAppResul
         request = httpx.Request(
             "POST",
             "https://graph.facebook.com/"
-            + settings.WHATSAPP_GRAPH_VERSION
+            + (settings.WHATSAPP_GRAPH_VERSION or "")
             + "/"
-            + settings.WHATSAPP_PHONE_NUMBER_ID
+            + (settings.WHATSAPP_PHONE_NUMBER_ID or "")
             + "/messages",
-            headers={"Authorization": "Bearer " + settings.WHATSAPP_ACCESS_TOKEN},
+            headers={"Authorization": "Bearer " + (settings.WHATSAPP_ACCESS_TOKEN or "")},
             json={
                 "messaging_product": "whatsapp",
                 "to": phone[1:],

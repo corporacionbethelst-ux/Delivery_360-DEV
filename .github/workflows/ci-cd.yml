@@ -41,6 +41,10 @@ jobs:
         run: |
           cd backend
           black --check --diff app/core/config.py app/models/notification.py app/services/meta_whatsapp.py app/services/whatsapp_dispatch.py app/services/omnichannel_service.py app/services/terminal_notifications.py app/services/assignment_notifications.py app/services/payout_notifications.py app/api/v1/notifications.py app/services/notification_inbox_reader.py app/services/notification_diagnostics.py app/schemas/notification_diagnostics.py
+      - name: Verify backend types before the provider contracts
+        run: |
+          cd backend
+          mypy app --ignore-missing-imports
       - name: Verify transport, durable claims and explicit permission without external messages
         env:
           DATABASE_URL: postgresql+asyncpg://test_user:test_password@localhost:5432/test_db
